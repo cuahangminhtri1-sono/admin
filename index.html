@@ -468,7 +468,7 @@ const CFG = {
          /* [5.4] Gà Nòi QT bản bán (kho GA-NOI): app khách CHỈ đọc priceGanoi (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          ganoi:["priceGanoi","",0] },
   thang:[1,3,6,12],
-  ver:"5.4.0"
+  ver:"5.4.1"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -7818,33 +7818,97 @@ async function q7ChoSW(reg){
   await new Promise(ok => { const hen = setTimeout(ok, 10000); w.addEventListener("statechange", () => { if(w.state === "activated"){ clearTimeout(hen); ok(); } }); });
   return reg;
 }
+/* [5.4.1] KHO MÃ MÁY RIÊNG CHO APP QUẢN TRỊ — sửa lỗi "bật nhận báo rồi tự tắt" / "Nhận báo: chưa bật · 0 máy".
+   App Quản trị và app Sổ Nợ chạy CHUNG tên miền cuahangminhtri1-sono.github.io + CHUNG appId ⇒ thư viện Firebase của 2 app dùng chung
+   kho mã máy (IndexedDB "firebase-messaging-database", khoá = appId) và chung mã cài đặt FID ("firebase-installations-database",
+   khoá = "[DEFAULT]!appId"). Google giữ MỘT đăng ký nhận báo cho mỗi FID ⇒ app này đăng ký là mã máy của app kia chết (máy chủ gửi
+   lỗi ⇒ tự xoá máy khỏi qt_may). Thư viện 12.17.1 của Quản trị còn nâng kho chung lên đời 2 ⇒ Sổ Nợ (10.12.0) vấp VersionError;
+   Sổ Nợ đang mở thì Quản trị treo ở "Đang bật…".
+   Sửa: RIÊNG trong trang Quản trị, 2 tên kho trên đổi sang "qt-…" ⇒ Quản trị có FID + mã máy của riêng nó. Kho chung KHÔNG mở,
+   KHÔNG sửa, KHÔNG xoá (kho chung là của Sổ Nợ và khối nhắc lịch Gà Nòi). Phụ thuộc tên kho của thư viện Firebase — đổi số bản thư
+   viện Firebase của Quản trị thì soát lại 2 tên này. */
+const Q7_KHO = { "firebase-messaging-database": "qt-firebase-messaging-database", "firebase-installations-database": "qt-firebase-installations-database" };
+function q7TachKho(){
+  if(Q7.idbGoc) return Q7.khoRieng === true;
+  try{
+    const F = IDBFactory.prototype, mo = F.open, xoa = F.deleteDatabase;
+    if(typeof mo !== "function" || typeof xoa !== "function") return false;
+    const doi = ten => (typeof ten === "string" && Object.prototype.hasOwnProperty.call(Q7_KHO, ten)) ? Q7_KHO[ten] : ten;
+    F.open = function(){ const a = Array.prototype.slice.call(arguments); a[0] = doi(a[0]); return mo.apply(this, a); };
+    F.deleteDatabase = function(){ const a = Array.prototype.slice.call(arguments); a[0] = doi(a[0]); return xoa.apply(this, a); };
+    Q7.idbGoc = { mo, xoa };
+    Q7.khoRieng = indexedDB.open === F.open && indexedDB.deleteDatabase === F.deleteDatabase;
+  }catch(e){ console.warn("q7 tách kho:", e); }
+  return Q7.khoRieng === true;
+}
+try{ q7TachKho(); }catch(e){}   /* đổi tên ngay lúc nạp app — trước mọi lần thư viện báo đẩy / mã cài đặt mở kho */
+function q7CoHan(p, ms, loi){
+  return new Promise((ok, hong) => { const hen = setTimeout(() => hong(new Error(loi)), ms);
+    Promise.resolve(p).then(v => { clearTimeout(hen); ok(v); }, e => { clearTimeout(hen); hong(e); }); });
+}
+/* lỗi của thư viện / dịch vụ đẩy ⇒ câu dễ hiểu + chi tiết gốc (chụp màn hình gửi là biết hỏng ở đâu) */
+function q7LoiDK(e){
+  const c = (e && typeof e.code === "string") ? e.code : ((e && e.name && e.name !== "Error") ? String(e.name) : "");   /* DOMException: code là số ⇒ dùng tên (AbortError…) */
+  const m = String((e && e.message) || (e == null ? "" : e));
+  const goc = ((c && m.indexOf(c) < 0) ? c + " — " : "") + m;
+  if(c === "messaging/permission-blocked") return "Bạn đã CHẶN thông báo cho trang này — bấm ổ khoá cạnh ô địa chỉ → Thông báo → Cho phép, rồi bấm lại";
+  if(/dynamically imported module|Failed to fetch|Load failed|NetworkError|network-request-failed/i.test(goc))
+    return "Mạng yếu — chưa nối được Google để lấy mã máy, bấm lại khi có mạng. Chi tiết: " + goc.slice(0, 200);
+  if(/push service|AbortError|Registration failed/i.test(goc))
+    return "Điện thoại chưa nối được dịch vụ báo đẩy của Google — kiểm tra mạng, tắt tiết kiệm dữ liệu / tiết kiệm pin cho Chrome rồi bấm lại. Chi tiết: " + goc.slice(0, 200);
+  if(/^(messaging|installations)\//.test(c)) return "Google chưa cấp mã máy — bấm lại sau ít phút. Chi tiết: " + goc.slice(0, 200);
+  return goc.slice(0, 300) || "lỗi không rõ";
+}
 async function q7DangKyMay(im){
   if(!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
     throw new Error(q7IOS() ? "iPhone: bấm Chia sẻ → “Thêm vào MH chính”, mở app Quản trị từ biểu tượng đó rồi bật lại" : "Trình duyệt này không nhận được báo đẩy — dùng Chrome");
   let quyen = Notification.permission;
   if(quyen !== "granted"){ if(im) throw new Error("chưa cho phép thông báo"); quyen = await Notification.requestPermission(); }
   if(quyen !== "granted") throw new Error(quyen === "denied" ? "Bạn đã CHẶN thông báo cho trang này — bấm ổ khoá cạnh ô địa chỉ → Thông báo → Cho phép, rồi bấm lại" : "Chưa cho phép thông báo");
+  if(!q7TachKho()) throw new Error("Trình duyệt này không cho app Quản trị dùng kho mã máy riêng — cập nhật Chrome rồi bấm lại");
   let reg;
   try{ reg = await navigator.serviceWorker.register("./qt-push-sw.js", { scope: "./qt-push/" }); }
   catch(e){ throw new Error("Chưa có file qt-push-sw.js trong repo admin trên GitHub (hoặc chưa lên kịp) — đưa file lên, chờ vài phút rồi bấm lại. Chi tiết: " + maLoi(e)); }
   await q7ChoSW(reg);
-  const M = await import("https://www.gstatic.com/firebasejs/12.17.1/firebase-messaging.js");
-  if(M.isSupported && !(await M.isSupported())) throw new Error("Trình duyệt này không hỗ trợ báo đẩy");
-  const token = await M.getToken(M.getMessaging(fbApp), { serviceWorkerRegistration: reg });
+  const nay = q7MayNay();
+  /* Bấm tay, hoặc máy bật từ bản cũ (mã máy nằm chung kho với Sổ Nợ): bỏ đường nhận báo cũ ⇒ đường nhận + mã máy MỚI HOÀN TOÀN.
+     Tự làm mới 3 ngày / lần (im) của máy đã ở kho riêng thì giữ nguyên đường nhận + mã máy. */
+  if(!im || !(nay && nay.kho === 2)){
+    try{ const dk = await q7CoHan(reg.pushManager.getSubscription(), 10000, "quá 10 giây");
+      if(dk) await q7CoHan(dk.unsubscribe(), 10000, "quá 10 giây"); }catch(e){ console.warn("q7 bỏ đường nhận báo cũ:", e); }
+  }
+  let token;
+  try{
+    const M = await import("https://www.gstatic.com/firebasejs/12.17.1/firebase-messaging.js");
+    if(M.isSupported && !(await M.isSupported())) throw new Error("Trình duyệt này không hỗ trợ báo đẩy");
+    token = await q7CoHan(M.getToken(M.getMessaging(fbApp), { serviceWorkerRegistration: reg }), 60000, "Google chưa cấp mã máy sau 60 giây — kiểm tra mạng rồi bấm lại");
+  }catch(e){ throw new Error(q7LoiDK(e)); }
   if(!token) throw new Error("Google chưa cấp mã máy — thử lại sau ít phút");
   const id = "m" + (await q7Sha256(token)).slice(0, 40);
-  const cu = Q7.may.find(x => x.id === id), nay = q7MayNay();
-  await setDoc(doc(fdb, "qt_may", id), sach({ token, ten: (cu && cu.ten) || q7TenMay(), ua: String(navigator.userAgent || "").slice(0, 200),
-    at: serverTimestamp(), atMs: Date.now(), ...(cu ? {} : { bat: {} }) }), { merge: true });
+  const cu = Q7.may.find(x => x.id === id);
+  const truoc = cu ? null : (nay && nay.id && nay.id !== id ? Q7.may.find(x => x.id === nay.id) : null);   /* mã máy đổi ⇒ giữ tên + các loại báo đã tắt của máy này */
+  await setDoc(doc(fdb, "qt_may", id), sach({ token, ten: (cu && cu.ten) || (truoc && truoc.ten) || q7TenMay(), ua: String(navigator.userAgent || "").slice(0, 200),
+    at: serverTimestamp(), atMs: Date.now(), ...(cu ? {} : { bat: (truoc && truoc.bat && typeof truoc.bat === "object") ? truoc.bat : {} }) }), { merge: true });
   if(nay && nay.id && nay.id !== id){ try{ await deleteDoc(doc(fdb, "qt_may", nay.id)); }catch(e){} }   /* mã máy đổi ⇒ bỏ mã cũ */
-  q7LuuMay({ id, at: Date.now() });
+  q7LuuMay({ id, at: Date.now(), kho: 2 });
   if(!im) try{ await q6NhatKy("qt_may", { ghi: "Bật nhận báo đẩy: " + q7TenMay() }); }catch(e){}
   return id;
 }
-/* mở app: máy đã bật thì 3 ngày làm mới mã máy 1 lần (không hỏi gì) */
+/* mở app: máy bật từ bản cũ (chung kho với Sổ Nợ) mà còn trong danh sách ⇒ tự chuyển sang kho riêng 1 lần; máy đã ở kho riêng thì
+   3 ngày làm mới mã máy 1 lần (không hỏi gì). Máy KHÔNG còn trong danh sách (đã gỡ, hoặc máy chủ đã bỏ mã chết) ⇒ KHÔNG tự bật lại,
+   chờ bấm “Bật trên máy này”. Chờ danh sách máy về trước (≤ 10 giây) để giữ đúng tên + các loại báo đã tắt. */
 async function q7LamMoiMay(){
-  try{ const nay = q7MayNay(); if(!nay || Notification.permission !== "granted" || Date.now() - (nay.at || 0) < 3 * 864e5) return;
+  try{ const nay = q7MayNay(); if(!nay || !("Notification" in window) || Notification.permission !== "granted") return;
+    if(nay.kho === 2 && Date.now() - (nay.at || 0) < 3 * 864e5) return;
+    for(let i = 0; i < 40 && !Q7.mayCo && !Q7.chuaRules; i++) await new Promise(ok => setTimeout(ok, 250));
+    if(!Q7.mayCo || !Q7.may.some(x => x.id === nay.id)) return;
     await q7DangKyMay(true); }catch(e){ console.warn("q7 làm mới mã máy:", e); }
+}
+function q7LoiGui(kq){
+  const l = String((kq && kq.loi) || "");
+  if(/registration-token-not-registered|invalid-registration-token|not-registered|NotRegistered|UNREGISTERED/i.test(l)) return "Google báo mã máy này đã hết hiệu lực — bấm “Bật trên máy này” rồi gửi thử lại";
+  if(/chua_co_may|khong_co_may/i.test(l)) return "máy này chưa bật nhận báo — bấm “Bật trên máy này” trước";
+  return l || "không rõ";
 }
 function q7MoBao(){
   const t = moTam({ tieuDe: "📲 Báo về điện thoại", lamMoi: () => veQ7Bao(t) });
@@ -7864,6 +7928,7 @@ function veQ7Bao(t){
     </div>
     ${q7IOS() && !(navigator.standalone) ? `<div class="bao canh">iPhone chỉ nhận báo đẩy khi app Quản trị được <b>Thêm vào Màn hình chính</b> (nút Chia sẻ của Safari) và mở từ biểu tượng đó.</div>` : ""}
     ${kq ? `<div class="bao ${kq.ok ? "tot" : "xau"}">${esc(kq.t)}</div>` : ""}
+    ${nay && !coMayNay && Q7.mayCo && !kq ? `<div class="bao canh">Máy này từng bật nhưng mã máy không còn trong danh sách (đã gỡ, hoặc Google đã huỷ mã) — bấm “Bật trên máy này” để bật lại.</div>` : ""}
     <div class="hang-nut" style="margin-top:10px">
       <button class="nut chinh" data-act="q7-bat-may">${coMayNay ? "Bật lại trên máy này" : "Bật trên máy này"}</button>
       ${coMayNay ? `<button class="nut" data-act="q7-thu-may" data-k="${esc(nay.id)}">Gửi thử về máy này</button>` : ""}</div>
@@ -8179,7 +8244,7 @@ Object.assign(ACT, {
       if(t && TAM.includes(t)) veQ7Bao(t); }, "Đang bật…"); },
   "q7-thu-may": async b => { const t = tamCua(b), id = b.dataset.k;
     await chay(b, async () => { try{ const kq = await q7Lenh("thu", { may: id });
-        const ok = kq && kq.gui > 0; if(t) t.S.kq = { ok, t: ok ? "Máy chủ đã gửi — thông báo hiện trong vài giây (kể cả khi đã tắt app)" : `Máy chủ chưa gửi được: ${(kq && kq.loi) || "không rõ"}` };
+        const ok = kq && kq.gui > 0; if(t) t.S.kq = { ok, t: ok ? "Máy chủ đã gửi — thông báo hiện trong vài giây (kể cả khi đã tắt app)" : `Máy chủ chưa gửi được: ${q7LoiGui(kq)}` };
         bao(ok ? "Máy chủ đã gửi thông báo thử" : "Chưa gửi được", ok ? 0 : 1); }
       catch(e){ if(t) t.S.kq = { ok: false, t: maLoi(e) }; bao(maLoi(e), 1); }
       if(t && TAM.includes(t)) veQ7Bao(t); }, "Đang gửi…"); },
@@ -8244,7 +8309,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.4.0";
+const APP_ID = "admin", APP_VERSION = "5.4.1";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
