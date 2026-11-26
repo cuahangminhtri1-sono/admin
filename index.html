@@ -468,7 +468,7 @@ const CFG = {
          /* [5.4] Gà Nòi QT bản bán (kho GA-NOI): app khách CHỈ đọc priceGanoi (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          ganoi:["priceGanoi","",0] },
   thang:[1,3,6,12],
-  ver:"5.4.1"
+  ver:"5.5.0"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -8304,12 +8304,1477 @@ Object.assign(ACT, {
     await chay(b, async () => { try{ const kq = await q7Lenh("kham"); bao(`Khám xong: ${(kq && kq.xau) || 0} nặng · ${(kq && kq.canh) || 0} cần xem`, kq && kq.xau ? 1 : 0); }catch(e){ bao(maLoi(e), 1); }
       if(t && TAM.includes(t)) veQ7MayChu(t); }, "Máy chủ đang khám…"); }
 });
+/* ═════════════ [5.5] 🏢 TẬP ĐOÀN — BAN GIÁM ĐỐC ẢO: 8 PHÒNG BAN LÀM VIỆC THAY CẢ BỘ MÁY ═════════════
+   Một tập đoàn có hàng nghìn người: phòng phân tích, kế hoạch, chăm sóc khách, kinh doanh, nghiên cứu, tài chính – kế toán,
+   kiểm soát rủi ro, văn phòng giám đốc. Ở đây 8 "phòng" đó là 8 bộ máy tính chạy trên CHÍNH số liệu app đã nạp — mở tab là có
+   báo cáo, không chờ ai làm, không tốn thêm lượt đọc máy chủ.
+   • Văn phòng: bản tin điều hành (đọc to được) · "việc quan trọng nhất" xếp theo số tiền bị ảnh hưởng · trợ lý hỏi bằng lời / gõ
+     tiếng Việt ("tháng này thu bao nhiêu", "ai sắp hết hạn tuần này"…) — chạy ngay trong máy, không cần mạng AI.
+   • Chỉ số chuẩn công ty phần mềm, tính theo SỔ THU (tiền thật — tháng tặng / cấp tay 0đ không tính): doanh thu đều mỗi tháng
+     (MRR), biến động khách mới · quay lại · rời bỏ, tỷ lệ gia hạn, chuyển đổi dùng thử, giá trị vòng đời, nhóm khách theo tháng,
+     doanh thu ghi nhận, tiền khách trả trước. Điểm sức khoẻ từng khách (kèm lý do), cơ hội bán thêm có ước tiền, dự báo theo hạn
+     thật, mục tiêu tháng, lãi lỗ, bất thường.
+   Tiền tố q8 / Q8. KHÔNG sửa dòng nào của code cũ: móc bằng bọc hàm (veView, veHuyHieu, viecCanLam, hoGiayPhep, veCaiDat,
+   v4MoBanDo) — lỗi gì trong khối này thì màn cũ vẫn y như cũ.
+   ĐỌC thêm: qt_cauhinh/dieuhanh (1 lượt khi mở tab — mục tiêu, chi phí, thuế suất). Mức dùng app chỉ đọc khi bấm (dùng lại
+   q6DocDung / quetPhienBan có sẵn). GHI: qt_cauhinh/dieuhanh (khi bấm Lưu) · tin vào app khách bằng ghiLoat có sẵn (khi bấm
+   Gửi, y đường "Nhắc khách") · audit. Không đụng giấy phép, sổ thu, dữ liệu khách. */
+const Q8 = { KEY_CH:"qt8_ch_v1", KEY_HOI:"qt8_hoi_v1", DOC:"dieuhanh", NGAY:864e5, GH_CHO:15, GH_CUA:105, HOI_TOI_DA:12 };
+const Q8S = { ch:null, chLuc:0, chNguon:"", chLoi:"", dangCH:false, hoi:[], dangNghe:false, go:"", dangDung:false, dungLoi:"" };
+const Q8_PHONG = [
+  { k:"phantich",  e:"📊", ten:"Phòng Phân tích",        mo:"Doanh thu đều · khách mới · rời bỏ · gia hạn · vòng đời" },
+  { k:"kehoach",   e:"🎯", ten:"Phòng Kế hoạch",         mo:"Mục tiêu tháng · dự báo theo hạn thật · cần thêm bao nhiêu khách" },
+  { k:"chamsoc",   e:"❤️", ten:"Phòng Chăm sóc khách",   mo:"Điểm sức khoẻ từng khách · ai sắp bỏ · nhắn 1 chạm" },
+  { k:"kinhdoanh", e:"💼", ten:"Phòng Kinh doanh",       mo:"Lên gói năm · dùng thử nóng · mời quay lại · bán thêm POS" },
+  { k:"nghiencuu", e:"🔬", ten:"Phòng Nghiên cứu",       mo:"Nhóm khách theo tháng · chuyển đổi dùng thử · kỳ gói" },
+  { k:"taichinh",  e:"🧾", ten:"Phòng Tài chính",        mo:"Lãi lỗ · tiền khách trả trước · thuế ước tính · báo cáo tháng" },
+  { k:"ruiro",     e:"🚨", ten:"Phòng Kiểm soát rủi ro", mo:"Tự bắt bất thường: đăng ký tụt, tiền về chậm, dồn hạn…" },
+  { k:"troly",     e:"🎙️", ten:"Văn phòng Giám đốc",     mo:"Trợ lý hỏi gì đáp nấy · giải thích từng con số" }
+];
+try{ Object.assign(TEN_VIEC, { dh_cau_hinh:"Tập đoàn: mục tiêu / chi phí / thuế", dh_gui_tin:"Tập đoàn: gửi tin chăm khách" }); }catch(e){ console.warn("q8 tên việc:", e); }
+
+/* ─────────── 1. GIAO DIỆN NỀN: CSS · biểu tượng · nút + màn (dựng bằng mã, HTML gốc không đổi) ─────────── */
+try{
+  const st = document.createElement("style"); st.id = "q8-css";
+  st.textContent = `@media (max-width:979.98px){.nav{grid-template-columns:repeat(7,1fr)}.nav button{font-size:10px;padding:0 1px}}
+.nav button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.q8-hero{position:relative;overflow:hidden;border-radius:var(--r3);padding:16px 18px 14px;margin:8px 0 12px;color:#fff;background:linear-gradient(135deg,#173f73,#0a5553)}
+.q8-hero::after{content:"";position:absolute;right:-56px;top:-56px;width:200px;height:200px;border-radius:50%;border:1px solid rgba(255,255,255,.2);box-shadow:0 0 0 14px rgba(255,255,255,.05),0 0 0 28px rgba(255,255,255,.035);pointer-events:none}
+.q8-hero .nhan{position:relative;font-size:13px;opacity:.9;font-weight:600}
+.q8-hero .to{position:relative;font-size:clamp(30px,10vw,44px);font-weight:700;letter-spacing:-.03em;line-height:1.08;margin:3px 0 2px}
+.q8-hero .to i{font-style:normal;font-size:.4em;opacity:.82;margin-left:4px;font-weight:600;letter-spacing:0}
+.q8-hero .phu{position:relative;font-size:12.5px;opacity:.92}
+.q8-hero .ba{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.22)}
+.q8-hero .ba b{display:block;font-size:16px;font-weight:700;word-break:break-word}.q8-hero .ba span{font-size:11.5px;opacity:.85}
+.q8-mt{position:relative;margin-top:12px;font-size:12.5px}
+.q8-mt .thanh{height:8px;border-radius:9px;background:rgba(255,255,255,.22);overflow:hidden;margin:5px 0 4px}
+.q8-mt .thanh b{display:block;height:100%;border-radius:9px;background:#7ee2a8}.q8-mt .thanh b.canh{background:#ffc37a}.q8-mt .thanh b.xau{background:#ff9a8f}
+.q8-mt button{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:9px;padding:4px 10px;font-size:12px;font-weight:600}
+.q8-hoi{display:flex;gap:6px;align-items:stretch;margin:2px 0 6px}
+.q8-hoi input{flex:1;min-width:0;min-height:46px;border:1px solid var(--vach);border-radius:14px;background:var(--mat);padding:10px 12px;font-size:15px;outline:none}
+.q8-hoi input:focus{border-color:var(--ngoc);box-shadow:0 0 0 3px var(--ngocnhat)}
+.q8-hoi .nut{min-height:46px;border-radius:14px;padding:8px 12px}
+.q8-hoi .nut.dang{background:var(--do);border-color:var(--do);color:#fff;animation:nhap .8s infinite alternate}
+.q8-goi{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.q8-goi::-webkit-scrollbar{display:none}
+.q8-goi button{flex:none;border:1px solid var(--vach);background:var(--mat);border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:600;color:var(--muc2)}
+.q8-tl{background:var(--mat);border-radius:var(--r2);box-shadow:var(--bong);padding:12px 14px;margin:0 0 10px;border-left:4px solid var(--ngoc)}
+.q8-tl .q{font-size:12.5px;color:var(--muc2);font-weight:600;margin-bottom:4px;word-break:break-word}
+.q8-tl .a{font-size:14.5px;line-height:1.6;white-space:pre-line;word-break:break-word}
+.q8-tl .nhom{box-shadow:none;border:1px solid var(--vach);margin-top:8px}
+.q8-tl .hang-nut{margin-top:8px}
+.q8-bt{background:var(--mat);border-radius:var(--r2);box-shadow:var(--bong);padding:12px 14px;font-size:14px;line-height:1.65;white-space:pre-line;word-break:break-word}
+.q8-pb{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:620px){.q8-pb{grid-template-columns:repeat(4,1fr)}}
+.q8-pb button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:var(--mat);border:1px solid transparent;border-radius:var(--r2);box-shadow:var(--bong);padding:12px 12px 11px;min-height:112px}
+.q8-pb button:active{background:var(--mat2)}
+.q8-pb .e{font-size:22px;line-height:1}.q8-pb .t{font-weight:700;font-size:13.5px;line-height:1.3;margin-top:4px}
+.q8-pb .s{font-weight:700;font-size:15px;letter-spacing:-.01em;line-height:1.3}.q8-pb .s.canh{color:var(--dong)}.q8-pb .s.xau{color:var(--do)}.q8-pb .s.tot{color:var(--la)}
+.q8-pb .d{font-size:11.5px;color:var(--muc2);line-height:1.4}
+.q8-bang{overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--mat);border-radius:var(--r2);box-shadow:var(--bong)}
+.q8-bang table{border-collapse:collapse;width:100%;font-size:12.5px;min-width:max-content}
+.q8-bang th,.q8-bang td{padding:8px 9px;border-top:1px solid var(--vach);text-align:right;white-space:nowrap}
+.q8-bang th{font-weight:700;color:var(--muc2);font-size:11.5px;border-top:0;background:var(--mat2)}
+.q8-bang td:first-child,.q8-bang th:first-child{text-align:left;position:sticky;left:0;background:var(--mat);z-index:1}
+.q8-bang th:first-child{background:var(--mat2)}
+.q8-bang tr.tong td{font-weight:700;background:var(--mat2)}
+.q8-bang td.am{color:var(--do)}.q8-bang td.duong{color:var(--la)}
+.q8-o{display:inline-block;min-width:38px;padding:3px 5px;border-radius:7px;font-weight:700;text-align:center}
+.q8-diem{display:inline-grid;place-items:center;min-width:42px;height:28px;padding:0 7px;border-radius:9px;font-weight:700;font-size:13.5px;flex:none}
+.q8-diem.khoe{background:var(--lanhat);color:var(--la)}.q8-diem.cham{background:var(--dongnhat);color:var(--dong)}.q8-diem.nguy{background:var(--donhat);color:var(--do)}.q8-diem.vv{background:var(--ngocnhat);color:var(--ngoc)}
+.q8-ly{font-size:12px;color:var(--muc2);line-height:1.55;margin-top:3px;word-break:break-word}
+.q8-cau{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:13.5px;padding:10px 14px}
+.q8-cau span:nth-child(even){text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.q8-cau .duong{color:var(--la)}.q8-cau .am{color:var(--do)}.q8-cau .ke{grid-column:1/-1;border-top:1px solid var(--vach);margin:2px 0}
+.q8-bd{display:flex;align-items:flex-end;gap:4px;height:130px;padding:12px 10px 6px}
+.q8-bd>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;min-width:0}
+.q8-bd .c{width:100%;max-width:24px;border-radius:5px 5px 2px 2px;background:var(--ngocnhat);min-height:2px}.q8-bd .c.nay{background:var(--ngoc)}
+.q8-bd .x{font-size:9.5px;color:var(--muc3)}
+#v-tapdoan .muc{margin-top:18px}`;
+  document.head.appendChild(st);
+}catch(e){ console.warn("q8 css:", e); }
+ICP.tapdoan = '<path d="M4 21V5.5L12 3v18"/><path d="M12 8.5l8 2.4V21"/><path d="M2.5 21h19"/><path d="M7.2 8h1.6M7.2 11.5h1.6M7.2 15h1.6M15.2 13.5h1.6M15.2 17h1.6"/>';
+TEN_VIEW.tapdoan = "Tập đoàn";
+/* thêm nút + màn "Tập đoàn" ngay sau "Hôm nay" — dựng bằng mã, HTML gốc không đổi */
+try{
+  const nav = $("#nav"), hn = nav && nav.querySelector('button[data-v="homnay"]');
+  if(nav && !nav.querySelector('button[data-v="tapdoan"]')){
+    const b = document.createElement("button"); b.dataset.v = "tapdoan"; b.innerHTML = ic("tapdoan") + "<span>Tập đoàn</span>"; b.setAttribute("aria-label", "Tập đoàn — ban giám đốc ảo");
+    if(hn && hn.nextSibling) nav.insertBefore(b, hn.nextSibling); else nav.appendChild(b);
+  }
+  const mn = $("#main"), vh = $("#v-homnay");
+  if(mn && !$("#v-tapdoan")){ const s = document.createElement("section"); s.className = "view"; s.id = "v-tapdoan"; if(vh && vh.nextSibling) mn.insertBefore(s, vh.nextSibling); else mn.appendChild(s); }
+}catch(e){ console.warn("q8 nav:", e); }
+
+/* ─────────── 2. TIỆN ÍCH ─────────── */
+const q8Gio = () => Date.now();
+/* phần trăm làm tròn ĐÚNG 1 lần (58,45% ⇒ "58%", không qua 58,5% rồi thành 59%) */
+const q8Pct = (x, so) => { if(x == null || !isFinite(x)) return "—"; const d = so == null ? 1 : so, k = Math.pow(10, d);
+  return (Math.round(x * 100 * k) / k).toLocaleString("vi-VN", { maximumFractionDigits: d }) + "%"; };
+const q8Lech = x => x == null || !isFinite(x) ? "" : (x >= 0 ? "▲ " : "▼ ") + q8Pct(Math.abs(x), 0);
+const q8Tron = v => Math.round(Number(v) || 0);
+const q8Gon = v => tienGon(q8Tron(v));   /* số tiền gọn (2,4 tr) luôn làm tròn đồng — không hiện phần lẻ */
+const q8MaThang = (y, m) => `${y}-${pad2(m + 1)}`;
+const q8TenThang = ma => { const p = String(ma || "").split("-"); return p.length === 2 ? `${Number(p[1])}/${p[0]}` : String(ma || ""); };
+function q8TrungVi(a){ if(!a.length) return null; const s = a.slice().sort((x, y) => x - y), g = Math.floor(s.length / 2); return s.length % 2 ? s[g] : (s[g - 1] + s[g]) / 2; }
+const q8KyChuan = th => th >= 9 ? 12 : th >= 5 ? 6 : th >= 2 ? 3 : 1;
+const q8Nhan = uid => LIC.some(x => x.uid === uid && (String(x.app).indexOf("sono") === 0 || x.app === "canga" || x.app === "ganoi"));   /* y nhomCham: app có kênh tin từ xa */
+const q8LaVV = (uid, app) => LIC.some(l => l.uid === uid && l.app === app && l.vinhVien === true && l.active !== false);
+const q8Ten = uid => emailCua(uid) || uid;
+const q8So = (v, tien_) => `data-v="${q8Tron(v)}" title="${esc(tien_ === false ? String(q8Tron(v)) : tienD(q8Tron(v)))}"`;
+/* 13 mốc tháng (cũ → mới). Mốc = cuối tháng; riêng tháng đang chạy = bây giờ */
+function q8DsThang(n, now){
+  const d0 = new Date(now), out = [];
+  for(let i = n - 1; i >= 0; i--){
+    const d = new Date(d0.getFullYear(), d0.getMonth() - i, 1), y = d.getFullYear(), m = d.getMonth();
+    const dau = new Date(y, m, 1, 0, 0, 0, 0).getTime(), cuoi = new Date(y, m + 1, 0, 23, 59, 59, 999).getTime();
+    out.push({ ma: q8MaThang(y, m), y, m, dau, cuoi, moc: i === 0 ? Math.min(cuoi, now) : cuoi, nay: i === 0 });
+  }
+  return out;
+}
+
+/* ─────────── 3. KỲ TRẢ TIỀN — mỗi dòng thu có tiền + số tháng là một "kỳ" [bắt đầu, hết hạn) ───────────
+   • Hết hạn = hanMoi ghi trên dòng thu (đúng hạn đã mở cho khách); thiếu / vô lý ⇒ ngày thu + số tháng.
+   • Bắt đầu = hết hạn lùi đúng số tháng (gia hạn sớm thì kỳ mới nối tiếp kỳ cũ, không chồng).
+   • Giá mỗi tháng = tiền ÷ số tháng (gói năm 1.000.000đ tặng 2 tháng = 12 tháng ⇒ 83.333đ/tháng).
+   • Dòng điều chỉnh / tiền âm / không rõ số tháng: không phải kỳ (vẫn tính vào tiền thu của tháng). Dòng điều chỉnh có ghi
+     "Điều chỉnh dòng <mã>:" (hoàn tiền) thì trừ thẳng vào kỳ đó — hoàn hết thì kỳ đó không còn (y cách quetThuong xét hoàn tiền). */
+/* lúc khoá giấy phép: lần "khoa" mới nhất trong lịch sử ⇒ updatedAt ⇒ không biết thì coi như bây giờ */
+function q8LucKhoa(L, now){
+  let t = 0; (Array.isArray(L.lichSu) ? L.lichSu : []).forEach(x => { if(x && x.viec === "khoa"){ const d = ngay(x.at); if(d && d.getTime() > t) t = d.getTime(); } });
+  if(!t){ const d = ngay(L.updatedAt) || ngay(L.capNhat); if(d) t = d.getTime(); }
+  return t && t <= now ? t : now;
+}
+function q8KyTra(p, dc){
+  const lucD = pNgay(p); if(!lucD) return null;
+  if(p.dieuChinh === true || p.src === "dieu_chinh" || !(pTien(p) > 0)) return null;
+  const tien = pTien(p) + (Number(dc) || 0); if(!(tien > 0)) return null;   /* trừ phần đã hoàn (dòng điều chỉnh ghi "Điều chỉnh dòng <mã>:") */
+  const uid = String(p.uid || ""); if(!uid) return null;
+  const luc = lucD.getTime();
+  let thang = pThang(p), E = null, uoc = false;
+  const hm = ngay(p.hanMoi);
+  if(hm){ const e = hm.getTime(); if(e > luc - 2 * Q8.NGAY && e < luc + 800 * Q8.NGAY) E = e; }
+  if(!(thang > 0)){
+    if(E && E > luc + 20 * Q8.NGAY){ thang = Math.max(1, Math.round((E - luc) / (30.44 * Q8.NGAY))); uoc = true; }
+    else return null;
+  }
+  thang = Math.min(60, thang);
+  if(!E) E = themThang(lucD, thang).getTime();
+  let S = themThang(new Date(E), -thang).getTime();
+  if(!(S < E)) S = E - thang * 30 * Q8.NGAY;
+  return { id: p.id, uid, app: String(p.app || ""), tien, thang, luc, S, E, r: tien / thang, uoc };
+}
+/* doanh thu đều từng khách tại 1 thời điểm: uid → { r, apps: Map(app → r) } */
+function q8MrrTai(K, t){
+  const M = new Map();
+  for(const k of K){
+    if(!(k.S <= t && t < k.E)) continue;
+    let o = M.get(k.uid); if(!o){ o = { r: 0, apps: new Map() }; M.set(k.uid, o); }
+    o.r += k.r; o.apps.set(k.app, (o.apps.get(k.app) || 0) + k.r);
+  }
+  return M;
+}
+const q8Tong = M => { let s = 0; M.forEach(o => { s += o.r; }); return s; };
+/* BIẾN ĐỘNG giữa 2 mốc: khách mới · quay lại (từng trả, đã ngưng) · mua thêm · giảm · rời bỏ.
+   Luôn đúng đẳng thức: đầu kỳ + mới + quay lại + mua thêm − giảm − rời bỏ = cuối kỳ. */
+function q8Cau(A, B, dauS){
+  const kq = { dau: q8Tong(A.M), cuoi: q8Tong(B.M), nDau: A.M.size, nCuoi: B.M.size, moi: 0, lai: 0, them: 0, giam: 0, bo: 0,
+               nMoi: 0, nLai: 0, nBo: 0, dsMoi: [], dsLai: [], dsBo: [] };
+  const uids = new Set([...A.M.keys(), ...B.M.keys()]);
+  uids.forEach(u => {
+    const a = (A.M.get(u) || {}).r || 0, b = (B.M.get(u) || {}).r || 0;
+    if(!a && b){ if((dauS.get(u) ?? Infinity) < A.moc){ kq.lai += b; kq.nLai++; kq.dsLai.push(u); } else { kq.moi += b; kq.nMoi++; kq.dsMoi.push(u); } }
+    else if(a && !b){ kq.bo += a; kq.nBo++; kq.dsBo.push(u); }
+    else if(b > a) kq.them += b - a;
+    else if(a > b) kq.giam += a - b;
+  });
+  return kq;
+}
+/* số ngày có dùng app trong 14 ngày (Sổ Nợ từ SN29 gửi users/{shop}/sono_dung) — chỉ có khi đã bấm đọc mức dùng */
+function q8NgayDung(now){
+  if(!Array.isArray(Q6D.ds)) return null;
+  const ngay14 = new Set(); for(let i = 0; i < 14; i++){ const x = new Date(now); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - i); ngay14.add(dToS(x)); }
+  const M = new Map();
+  Q6D.ds.forEach(r => {
+    if(!r || !r.uid || !r.d || typeof r.d !== "object") return;
+    let s = M.get(r.uid); if(!s){ s = new Set(); M.set(r.uid, s); }
+    Object.keys(r.d).forEach(ng => { if(!ngay14.has(ng)) return; const h = r.d[ng]; if(h && typeof h === "object" && Object.values(h).some(v => Number(v) > 0)) s.add(ng); });
+  });
+  const out = new Map(); M.forEach((s, u) => out.set(u, s.size)); return out;
+}
+/* số ngày chưa mở app (nhịp báo về users/{uid}/meta/app — quét phiên bản chạy nền mỗi phiên) */
+function q8LanMo(now){
+  const out = new Map(), q = QUET.ban;
+  if(!q || !Array.isArray(q.rows)) return out;
+  q.rows.forEach(r => { const t = num(r.m && r.m.atMs) || hanRules(r.m && r.m.at) || 0; if(r.uid && t > 0) out.set(r.uid, Math.max(0, Math.floor((now - t) / Q8.NGAY))); });
+  return out;
+}
+/* đếm dùng 30 ngày theo khoá (để xếp cơ hội bán thêm POS) */
+function q8DemDung(now, khoa){
+  const out = new Map(); if(!Array.isArray(Q6D.ds)) return out;
+  const tu = dToS(new Date(now - 29 * Q8.NGAY));
+  Q6D.ds.forEach(r => { if(!r || !r.uid || !r.d) return; Object.keys(r.d).forEach(ng => { if(ng < tu) return; const h = r.d[ng] || {};
+    khoa.forEach(k => { const v = Number(h[k]) || 0; if(v > 0) out.set(r.uid, (out.get(r.uid) || 0) + v); }); }); });
+  return out;
+}
+
+/* ─────────── 4. BỘ MÁY TÍNH TỔNG — tính 1 lần cho mỗi lần số liệu đổi (nhớ tối đa 60 giây) ─────────── */
+let q8Nho = null;
+function q8Tinh(){
+  const sig = [LIC, PAY, ACC, SGN, REQ, ERR, LUC_NAP, Q6D.ds, QUET.ban, Q8S.ch, BILL, CFGDB];
+  const now = q8Gio();
+  let T;
+  if(q8Nho && now - q8Nho.luc < 60e3 && now >= q8Nho.luc && q8Nho.sig.length === sig.length && q8Nho.sig.every((v, i) => v === sig[i])) T = q8Nho.T;
+  else { T = q8TinhMoi(now); q8Nho = { sig, luc: now, T }; }
+  /* phần nhẹ, đổi liên tục (hộp thư, tiền về SePay, đơn khách báo chuyển khoản) ⇒ tính lại mỗi lần vẽ */
+  try{ T.bt = q8BatThuong(T); }catch(e){ console.warn("q8 bất thường:", e); T.bt = []; }
+  try{ T.viec = q8Viec(T); }catch(e){ console.warn("q8 việc:", e); T.viec = []; }
+  return T;
+}
+/* 4 con số y hệt chiSo() của tab Hôm nay (thu tháng · thu hôm nay · doanh thu đều theo bảng giá · số gói dùng thử) — tính 1 lượt, không vòng lặp lồng */
+function q8ChiSo(){
+  const th = hnay().slice(0, 7), hn = hnay(); let thuThang = 0, homNay = 0, mrr = 0, dungThu = 0;
+  PAY.forEach(p => { const d = pNgay(p); if(!d) return; if(thangCua(d) === th) thuThang += pTien(p); if(dToS(d) === hn) homNay += pTien(p); });
+  LIC.forEach(l => { const s = tt(l); if(s.ma === "tra") mrr += giaCua(l.uid, l.app) * suatCua(l); else if(s.ma === "thu") dungThu++; });
+  return { thuThang, homNay, mrr, dungThu };
+}
+const q8BoNho = () => { q8Nho = null; };
+function q8TinhMoi(now){
+  const G = Q8.GH_CHO * Q8.NGAY, T = { now };
+  /* chỉ mục tra nhanh (tránh LIC.find trong vòng lặp — vài nghìn khách vẫn nhanh) */
+  const LI = new Map(); LIC.forEach(l => LI.set(l.uid + "\u0001" + l.app, l));
+  const licUA = (u, a) => LI.get(u + "\u0001" + a) || null, vvUA = (u, a) => { const l = licUA(u, a); return !!(l && l.vinhVien === true && l.active !== false); };
+  const NHAN = new Set(LIC.filter(x => String(x.app).indexOf("sono") === 0 || x.app === "canga" || x.app === "ganoi").map(x => x.uid));
+  T.licUA = licUA; T.nhan = u => NHAN.has(u); T.c = q8ChiSo();
+  /* 4.1 kỳ trả tiền */
+  const dc = {}, gopVao = {};
+  PAY.forEach(p => { const m = (p.dieuChinh === true || p.src === "dieu_chinh") ? /^Điều chỉnh dòng ([^\s:]+):/.exec(String(p.ghiChu || "")) : null; if(m){ dc[m[1]] = (dc[m[1]] || 0) + pTien(p); gopVao[p.id] = m[1]; } });
+  const admin = String(CFG.admin || "").toLowerCase(), laAdmin = u => String(((ACC[u] || {}).email) || ((SGN[u] || {}).email) || "").toLowerCase() === admin;   /* tài khoản chủ phần mềm tự thử: không tính là khách */
+  const K = []; PAY.forEach(p => { try{ const k = q8KyTra(p, dc[p.id]); if(k && !laAdmin(k.uid)) K.push(k); }catch(e){} });
+  K.sort((a, b) => (a.luc - b.luc) || (a.S - b.S));
+  const theoUA = new Map(), theoU = new Map(), dauS = new Map();
+  K.forEach(k => {
+    const ua = k.uid + "\u0001" + k.app;
+    if(!theoUA.has(ua)) theoUA.set(ua, []); theoUA.get(ua).push(k);
+    if(!theoU.has(k.uid)) theoU.set(k.uid, []); theoU.get(k.uid).push(k);
+    if(!dauS.has(k.uid) || k.S < dauS.get(k.uid)) dauS.set(k.uid, k.S);
+  });
+  /* hiệu lực của kỳ: gia hạn TRỄ trong 15 ngày thì nối liền (không tính là rời bỏ rồi quay lại); kỳ cuối mà giấy phép
+     còn hạn xa hơn (tháng tặng / thưởng giới thiệu / cấp tay) thì tính tới hạn giấy phép; vừa hết hạn chưa quá 15 ngày
+     = TRỄ HẠN (vẫn đếm, có cờ); giấy phép đang khoá = thôi là khách trả tiền từ lúc khoá. */
+  const tre = new Map();
+  theoUA.forEach(ds => {
+    ds.forEach((k, i) => {
+      const sau = ds.slice(i + 1).find(x => x.luc > k.luc);
+      let Eh = k.E;
+      if(sau){ if(sau.S > k.E && sau.luc <= k.E + G) Eh = sau.S; }
+      else {
+        const L = licUA(k.uid, k.app);
+        if(L && L.active === false) Eh = Math.min(Eh, q8LucKhoa(L, now));
+        else {
+          if(L && L.vinhVien !== true){ const pu = hanRules(L.paidUntil); if(pu != null && pu > Eh) Eh = pu; }
+          if(!(L && L.vinhVien === true) && Eh <= now && now - Eh < G){ Eh = now + 1; tre.set(k.uid, (tre.get(k.uid) || 0) + k.r); }
+        }
+      }
+      k.Eh = Math.max(k.S, Eh);
+    });
+  });
+  /* trả tiền khi kỳ mới còn chưa bắt đầu (đang dùng thử còn hạn, hoặc kỳ tính từ 23:59 hôm nay) mà không có kỳ trước nào đang chạy
+     ⇒ là khách trả tiền NGAY từ lúc trả (không chờ hết thử). Có kỳ trước đang chạy (gia hạn sớm) thì giữ nguyên để không đếm 2 lần. */
+  theoUA.forEach(ds => ds.forEach((k, i) => { let Sh = k.S;
+    if(k.luc < k.S && !ds.slice(0, i).some(x => (x.Sh ?? x.S) <= k.luc && k.luc < x.Eh)) Sh = k.luc;
+    k.Sh = Sh; if(k.Eh < Sh) k.Eh = Sh; }));
+  dauS.clear(); K.forEach(k => { if(!dauS.has(k.uid) || k.Sh < dauS.get(k.uid)) dauS.set(k.uid, k.Sh); });
+  const KH = K.map(k => ({ ...k, S: k.Sh, E: k.Eh }));   /* bản dùng để đếm khách / doanh thu đều (kỳ hiệu lực) */
+  T.K = K; T.theoUA = theoUA; T.theoU = theoU; T.dauS = dauS; T.tre = tre;
+  T.vv = new Set(LIC.filter(l => l.vinhVien === true && l.active !== false).map(l => l.uid));
+  /* 4.2 ảnh chụp cuối mỗi tháng + biến động */
+  const TH = q8DsThang(13, now);
+  TH.forEach(x => { x.M = q8MrrTai(KH, x.moc); x.mrr = q8Tong(x.M); x.n = x.M.size; });
+  for(let i = 1; i < TH.length; i++) TH[i].cau = q8Cau(TH[i - 1], TH[i], dauS);
+  T.TH = TH.slice(1);
+  const nay = TH[TH.length - 1];
+  T.Mnay = nay.M; T.mrr = nay.mrr; T.nTra = nay.M.size;
+  T.mrrTre = 0; tre.forEach((r, u) => { if(nay.M.has(u)) T.mrrTre += r; }); T.nTre = [...tre.keys()].filter(u => nay.M.has(u)).length;
+  const M30 = q8MrrTai(KH, now - 30 * Q8.NGAY), M60 = q8MrrTai(KH, now - 60 * Q8.NGAY);
+  T.M30 = M30; T.M60 = M60; T.mrr30 = q8Tong(M30); T.n30 = M30.size;
+  let giu = 0; M30.forEach((o, u) => { giu += (nay.M.get(u) || {}).r || 0; });
+  T.nrr = T.mrr30 > 0 ? giu / T.mrr30 : null;
+  T.tangMrr = T.mrr30 > 0 ? (T.mrr - T.mrr30) / T.mrr30 : null;
+  T.arpu = T.nTra ? T.mrr / T.nTra : 0;
+  const xong = T.TH.slice(-7, -1).filter(x => x.cau && x.cau.nDau > 0);
+  T.boTB = xong.length ? xong.reduce((s, x) => s + x.cau.nBo / x.cau.nDau, 0) / xong.length : null;
+  T.boTBn = xong.length ? xong.reduce((s, x) => s + x.cau.nBo, 0) / xong.length : null;
+  T.ltv = T.boTB > 0 ? Math.min(T.arpu / T.boTB, T.arpu * 60) : null;
+  T.tuoiTho = T.boTB > 0 ? Math.min(60, 1 / T.boTB) : null;
+  /* doanh thu đều theo app (bây giờ) */
+  const theoApp = {}; nay.M.forEach(o => o.apps.forEach((r, a) => { theoApp[a] = theoApp[a] || { r: 0, n: 0 }; theoApp[a].r += r; theoApp[a].n++; }));
+  T.theoApp = theoApp;
+  T.appTruoc = {}; M60.forEach(o => o.apps.forEach((r, a) => { T.appTruoc[a] = T.appTruoc[a] || { r: 0, n: 0 }; T.appTruoc[a].r += r; T.appTruoc[a].n++; }));
+  /* 4.3 tiền thu (theo sổ, gồm cả dòng điều chỉnh) · doanh thu ghi nhận (rải đều theo kỳ) · tiền khách trả trước */
+  T.TH.forEach(m => { m.thu = 0; m.gn = 0; m.nThu = 0; });
+  const thangCuaMs = t => { const d = new Date(t); return q8MaThang(d.getFullYear(), d.getMonth()); };
+  const viTri = {}; T.TH.forEach((m, i) => { viTri[m.ma] = i; });
+  const laKy = new Set(K.map(k => k.id));
+  PAY.forEach(p => { const d = pNgay(p); if(!d) return; const i = viTri[thangCuaMs(d.getTime())]; if(i == null) return;
+    const v = pTien(p); T.TH[i].thu += v; if(v > 0) T.TH[i].nThu++; if(!laKy.has(p.id) && !(gopVao[p.id] && laKy.has(gopVao[p.id]))) T.TH[i].gn += v; });
+  K.forEach(k => { const dai = k.E - k.S; if(!(dai > 0)) return;
+    T.TH.forEach(m => { const giao = Math.min(k.E, m.cuoi + 1) - Math.max(k.S, m.dau); if(giao > 0) m.gn += k.tien * giao / dai; }); });
+  T.traTruoc = K.reduce((s, k) => { const dai = k.E - k.S; if(!(dai > 0) || k.E <= now) return s; return s + k.tien * (k.E - Math.max(k.S, now)) / dai; }, 0);
+  T.tongThu = PAY.reduce((s, p) => s + pTien(p), 0);
+  /* 4.4 tỷ lệ gia hạn: kỳ đã hết hạn đủ 15 ngày chờ — có trả tiền kỳ kế tiếp (gia hạn sớm, đúng hạn hay trễ ≤15 ngày) không */
+  const gh = (tu, den) => { const o = { tong: 0, co: 0, ky: {}, ds: [] };
+    theoUA.forEach(ds => ds.forEach((k, i) => {
+      if(k.E < tu || k.E > den) return;
+      const sau = ds.slice(i + 1).find(x => x.luc > k.luc);
+      const co = !!(sau && sau.luc <= k.E + G) || vvUA(k.uid, k.app);
+      const kk = q8KyChuan(k.thang);
+      o.tong++; if(co) o.co++;
+      (o.ky[kk] = o.ky[kk] || { tong: 0, co: 0 }).tong++; if(co) o.ky[kk].co++;
+      o.ds.push({ k, co });
+    }));
+    o.p = o.tong ? o.co / o.tong : null; return o; };
+  T.gh90 = gh(now - Q8.GH_CUA * Q8.NGAY, now - G);
+  T.gh365 = gh(now - 380 * Q8.NGAY, now - G);
+  T.pGH = th => { const x = T.gh365.ky[q8KyChuan(th)];
+    if(x && x.tong >= 5) return { p: x.co / x.tong, nguon: `tỷ lệ gia hạn gói ${q8KyChuan(th)} tháng (${x.tong} lượt)` };
+    if(T.gh365.tong >= 5) return { p: T.gh365.co / T.gh365.tong, nguon: `tỷ lệ gia hạn chung (${T.gh365.tong} lượt)` };
+    return { p: 0.7, nguon: "chưa đủ 5 lượt hết hạn để học — tạm giả định 70%" }; };
+  /* 4.5 đăng ký → trả tiền */
+  const traDau = new Map(), tienDau = new Map();
+  PAY.slice().sort((a, b) => (pNgay(a) || 0) - (pNgay(b) || 0)).forEach(p => { if(!(pTien(p) > 0) || p.dieuChinh === true || p.src === "dieu_chinh" || !p.uid || laAdmin(p.uid)) return;
+    const d = pNgay(p); if(!d) return; if(!traDau.has(p.uid)){ traDau.set(p.uid, d.getTime()); tienDau.set(p.uid, pTien(p)); } });
+  T.traDau = traDau;
+  T.tienDauTV = q8TrungVi([...tienDau.values()]);
+  T.dk = [];
+  new Set([...Object.keys(ACC), ...Object.keys(SGN)]).forEach(u => {
+    const d = ngay((ACC[u] || {}).createdAt) || ngay((SGN[u] || {}).createdAt); if(!d) return;
+    if(String(emailCua(u) || "").toLowerCase() === admin) return;
+    T.dk.push({ u, t: d.getTime(), tra: traDau.get(u) || null });
+  });
+  const chin = T.dk.filter(x => x.t >= now - 120 * Q8.NGAY && x.t < now - 30 * Q8.NGAY);
+  T.cd = { n: chin.length, co: chin.filter(x => x.tra && x.tra <= x.t + 30 * Q8.NGAY).length };
+  T.cdP = T.cd.n >= 10 ? T.cd.co / T.cd.n : null;
+  T.cdNgay = q8TrungVi(T.dk.filter(x => x.tra && x.tra >= x.t).map(x => (x.tra - x.t) / Q8.NGAY));
+  T.cdThang = T.TH.map(m => { const ds = T.dk.filter(x => x.t >= m.dau && x.t <= m.cuoi);
+    return { ma: m.ma, n: ds.length, co30: ds.filter(x => x.tra && x.tra <= x.t + 30 * Q8.NGAY).length, coHet: ds.filter(x => x.tra).length, chin: m.cuoi < now - 30 * Q8.NGAY }; });
+  /* 4.6 nhóm khách theo tháng trả tiền đầu (giữ chân) */
+  const dauKy = new Map(); K.forEach(k => { if(!dauKy.has(k.uid) || k.luc < dauKy.get(k.uid)) dauKy.set(k.uid, k.luc); });
+  T.coh = T.TH.map((m, i) => {
+    const ds = []; dauKy.forEach((t, u) => { if(t >= m.dau && t <= m.cuoi) ds.push(u); });
+    const hang = []; for(let j = i; j < T.TH.length; j++){ const mj = T.TH[j]; hang.push(ds.length ? ds.filter(u => mj.M.has(u) || T.vv.has(u)).length / ds.length : null); }
+    return { ma: m.ma, n: ds.length, hang };
+  });
+  /* kỳ gói 12 tháng qua */
+  T.kyGoi = {}; K.filter(k => k.luc >= now - 365 * Q8.NGAY).forEach(k => { const kk = q8KyChuan(k.thang); T.kyGoi[kk] = T.kyGoi[kk] || { n: 0, tien: 0 }; T.kyGoi[kk].n++; T.kyGoi[kk].tien += k.tien; });
+  /* 4.7 các phòng */
+  try{ q8TinhSucKhoe(T); }catch(e){ console.warn("q8 sức khoẻ:", e); T.sk = new Map(); T.nguy = []; T.mat30 = 0; T.demSk = { khoe: 0, cham: 0, nguy: 0 }; T.coDung = false; T.coMo = false; }
+  try{ q8TinhCoHoi(T); }catch(e){ console.warn("q8 cơ hội:", e); T.coHoi = { nam: [], thu: [], lai: [], pos: [] }; T.coHoiTien = 0; }
+  try{ q8TinhTaiChinh(T); }catch(e){ console.warn("q8 tài chính:", e); T.TH.forEach(m => { m.cp = num(m.cp); m.thue = num(m.thue); m.lai = m.thu - m.cp - m.thue; });
+    T.tcNam = { thu: 0, cp: 0, thue: 0, lai: 0, n: 0, y: new Date(now).getFullYear() }; T.thueSuat = 0; }
+  T.bt = []; T.viec = [];
+  return T;
+}
+
+/* ─────────── 5. DỰ BÁO THEO HẠN THẬT ───────────
+   Mỗi gói trả tiền tới hạn trong khoảng: tiền gia hạn (đúng giá của khách, đúng kỳ gói lần trước) × xác suất gia hạn HỌC TỪ LỊCH
+   SỬ. Vừa trễ hạn (≤15 ngày): xác suất ÷ 2. Dùng thử hết trong khoảng: tỷ lệ chuyển đổi × tiền lần trả đầu (trung vị).
+   Đơn khách đã bấm "Đã chuyển khoản": 95% (thay cho dòng gia hạn của gói đó). */
+function q8DuBao(T, tu, den){
+  const now = T.now, G = Q8.GH_CHO * Q8.NGAY, out = [];
+  const don = new Map(); REQ.filter(rCho).forEach(r => { const k = r._uid + "\u0001" + r._app; if(!don.has(k)) don.set(k, r); });
+  const goiCuoi = (u, a) => { const ds = T.theoUA.get(u + "\u0001" + a); return ds && ds.length ? ds[ds.length - 1] : null; };
+  const daDung = new Set();
+  LIC.forEach(l => {
+    const s = tt(l), h = hanRules(l.paidUntil); if(h == null || l.active === false || l.vinhVien === true) return;
+    const k = l.uid + "\u0001" + l.app, g = goiCuoi(l.uid, l.app);
+    let loai = "";
+    if(s.ma === "tra" && h >= tu && h < den) loai = "gh";
+    else if(s.ma === "het" && l.trial !== true && g && h < now && now - h < G && tu <= now) loai = "muon";
+    if(!loai) return;
+    const thang = g ? q8KyChuan(g.thang) : 1, sl = suatCua(l), gia = giaGiaHan(giaCua(l.uid, l.app), thang) * sl;
+    const r = don.get(k);
+    if(r && r.ck && typeof r.ck === "object"){ const tien_ = num(r.ck.tien != null ? r.ck.tien : r.amount) || gia; if(tien_ > 0){ out.push({ uid: l.uid, app: l.app, han: h, thang: num(r.ck.thang) || thang, gia: tien_, p: 0.95, kv: tien_ * 0.95, loai: "don", nguon: "khách đã báo chuyển khoản" }); daDung.add(k); } return; }
+    if(!(gia > 0)) return;
+    const P = T.pGH(thang); let p = P.p; if(loai === "muon") p = p / 2; if(r) p = Math.max(p, 0.8);
+    out.push({ uid: l.uid, app: l.app, han: h, thang, gia, p, kv: gia * p, loai, nguon: r ? "đã mở màn gia hạn" : P.nguon });
+    daDung.add(k);
+  });
+  /* đơn đã báo chuyển khoản của gói không nằm trong danh sách trên (mua mới, gói khác) */
+  REQ.filter(rCho).forEach(r => { const k = r._uid + "\u0001" + r._app; if(daDung.has(k) || !(r.ck && typeof r.ck === "object")) return; if(tu > now) return;
+    const tien_ = num(r.ck.tien != null ? r.ck.tien : r.amount); if(!(tien_ > 0)) return; daDung.add(k);
+    out.push({ uid: r._uid, app: r._app, han: ngay(r.ck.luc) ? ngay(r.ck.luc).getTime() : now, thang: num(r.ck.thang) || 1, gia: tien_, p: 0.95, kv: tien_ * 0.95, loai: "don", nguon: "khách đã báo chuyển khoản" }); });
+  /* dùng thử hết trong khoảng — mỗi khách 1 lần trả đầu (gói đắt nhất đang thử) */
+  const thu = new Map();
+  LIC.forEach(l => { const s = tt(l), h = hanRules(l.paidUntil); if(s.ma !== "thu" || h == null || !(h >= tu && h < den)) return; if(T.traDau.has(l.uid)) return;
+    const g = giaCua(l.uid, l.app); const cu = thu.get(l.uid); if(!cu || g > cu.g) thu.set(l.uid, { l, h, g }); });
+  const pThu = T.cdP != null ? T.cdP : 0.15;
+  thu.forEach((x, u) => { if(daDung.has(u + "\u0001" + x.l.app)) return; const gia = T.tienDauTV || x.g; if(!(gia > 0)) return;
+    out.push({ uid: u, app: x.l.app, han: x.h, thang: 1, gia, p: pThu, kv: gia * pThu, loai: "thu", nguon: T.cdP != null ? `tỷ lệ chuyển đổi 30 ngày (${T.cd.n} người)` : "chưa đủ 10 người dùng thử để học — tạm giả định 15%" }); });
+  const tong = out.reduce((s, x) => s + x.kv, 0), max = out.reduce((s, x) => s + x.gia, 0);
+  const theo = { gh: 0, muon: 0, thu: 0, don: 0 }; out.forEach(x => { theo[x.loai] += x.kv; });
+  return { ds: out.sort((a, b) => b.kv - a.kv), tong, max, theo };
+}
+
+/* ─────────── 6. MỤC TIÊU THÁNG ─────────── */
+function q8MucTieu(T, c){
+  const now = T.now, d = new Date(now), ma = q8MaThang(d.getFullYear(), d.getMonth());
+  const ch = Q8S.ch || q8ChMacDinh(), muc = num((ch.mucTieu || {})[ma]) || 0;
+  const cuoi = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+  const db = q8DuBao(T, now, cuoi);
+  const da = c.thuThang, uoc = da + db.tong;
+  const conNgay = Math.max(1, Math.ceil((cuoi - now) / Q8.NGAY));
+  const thieu = Math.max(0, muc - da), thieuUoc = Math.max(0, muc - uoc);
+  return { ma, muc, da, db, uoc, conNgay, thieu, thieuUoc, mucNgay: thieu / conNgay,
+           pct: muc > 0 ? da / muc : null, pctUoc: muc > 0 ? uoc / muc : null,
+           tt: !muc ? "" : da >= muc ? "tot" : uoc >= muc ? "tot" : uoc >= muc * 0.85 ? "canh" : "xau" };
+}
+/* app đang mang nhiều tiền nhất 90 ngày qua (để quy "cần thêm bao nhiêu khách") */
+function q8AppChinh(T){
+  const m = {}; PAY.forEach(p => { const d = pNgay(p); if(!d || T.now - d.getTime() > 90 * Q8.NGAY || !(pTien(p) > 0) || !p.app) return; m[p.app] = (m[p.app] || 0) + pTien(p); });
+  const a = Object.keys(m).sort((x, y) => m[y] - m[x])[0];
+  return a && giaApp(a) > 0 ? a : (giaApp("sono") > 0 ? "sono" : CFG.apps.find(x => giaApp(x) > 0) || "sono");
+}
+
+/* ─────────── 7. ❤️ ĐIỂM SỨC KHOẺ TỪNG KHÁCH (0–100, có lý do) ───────────
+   Đang trả tiền: gốc 70 · dùng thử: 50 · vừa rớt hạn (≤60 ngày, từng trả): 25. Cộng / trừ theo: số lần đã gia hạn, kỳ gói, từng
+   gia hạn trễ, còn mấy ngày, đơn chờ, mức dùng app 14 ngày (Sổ Nợ — khi đã đọc), số ngày chưa mở app, lỗi app đang gặp, câu hỏi
+   chưa trả lời. ≥70 Khoẻ · 40–69 Cần chăm · <40 Nguy cơ. Gói trọn đời: không chấm. */
+function q8TinhSucKhoe(T){
+  const now = T.now, nd = q8NgayDung(now), mo = q8LanMo(now);
+  const loiU = new Map(); try{ q5Nhom().filter(q5CanSua).forEach(g => g.users7.forEach(u => loiU.set(u, (loiU.get(u) || 0) + 1))); }catch(e){}
+  const htU = new Map(); try{ q6HtChua().forEach(x => { if(x.uid) htU.set(x.uid, (htU.get(x.uid) || 0) + 1); }); }catch(e){}
+  const choU = new Map(); REQ.filter(rCho).forEach(r => { if(r._uid){ if(!choU.has(r._uid)) choU.set(r._uid, []); choU.get(r._uid).push(r); } });
+  const theoL = new Map(); LIC.forEach(l => { if(!theoL.has(l.uid)) theoL.set(l.uid, []); theoL.get(l.uid).push(l); });
+  T.sk = new Map(); T.coDung = !!nd; T.coMo = mo.size > 0;
+  theoL.forEach((ls, u) => { const x = q8ChamDiem(T, u, ls, { nd, mo, loiU, htU, choU }); if(x) T.sk.set(u, x); });
+  T.nguy = [...T.sk.values()].filter(x => x.loai === "tra" && x.muc !== "khoe").sort((a, b) => (a.d - b.d) || (b.mrr - a.mrr));
+  T.mat30 = T.nguy.filter(x => x.con != null && x.con <= 30).reduce((s, x) => s + x.giaTri, 0);
+  T.demSk = { khoe: 0, cham: 0, nguy: 0 }; T.sk.forEach(x => { if(x.loai === "tra" && T.demSk[x.muc] != null) T.demSk[x.muc]++; });
+}
+function q8ChamDiem(T, u, ls, C){
+  const S = ls.map(l => ({ l, t: tt(l) }));
+  const tra = S.filter(x => x.t.ma === "tra"), thu = S.filter(x => x.t.ma === "thu"), vv = S.filter(x => x.t.ma === "vv"), het = S.filter(x => x.t.ma === "het");
+  const ks = T.theoU.get(u) || [];
+  let loai = tra.length ? "tra" : vv.length ? "vv" : thu.length ? "thu" : "";
+  if(!loai){ if(ks.length && het.some(x => x.l.trial !== true && x.t.con >= -60)) loai = "rot"; else return null; }
+  const mrr = (T.Mnay.get(u) || {}).r || 0;
+  if(loai === "vv") return { uid: u, loai, d: null, muc: "vv", ly: ["gói trọn đời — không cần gia hạn"], mrr, con: null, han: null, giaTri: 0, viec: { t: "Theo dõi", act: "mo-khach" }, nhan: T.nhan(u) };
+  let d = loai === "tra" ? 70 : loai === "thu" ? 50 : 25; const ly = [];
+  const cong = (n, t) => { if(!n) return; d += n; ly.push((n > 0 ? "+" : "−") + Math.abs(n) + " " + t); };
+  const cuoi = ks.length ? ks[ks.length - 1] : null;
+  let con = null, han = null, giaTri = 0;
+  if(loai === "tra"){
+    if(!ks.length) cong(-10, "chưa có dòng thu nào (gói cấp tay / tặng)");
+    else {
+      if(ks.length > 1) cong(Math.min(15, 5 * (ks.length - 1)), `đã gia hạn ${ks.length - 1} lần`);
+      if(cuoi.thang >= 12) cong(10, "đang dùng gói năm"); else if(cuoi.thang >= 6) cong(5, "gói 6 tháng"); else if(cuoi.thang <= 1) cong(-5, "trả từng tháng");
+      let tre_ = 0; const nhom = new Map(); ks.forEach(k => { if(!nhom.has(k.app)) nhom.set(k.app, []); nhom.get(k.app).push(k); });
+      nhom.forEach(ds => { for(let i = 1; i < ds.length; i++) if(ds[i].luc > ds[i - 1].E + 3 * Q8.NGAY) tre_++; });
+      if(tre_) cong(-5, `từng gia hạn trễ ${tre_} lần`);
+    }
+    const x0 = tra.slice().sort((a, b) => (a.t.con ?? 0) - (b.t.con ?? 0))[0]; con = x0.t.con; han = x0.t.han || null;
+    if(C.choU.has(u)) cong(15, "đang có đơn gia hạn chờ duyệt");
+    else if(con <= 3) cong(-15, con <= 0 ? "hết hạn hôm nay, chưa gia hạn" : `còn ${con} ngày, chưa gia hạn`);
+    else if(con <= 7) cong(-10, `còn ${con} ngày`);
+    tra.forEach(x => { if(x.t.con == null || x.t.con > 30) return; const g = T.theoUA.get(u + "\u0001" + x.l.app); const th = g && g.length ? q8KyChuan(g[g.length - 1].thang) : 1;
+      giaTri += giaGiaHan(giaCua(u, x.l.app), th) * suatCua(x.l); });
+  } else if(loai === "thu"){
+    const x0 = thu.slice().sort((a, b) => (a.t.con ?? 0) - (b.t.con ?? 0))[0]; con = x0.t.con; han = x0.t.han || null;
+    giaTri = Math.max(0, ...thu.map(x => giaCua(u, x.l.app)));
+    if(C.choU.has(u)) cong(25, "đã mở màn mua gói");
+  } else {
+    const x0 = het.filter(x => x.l.trial !== true).sort((a, b) => (b.t.con ?? -999) - (a.t.con ?? -999))[0]; con = x0 ? x0.t.con : null; han = x0 ? x0.t.han || null : null;
+    if(cuoi){ const l = T.licUA(u, cuoi.app); giaTri = giaGiaHan(giaCua(u, cuoi.app), q8KyChuan(cuoi.thang)) * (l ? suatCua(l) : 1); }
+    if(C.choU.has(u)) cong(40, "đã mở màn gia hạn lại");
+  }
+  const n = C.nd ? C.nd.get(u) : undefined, im = C.mo.get(u);
+  if(n != null){ if(n >= 10) cong(15, `dùng ${n}/14 ngày qua`); else if(n >= 5) cong(5, `dùng ${n}/14 ngày qua`); else if(n >= 1) cong(-10, `ít dùng: ${n}/14 ngày`); else cong(-25, "không dùng app 14 ngày qua"); }
+  else if(im != null){ if(im <= 3) cong(10, im === 0 ? "mở app hôm nay" : `mở app ${im} ngày trước`); else if(im > 30) cong(-30, `${im} ngày chưa mở app`); else if(im > 14) cong(-20, `${im} ngày chưa mở app`); }
+  const e = C.loiU.get(u) || 0; if(e) cong(-Math.min(15, 5 * e), `gặp ${e} lỗi app 7 ngày qua`);
+  if(C.htU.has(u)) cong(-10, "có câu hỏi chưa được trả lời");
+  d = Math.max(0, Math.min(100, Math.round(d)));
+  const muc = d >= 70 ? "khoe" : d >= 40 ? "cham" : "nguy";
+  let viec;
+  if(C.htU.has(u)) viec = { t: "Trả lời câu hỏi đang chờ", act: "q6-ht" };
+  else if(C.choU.has(u)) viec = { t: "Duyệt đơn đang chờ", act: "mo-khach" };
+  else if(e) viec = { t: "Xem lỗi khách đang gặp", act: "nav", v: "suckhoe" };
+  else if((n != null && n < 5) || (n == null && im != null && im > 14)) viec = { t: "Hỏi thăm, hướng dẫn lại", mau: "hoitham" };
+  else if(loai === "tra" && cuoi && cuoi.thang <= 3 && ks.length >= 2 && thangTang(12) > 0) viec = { t: "Mời lên gói năm", mau: "nam" };
+  else if(loai === "tra" && con != null && con <= 7) viec = { t: "Nhắc gia hạn", mau: "sap" };
+  else if(loai === "thu") viec = { t: "Mời mua gói", mau: "thu" };
+  else if(loai === "rot") viec = { t: "Mời quay lại", mau: "rot" };
+  else viec = { t: "Theo dõi", act: "mo-khach" };
+  return { uid: u, loai, d, muc, ly, mrr, con, han, giaTri, viec, nhan: T.nhan(u), nd: n, im, tre: T.tre.has(u) };
+}
+const Q8_MUC = { khoe: "Khoẻ", cham: "Cần chăm", nguy: "Nguy cơ", vv: "Trọn đời" };
+const Q8_LOAI = { tra: "đang trả tiền", thu: "dùng thử", rot: "vừa rớt hạn", vv: "trọn đời" };
+
+/* ─────────── 8. 💼 CƠ HỘI BÁN THÊM (có ước tiền) ─────────── */
+function q8TinhCoHoi(T){
+  const now = T.now, C = { nam: [], thu: [], lai: [], pos: [] };
+  /* lên gói năm: đã trả ≥ 2 lần mà vẫn gói ≤ 3 tháng, gói đang còn hạn, khuyến mãi gói năm đang có */
+  const tang = thangTang(12);
+  T.theoUA.forEach(ds => { const k = ds[ds.length - 1], l = T.licUA(k.uid, k.app); if(!l || tt(l).ma !== "tra" || ds.length < 2 || k.thang > 3) return;
+    const g = giaCua(k.uid, k.app); if(!(g > 0)) return; const sl = suatCua(l);
+    C.nam.push({ uid: k.uid, app: k.app, gia: giaGiaHan(g, 12) * sl, tiet: tang * g * sl, lan: ds.length, thang: k.thang, con: tt(l).con }); });
+  C.nam.sort((a, b) => (a.con ?? 999) - (b.con ?? 999) || b.gia - a.gia);
+  /* dùng thử nóng: hết thử trong 7 ngày, chưa từng trả; có số liệu dùng thì xếp theo ngày dùng */
+  const nd = q8NgayDung(now), tm = new Map();
+  LIC.forEach(l => { const s = tt(l); if(s.ma !== "thu" || s.con > 7 || T.traDau.has(l.uid)) return; const g = giaCua(l.uid, l.app);
+    const cu = tm.get(l.uid); if(!cu || g > cu.gia) tm.set(l.uid, { uid: l.uid, app: l.app, gia: g, con: s.con, nd: nd ? (nd.get(l.uid) ?? null) : null }); });
+  C.thu = [...tm.values()].filter(x => x.gia > 0).sort((a, b) => ((b.nd ?? -1) - (a.nd ?? -1)) || (a.con - b.con));
+  /* mời quay lại: không còn gói nào chạy, gói trả tiền hết hạn 31–365 ngày, đã trả nhiều (≥ trung vị) */
+  const tong = new Map(); PAY.forEach(p => { if(p.uid) tong.set(p.uid, (tong.get(p.uid) || 0) + pTien(p)); });
+  const tv = q8TrungVi([...tong.values()].filter(v => v > 0)) || 0;
+  const theoL = new Map(); LIC.forEach(l => { if(!theoL.has(l.uid)) theoL.set(l.uid, []); theoL.get(l.uid).push(l); });
+  theoL.forEach((ls, u) => { if(ls.some(l => ["tra", "vv", "thu"].includes(tt(l).ma))) return; const ks = T.theoU.get(u); if(!ks || !ks.length) return;
+    const cuoi = ks[ks.length - 1], l = T.licUA(u, cuoi.app), h = l ? hanRules(l.paidUntil) : null; if(h == null || l.active === false) return;
+    const qua = Math.floor((now - h) / Q8.NGAY); if(qua < 31 || qua > 365) return;
+    const da = tong.get(u) || 0; if(da < tv) return;
+    const gia = giaGiaHan(giaCua(u, cuoi.app), q8KyChuan(cuoi.thang)) * suatCua(l); if(!(gia > 0)) return;
+    C.lai.push({ uid: u, app: cuoi.app, gia, da, qua }); });
+  C.lai.sort((a, b) => b.da - a.da);
+  /* bán thêm POS: Sổ Nợ còn hạn mà chưa có POS còn hạn — xếp theo lượng ghi nợ 30 ngày (khi có số liệu) rồi tiền đã trả */
+  if(giaApp("sono_pos") > 0){
+    const dem = q8DemDung(now, ["ghi_gd", "mo_gd", "khach_moi", "xem_khach"]);
+    theoL.forEach((ls, u) => { const so = ls.find(l => l.app === "sono" && ["tra", "vv"].includes(tt(l).ma)); if(!so) return; if(ls.some(l => l.app === "sono_pos" && conHan(l))) return;
+      const g = giaCua(u, "sono_pos"); if(!(g > 0)) return; C.pos.push({ uid: u, app: "sono_pos", gia: g, dem: dem.get(u) || 0, da: tong.get(u) || 0 }); });
+    C.pos.sort((a, b) => (b.dem - a.dem) || (b.da - a.da));
+  }
+  T.coHoi = C;
+  T.coHoiTien = C.nam.reduce((s, x) => s + x.gia, 0) + C.thu.reduce((s, x) => s + x.gia, 0) + C.lai.reduce((s, x) => s + x.gia, 0) + C.pos.reduce((s, x) => s + x.gia, 0);
+}
+
+/* ─────────── 9. 🧾 TÀI CHÍNH: lãi lỗ 12 tháng (chi phí + thuế suất do chủ tự đặt) ─────────── */
+function q8TinhTaiChinh(T){
+  const ch = Q8S.ch || q8ChMacDinh(), ts = num(ch.thue) || 0;
+  T.TH.forEach(m => {
+    m.cp = (ch.chiPhi && ch.chiPhi[m.ma] != null) ? num(ch.chiPhi[m.ma]) : num(ch.chiPhiThang);
+    m.thue = m.thu > 0 ? m.thu * ts / 100 : 0;
+    m.lai = m.thu - m.cp - m.thue;
+  });
+  const y = new Date(T.now).getFullYear();
+  const nam = T.TH.filter(m => m.y === y);
+  T.tcNam = { thu: nam.reduce((s, m) => s + m.thu, 0), cp: nam.reduce((s, m) => s + m.cp, 0), thue: nam.reduce((s, m) => s + m.thue, 0), lai: nam.reduce((s, m) => s + m.lai, 0), n: nam.length, y };
+  T.thueSuat = ts;
+}
+
+/* ─────────── 10. 🚨 BẤT THƯỜNG — so tuần này với 4 tuần trước, tỷ lệ gia hạn, dồn hạn, phụ thuộc 1 khách… ─────────── */
+function q8BatThuong(T){
+  const now = T.now, W = 7 * Q8.NGAY, R = [];
+  const them = (muc, ma, ten, chi, nen, nut) => R.push({ muc, ma, ten, chi, nen, nut: nut || null });
+  const dem = (ds, tu, den) => ds.filter(t => t >= tu && t < den).length;
+  const fx = v => (Math.round(v * 10) / 10).toLocaleString("vi-VN");
+  /* đăng ký mới */
+  const dkT = T.dk.map(x => x.t), dk7 = dem(dkT, now - W, now + 1), dkTB = dem(dkT, now - 5 * W, now - W) / 4;
+  if(dkTB >= 3 && dk7 < dkTB * 0.5) them("xau", "dkTut", "Đăng ký mới giảm mạnh", `7 ngày qua ${dk7} tài khoản mới · trung bình 4 tuần trước ${fx(dkTB)}/tuần (giảm ${Math.round((1 - dk7 / dkTB) * 100)}%).`, "Tự tạo thử 1 tài khoản mới xem có lỗi không · xem tab Sức khoẻ · kiểm tra link quảng cáo / giới thiệu.", { act: "nav", v: "suckhoe", chu: "Sức khoẻ app" });
+  else if(dkTB >= 3 && dk7 < dkTB * 0.75) them("canh", "dkGiam", "Đăng ký mới chậm lại", `7 ngày qua ${dk7} tài khoản mới · trung bình 4 tuần trước ${fx(dkTB)}/tuần.`, "Theo dõi thêm vài ngày; nếu còn giảm thì soát trang đăng ký và quảng cáo.");
+  if(dkTB >= 2 && dk7 >= 8 && dk7 > dkTB * 3) them("canh", "dkVot", "Đăng ký tăng đột biến", `7 ngày qua ${dk7} tài khoản mới — gấp ${fx(dk7 / dkTB)} lần bình thường.`, "Nếu không chạy quảng cáo: có thể đang bị lập nick hàng loạt ăn dùng thử — xem Radar và các công tắc chống ăn thử.", { act: "nav", v: "radar", chu: "Radar" });
+  /* tiền về */
+  const tT = []; PAY.forEach(p => { const d = pNgay(p); if(d && pTien(p) > 0) tT.push(d.getTime()); });
+  const t7 = dem(tT, now - W, now + 1), tTB = dem(tT, now - 5 * W, now - W) / 4;
+  if(tTB >= 2 && t7 < tTB * 0.5) them("canh", "tienCham", "Tiền về chậm lại", `7 ngày qua ${t7} lần thu · trung bình 4 tuần trước ${fx(tTB)} lần/tuần.`, "Xem có đơn chờ chưa duyệt, tiền về SePay chờ xem, hoặc khách sắp hết hạn chưa được nhắc.", { act: "nav", v: "homnay", chu: "Hôm nay" });
+  /* nhịp thu tháng này so với cùng kỳ tháng trước */
+  const d = new Date(now), dauT = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), dauTr = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime();
+  const ngTr = new Date(d.getFullYear(), d.getMonth(), 0).getDate(), cungKy = dauTr + Math.min(now - dauT, ngTr * Q8.NGAY);
+  let thuNay = 0, thuTr = 0, nTr = 0; PAY.forEach(p => { const x = pNgay(p); if(!x) return; const t = x.getTime(); if(t >= dauT && t <= now) thuNay += pTien(p); else if(t >= dauTr && t < cungKy){ thuTr += pTien(p); if(pTien(p) > 0) nTr++; } });
+  if(nTr >= 3 && thuTr > 0 && thuNay < thuTr * 0.7 && now - dauT >= 3 * Q8.NGAY) them("canh", "nhipThu", "Thu tháng này chậm hơn cùng kỳ tháng trước", `Từ đầu tháng thu ${tienD(q8Tron(thuNay))} · cùng kỳ tháng trước ${tienD(q8Tron(thuTr))} (thấp hơn ${Math.round((1 - thuNay / thuTr) * 100)}%).`, "Mở Phòng Kinh doanh: mời gói năm, dùng thử nóng, khách cũ quay lại.", { act: "q8-phong", k: "kinhdoanh", chu: "Kinh doanh" });
+  /* tỷ lệ gia hạn */
+  if(T.gh90.tong >= 8 && T.gh90.p < 0.4) them("xau", "ghThap", "Tỷ lệ gia hạn rất thấp", `90 ngày qua chỉ ${q8Pct(T.gh90.p)} gói tới hạn được gia hạn (${T.gh90.co}/${T.gh90.tong}).`, "Hỏi thẳng vài khách vì sao không gia hạn · soát lỗi app · bật Tự nhắc gia hạn.", { act: "q8-phong", k: "chamsoc", chu: "Chăm sóc khách" });
+  else if(T.gh90.tong >= 8 && T.gh90.p < 0.6) them("canh", "ghVua", "Tỷ lệ gia hạn thấp", `90 ngày qua ${q8Pct(T.gh90.p)} gói tới hạn được gia hạn (${T.gh90.co}/${T.gh90.tong}).`, "Chăm nhóm khách nguy cơ trước khi tới hạn.", { act: "q8-phong", k: "chamsoc", chu: "Chăm sóc khách" });
+  /* phụ thuộc 1 khách */
+  if(T.nTra >= 5 && T.mrr > 0){ let top = null; T.Mnay.forEach((o, u) => { if(!top || o.r > top.r) top = { u, r: o.r }; });
+    if(top && top.r / T.mrr > 0.25) them("canh", "phuThuoc", "Phụ thuộc 1 khách", `${q8Ten(top.u)} chiếm ${q8Pct(top.r / T.mrr, 0)} doanh thu đều.`, "Chăm kỹ khách này và mở rộng thêm khách để giảm rủi ro.", { act: "mo-khach", uid: top.u, chu: "Hồ sơ" }); }
+  /* dồn hạn: >30% doanh thu đều hết kỳ trong 14 ngày tới */
+  if(T.mrr > 0){ let r = 0, n = 0; T.Mnay.forEach((o, u) => { if(T.tre.has(u)) return; const ks = (T.theoU.get(u) || []); const het = Math.max(0, ...ks.map(k => k.Eh || k.E)); if(het > now && het <= now + 14 * Q8.NGAY){ r += o.r; n++; } });
+    if(n >= 3 && r / T.mrr > 0.3) them("canh", "donHan", "Dồn hạn 14 ngày tới", `${n} khách (${q8Pct(r / T.mrr, 0)} doanh thu đều) hết kỳ trong 14 ngày tới.`, "Nhắc sớm, mời gói năm để giãn hạn.", { act: "q8-phong", k: "kehoach", chu: "Dự báo" }); }
+  /* rời bỏ tăng vọt */
+  const cauNay = T.TH[T.TH.length - 1].cau;
+  if(cauNay && T.boTBn != null && cauNay.nBo >= 3 && cauNay.nBo > 2 * Math.max(1, T.boTBn)) them("xau", "boVot", "Rời bỏ tăng vọt tháng này", `${cauNay.nBo} khách ngưng trả tiền tháng này · trung bình 6 tháng trước ${fx(T.boTBn)} khách/tháng.`, "Xem danh sách rời bỏ ở Phòng Phân tích, gọi hỏi lý do.", { act: "q8-phong", k: "phantich", chu: "Phân tích" });
+  /* app tụt khách */
+  Object.keys(T.appTruoc).forEach(a => { const tr = T.appTruoc[a].n, nn = (T.theoApp[a] || {}).n || 0;
+    if(tr >= 5 && nn < tr * 0.7) them("canh", "appTut_" + a, `${tenApp(a)} tụt khách trả tiền`, `${nn} khách bây giờ · ${tr} khách 60 ngày trước.`, "Soát lỗi app này và hỏi khách đã ngưng.", { act: "nav", v: "suckhoe", chu: "Sức khoẻ app" }); });
+  /* khách đã chuyển tiền mà chưa được mở hạn > 24 giờ */
+  try{ const ds = donCho().filter(x => x.daBao && (now - ((ngay(x.r.ck && x.r.ck.luc) || x.d || new Date(now)).getTime())) > 864e5);
+    if(ds.length) them("xau", "donTre", "Khách đã chuyển tiền mà chưa được mở hạn", `${ds.length} đơn báo đã chuyển khoản hơn 24 giờ chưa duyệt (${tienD(ds.reduce((s, x) => s + x.khai, 0))}).`, "Đối soát sao kê rồi duyệt ngay — khách trả tiền mà bị khoá là mất uy tín nhanh nhất.", { act: "q8-den", v: "homnay", den: "dsDon", chu: "Duyệt" }); }catch(e){}
+  /* câu hỏi chờ lâu */
+  try{ const ds = q6HtChua().filter(x => now - q6Ms(x.cap) > 12 * 3600e3);
+    if(ds.length) them("canh", "htLau", "Khách hỏi chờ lâu", `${ds.length} câu hỏi chờ trả lời hơn 12 giờ.`, "Trả lời ngay trong hộp thư — có sẵn câu trả lời mẫu.", { act: "q6-ht", chu: "Trả lời" }); }catch(e){}
+  /* dùng thử không ai mua */
+  const thu30 = T.dk.filter(x => x.t >= now - 30 * Q8.NGAY && x.t < now - 14 * Q8.NGAY);
+  if(thu30.length >= 10 && !thu30.some(x => x.tra) && T.cdP > 0) them("canh", "thuKhongMua", "Dùng thử không ai mua", `${thu30.length} tài khoản đăng ký 14–30 ngày trước, chưa ai trả tiền (thường ${q8Pct(T.cdP, 0)} mua).`, "Xem khách dùng thử có kẹt ở bước nào (Sức khoẻ → Tính năng khách dùng), mời mua kèm ưu đãi.");
+  const thuTu = { xau: 0, canh: 1, ngoc: 2 };
+  return R.sort((a, b) => thuTu[a.muc] - thuTu[b.muc]);
+}
+
+/* ─────────── 11. ⚡ VIỆC QUAN TRỌNG NHẤT — xếp theo tiền bị ảnh hưởng × độ gấp ─────────── */
+function q8Viec(T){
+  const now = T.now, V = [];
+  const them = (diem, ic_, lop, t, d, nut) => V.push({ diem, ic: ic_, lop, t, d, nut });
+  try{ const dc = donCho(), bao_ = dc.filter(x => x.daBao); const tienBao = bao_.reduce((s, x) => s + x.khai, 0);
+    if(bao_.length) them(1e12 + tienBao, "don", "do-c", `Duyệt ${bao_.length} đơn khách ĐÃ chuyển khoản`, `${tienD(tienBao)} khách đã trả — đối soát rồi mở hạn ngay`, { act: "q8-den", v: "homnay", den: "dsDon", chu: "Duyệt" });
+    else if(dc.length) them(5e8 + dc.reduce((s, x) => s + x.khai, 0) * 0.3, "don", "", `${dc.length} đơn gia hạn đang chờ`, "Khách đã mở màn thanh toán — soát sao kê xem tiền về chưa", { act: "q8-den", v: "homnay", den: "dsDon", chu: "Xem" }); }catch(e){}
+  try{ const cho = q7TxCho(); if(cho.length){ const s = cho.reduce((a, x) => a + num(x.tien), 0); them(9e11 + s, "tien", "do-c", `${cho.length} khoản tiền về SePay chờ bạn xem`, `${tienD(s)} — máy chủ chưa tự duyệt được`, { act: "q7-sepay", k: "cho", chu: "Xem" }); } }catch(e){}
+  try{ const ht = q6HtChua(); if(ht.length){ const r = ht.reduce((s, x) => s + (((T.Mnay.get(x.uid) || {}).r) || 0), 0); them(8e11 + r * 12, "tin", "do-c", `Trả lời ${ht.length} câu hỏi của khách`, "Khách đang chờ — trả lời nhanh là giữ được khách", { act: "q6-ht", chu: "Trả lời" }); } }catch(e){}
+  const ng = T.nguy.filter(x => x.con != null && x.con <= 14);
+  if(ng.length){ const s = ng.reduce((a, x) => a + x.giaTri, 0); them(s * 2 + 1e6, "chuong", "do-c", `${ng.length} khách trả tiền có nguy cơ bỏ (hết hạn ≤ 14 ngày)`, `${tienD(q8Tron(s))} tiền gia hạn có thể mất`, { act: "q8-phong", k: "chamsoc", chu: "Chăm ngay" }); }
+  const th = T.coHoi.thu.filter(x => x.con <= 3);
+  if(th.length){ const p = T.cdP != null ? T.cdP : 0.15, s = th.reduce((a, x) => a + x.gia, 0); them(s * p * 3, "qua", "", `${th.length} khách dùng thử hết trong 3 ngày`, `Lúc chốt đơn tốt nhất — ước ${tienD(q8Tron(s * p))} nếu mời đúng lúc`, { act: "q8-gui", nhom: "thu", chu: "Mời mua" }); }
+  try{ const g = q5Nhom().filter(q5CanSua).filter(x => x.tra7.size > 0); if(g.length){ const u = new Set(); g.forEach(x => x.tra7.forEach(v => u.add(v))); let r = 0; u.forEach(v => { r += ((T.Mnay.get(v) || {}).r) || 0; });
+    them(r * 6 + 2e6, "loi", "do-c", `${g.length} lỗi code đang làm phiền ${u.size} khách trả tiền`, esc(g.slice(0, 2).map(x => x.tieuDe).join(" · ")), { act: "nav", v: "suckhoe", chu: "Sửa" }); } }catch(e){}
+  const xau = T.bt.filter(x => x.muc === "xau" && x.ma !== "donTre");
+  if(xau.length) them(3e6, "canh", "do-c", `${xau.length} bất thường cần xem`, esc(xau.slice(0, 2).map(x => x.ten).join(" · ")), { act: "q8-phong", k: "ruiro", chu: "Xem" });
+  const nam = T.coHoi.nam; if(nam.length){ const s = nam.reduce((a, x) => a + x.gia, 0); them(s * 0.3, "tien", "", `Mời ${nam.length} khách trả từng tháng lên gói năm`, `Thu trước ${tienD(q8Tron(s))} nếu tất cả đồng ý`, { act: "q8-gui", nhom: "nam", chu: "Mời" }); }
+  const lai = T.coHoi.lai; if(lai.length){ const s = lai.reduce((a, x) => a + x.gia, 0); them(s * 0.15, "chuong", "", `${lai.length} khách cũ giá trị cao đã nghỉ`, `Mời quay lại — ước ${tienD(q8Tron(s))} nếu tất cả quay lại`, { act: "q8-gui", nhom: "lai", chu: "Mời lại" }); }
+  return V.sort((a, b) => b.diem - a.diem);
+}
+
+/* ─────────── 12. 📰 BẢN TIN ĐIỀU HÀNH ─────────── */
+function q8BanTin(T, c, mt){
+  const now = new Date(T.now), h = now.getHours();
+  const thu = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"][now.getDay()];
+  const L = [];
+  L.push(`${h < 11 ? "Chào buổi sáng" : h < 14 ? "Chào buổi trưa" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối"} — ${thu}, ${ngayVN(now)}.`);
+  L.push(`💰 Hôm nay thu ${tienD(c.homNay)} · tháng ${now.getMonth() + 1} thu ${tienD(c.thuThang)}${mt.muc ? ` = ${q8Pct(mt.pct, 0)} mục tiêu ${q8Gon(mt.muc)}` : ""} · ước cả tháng ${tienD(q8Tron(mt.uoc))}.`);
+  L.push(`📈 Doanh thu đều ${tienD(q8Tron(T.mrr))}/tháng${T.tangMrr != null ? ` (${q8Lech(T.tangMrr)} so với 30 ngày trước)` : ""} · ${T.nTra} khách đang trả tiền${T.nTre ? ` (${T.nTre} đang trễ hạn)` : ""}${c.dungThu ? ` · ${c.dungThu} gói dùng thử` : ""}.`);
+  const v = T.viec.slice(0, 3);
+  if(v.length) L.push("⚡ Việc gấp: " + v.map((x, i) => `${i + 1}) ${x.t}`).join(" · ") + ".");
+  else L.push("⚡ Không có việc gấp — số liệu sạch.");
+  const r = T.bt[0]; if(r) L.push(`🚨 ${r.muc === "xau" ? "Rủi ro" : "Lưu ý"}: ${r.ten} — ${r.chi}`);
+  const ch = [];
+  if(T.coHoi.nam.length) ch.push(`${T.coHoi.nam.length} khách nên lên gói năm`);
+  if(T.coHoi.thu.length) ch.push(`${T.coHoi.thu.length} dùng thử sắp hết`);
+  if(T.coHoi.lai.length) ch.push(`${T.coHoi.lai.length} khách cũ mời quay lại`);
+  if(T.coHoi.pos.length) ch.push(`${T.coHoi.pos.length} khách Sổ Nợ chưa có POS`);
+  if(ch.length) L.push(`💼 Cơ hội: ${ch.join(" · ")} — tổng ${q8Gon(T.coHoiTien)} nếu chốt hết.`);
+  return L.join("\n");
+}
+
+/* ─────────── 13. 🎙️ TRỢ LÝ GIÁM ĐỐC — hiểu câu hỏi tiếng Việt, trả lời bằng chính số liệu (chạy trong máy, không gửi đi đâu) ─────────── */
+const q8Bo = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
+  .replace(/[^a-z0-9@.+\-\/ ]/g, " ").replace(/\s+/g, " ").trim();
+const Q8_SO_CHU = { mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
+function q8Khoang(n, now){
+  const d = new Date(now), y = d.getFullYear(), m = d.getMonth(), N = Q8.NGAY;
+  const dn = new Date(y, m, d.getDate()).getTime(), dauTuan = dn - ((d.getDay() + 6) % 7) * N;
+  const thangR = (yy, mm) => { const a = new Date(yy, mm, 1); return { a: a.getTime(), het: new Date(a.getFullYear(), a.getMonth() + 1, 1).getTime(), ten: `tháng ${a.getMonth() + 1}/${a.getFullYear()}`, loai: "thang" }; };
+  let r = null, x;
+  if(/\bhom nay\b|\bngay nay\b|\btu sang\b/.test(n)) r = { a: dn, het: dn + N, ten: "hôm nay", loai: "ngay" };
+  else if(/\bngay mai\b/.test(n)) r = { a: dn + N, het: dn + 2 * N, ten: "ngày mai", loai: "ngay" };
+  else if(/\bhom qua\b/.test(n)) r = { a: dn - N, het: dn, ten: "hôm qua", loai: "ngay" };
+  else if(/\bhom kia\b/.test(n)) r = { a: dn - 2 * N, het: dn - N, ten: "hôm kia", loai: "ngay" };
+  else if((x = /\b(\d{1,4}) ngay (?:qua|truoc|vua qua|gan day|gan nhat|roi)\b/.exec(n))){ const k = Math.max(1, Math.min(3650, +x[1])); r = { a: now - k * N, het: now + 1, ten: `${k} ngày qua`, loai: "khac" }; }
+  else if((x = /\b(?:trong|toi|nua|sap toi)\s+(\d{1,4})\s+ngay\b|\b(\d{1,4}) ngay (?:toi|nua|sap toi)\b/.exec(n))){ const k = Math.max(1, Math.min(3650, +(x[1] || x[2]))); r = { a: now, het: now + k * N, ten: `${k} ngày tới`, loai: "khac" }; }
+  else if(/\btuan nay\b/.test(n)) r = { a: dauTuan, het: dauTuan + 7 * N, ten: "tuần này", loai: "tuan" };
+  else if(/\btuan (?:truoc|roi|vua roi|vua qua)\b/.test(n)) r = { a: dauTuan - 7 * N, het: dauTuan, ten: "tuần trước", loai: "tuan" };
+  else if(/\btuan (?:sau|toi)\b/.test(n)) r = { a: dauTuan + 7 * N, het: dauTuan + 14 * N, ten: "tuần sau", loai: "tuan" };
+  else if(/\bthang nay\b/.test(n)) r = thangR(y, m);
+  else if(/\bthang (?:truoc|roi|vua roi|vua qua)\b/.test(n)) r = thangR(y, m - 1);
+  else if(/\bthang (?:sau|toi)\b/.test(n)) r = thangR(y, m + 1);
+  else if((x = /\bthang (\d{1,2})(?:\s*(?:\/|-|nam)\s*(\d{4}))?/.exec(n)) && +x[1] >= 1 && +x[1] <= 12){
+    const yy = x[2] ? +x[2] : /\bnam (?:ngoai|truoc|roi)\b/.test(n) ? y - 1 : (+x[1] - 1 > m ? y - 1 : y);
+    r = thangR(yy, +x[1] - 1); }
+  else if(/\bquy nay\b/.test(n)){ const q = Math.floor(m / 3); r = { a: new Date(y, q * 3, 1).getTime(), het: new Date(y, q * 3 + 3, 1).getTime(), ten: `quý ${q + 1}/${y}`, loai: "quy" }; }
+  else if(/\bquy (?:truoc|roi)\b/.test(n)){ const a = new Date(y, Math.floor(m / 3) * 3 - 3, 1); r = { a: a.getTime(), het: new Date(a.getFullYear(), a.getMonth() + 3, 1).getTime(), ten: `quý ${Math.floor(a.getMonth() / 3) + 1}/${a.getFullYear()}`, loai: "quy" }; }
+  else if(/\bnam nay\b/.test(n)) r = { a: new Date(y, 0, 1).getTime(), het: new Date(y + 1, 0, 1).getTime(), ten: `năm ${y}`, loai: "nam" };
+  else if(/\bnam (?:ngoai|truoc|roi)\b/.test(n)) r = { a: new Date(y - 1, 0, 1).getTime(), het: new Date(y, 0, 1).getTime(), ten: `năm ${y - 1}`, loai: "nam" };
+  else if((x = /\bnam (20\d\d)\b/.exec(n))) r = { a: new Date(+x[1], 0, 1).getTime(), het: new Date(+x[1] + 1, 0, 1).getTime(), ten: `năm ${x[1]}`, loai: "nam" };
+  else if(/\btu truoc\b|\btu dau\b|\btat ca\b|\btoan bo\b|\btong cong\b|\btu luc\b|\btron doi\b|\btu xua\b/.test(n)) r = { a: 0, het: now + 1, ten: "từ trước tới nay", loai: "het" };
+  if(r){ r.b = Math.min(r.het, now + 1); r.tuong = r.a > now; }
+  return r;
+}
+const Q8_APP_TU = [
+  [/\bso no\b|\bsono\b/, ["sono"]], [/\bpos\b|\bban hang\b/, ["sono_pos"]], [/\bchi nhanh\b/, null, "cn"],
+  [/\bban online\b|\bgoi online\b|\bdon qr\b|\bqr tai ban\b/, ["sono_qr"]], [/\bgoi nganh\b/, ["sono_fnb", "sono_fs", "sono_rm", "sono_kg"]],
+  [/\bfnb\b|\bf b\b|\bquan an\b|\bnha hang\b/, ["sono_fnb"]], [/\bthoi trang\b/, ["sono_fs"]], [/\bkaraoke\b|\bspa\b/, ["sono_rm"]], [/\bcan ky\b|\bcan ki\b/, ["sono_kg"]],
+  [/\bcafe\b|\bca phe\b|\btra sua\b/, ["cafe"]], [/\btrosafe\b|\bnha tro\b|\bphong tro\b|\btro\b(?! (?:ly|giup))/, ["tro"]],
+  [/\bnha ?xe\b|\bxe khach\b|\bxe dich vu\b/, ["xe"]], [/\bhop dong\b|\bxe hd\b/, ["hd"]], [/\bcan ga\b/, ["canga"]], [/\bga noi\b/, ["ganoi"]]
+];
+function q8AppTu(n){
+  const s = new Set();
+  Q8_APP_TU.forEach(([re, ds, dac]) => { if(!re.test(n)) return; (dac === "cn" ? CFG.apps.filter(laCN) : ds).forEach(a => s.add(a)); });
+  if(!s.size) return null;
+  const apps = [...s]; return { apps, ten: apps.length > 3 ? "nhiều gói" : apps.map(tenApp).join(" + ") };
+}
+const q8TienKhoang = (a, b, A) => PAY.reduce((s, p) => { const d = pNgay(p); if(!d) return s; const t = d.getTime(); if(t < a || t >= b) return s; if(A && !A.apps.includes(p.app)) return s; return s + pTien(p); }, 0);
+const q8DemKhoang = (a, b, A) => PAY.filter(p => { const d = pNgay(p); if(!d || !(pTien(p) > 0)) return false; const t = d.getTime(); return t >= a && t < b && (!A || A.apps.includes(p.app)); }).length;
+function q8KyTruoc(K){
+  if(K.loai === "thang"){ const a = new Date(K.a), tr = new Date(a.getFullYear(), a.getMonth() - 1, 1).getTime(); const ngTr = new Date(a.getFullYear(), a.getMonth(), 0).getDate() * Q8.NGAY;
+    return { a: tr, b: tr + Math.min(K.b - K.a, ngTr), ten: K.b < K.het ? "cùng kỳ tháng trước" : "tháng trước" }; }
+  if(K.loai === "nam"){ const a = new Date(K.a), tr = new Date(a.getFullYear() - 1, 0, 1).getTime(); return { a: tr, b: tr + (K.b - K.a), ten: K.b < K.het ? "cùng kỳ năm trước" : "năm trước" }; }
+  if(K.loai === "het") return null;
+  const L = K.b - K.a; return { a: K.a - (K.het - K.a), b: K.a - (K.het - K.a) + L, ten: "kỳ trước" };
+}
+const q8DongKhach = (uid, d) => ({ uid, t: q8Ten(uid), d });
+function q8SoTu(n, md){ const x = /\btop (\d{1,2})\b|\b(\d{1,2}) (?:khach|nguoi|tai khoan)\b/.exec(n); if(x) return Math.max(1, Math.min(30, +(x[1] || x[2])));
+  const w = /\btop (mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi)\b/.exec(n); return w ? Q8_SO_CHU[w[1]] : md; }
+
+function q8Hoi(cau){
+  const goc = String(cau || "").trim().slice(0, 300); if(!goc) return null;
+  const n = q8Bo(goc), T = q8Tinh(), c = T.c, now = T.now;
+  const K = q8Khoang(n, now), A = q8AppTu(n), co = re => re.test(n);
+  const TL = (t, ds, nut) => ({ q: goc, t, ds: ds || [], nut: nut || [] });
+  const tienA = A ? ` (${A.ten})` : "";
+  /* 1. tra 1 khách theo email / số điện thoại */
+  const em = /[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.exec(goc), sdt = /(?:\+?84|0)\d{8,10}/.exec(goc.replace(/[\s.\-]/g, ""));
+  if(em || sdt) return q8TraKhach(goc, em ? em[0].toLowerCase() : "", sdt ? sdt[0] : "", T);
+  /* 2. giải thích con số */
+  if(co(/\b(la gi|nghia la|giai thich|tinh the nao|tinh ra sao|cach tinh|y nghia|hieu sao)\b/)){ const g = q8GiaiThich(n); if(g) return TL(g); }
+  /* 3. hỏi được gì */
+  if(goc === "?" || n === "?" || co(/^(giup|tro giup|huong dan|help)\b|\bhoi (duoc )?gi\b|\blam duoc gi\b|\bbiet (lam )?gi\b|\bco the hoi\b|\bhoi the nao\b/)) return TL(q8TroGiup(), [], [{ act: "q8-phong", data: 'data-k="troly"', chu: "Xem tất cả câu mẫu" }]);
+  /* 4. bản tin */
+  if(co(/\bban tin\b|\btom tat\b|\btinh hinh\b|\bbao cao\b|\bco gi moi\b|\bhom nay (the nao|sao|ra sao)\b|\bthe nao roi\b|\bdiem tin\b/)){ const mt = q8MucTieu(T, c); return TL(q8BanTin(T, c, mt)); }
+  /* 5. mục tiêu */
+  if(co(/\bmuc tieu\b|\bchi tieu\b|\bkpi\b|\bdat chua\b|\bcon thieu\b/)){ const mt = q8MucTieu(T, c);
+    if(!mt.muc) return TL(`Chưa đặt mục tiêu tháng ${q8TenThang(mt.ma)}. Tháng này đã thu ${tienD(mt.da)}, ước cả tháng ${tienD(q8Tron(mt.uoc))}.`, [], [{ act: "q8-dat-mt", chu: "Đặt mục tiêu" }]);
+    return TL(`Mục tiêu tháng ${q8TenThang(mt.ma)}: ${tienD(mt.muc)}.\nĐã thu ${tienD(mt.da)} (${q8Pct(mt.pct, 0)}). Còn ${mt.conNgay} ngày${mt.thieu > 0 ? `, cần thêm ${tienD(mt.thieu)} ≈ ${tienD(q8Tron(mt.mucNgay))}/ngày` : " — ĐÃ ĐẠT"}.\nƯớc cả tháng theo hạn khách: ${tienD(q8Tron(mt.uoc))} (${q8Pct(mt.pctUoc, 0)})${mt.thieuUoc > 0 ? ` — còn thiếu ≈ ${tienD(q8Tron(mt.thieuUoc))}` : " — kịp mục tiêu"}.`, [], [{ act: "q8-phong", data: 'data-k="kehoach"', chu: "Mở Phòng Kế hoạch" }]); }
+  /* 6. dự báo */
+  if(co(/\bdu bao\b|\bdu kien\b|\bse thu\b|\bsap thu\b|\bky vong\b|\buoc (tinh|thu)\b|\bthang sau thu\b/)){
+    const a = K ? Math.max(K.a, now) : now, b = K ? Math.max(K.het, now + 1) : now + 30 * Q8.NGAY, ten = K ? K.ten : "30 ngày tới";
+    const db = q8DuBao(T, a, b);
+    return TL(`Dự báo tiền về ${ten}: ≈ ${tienD(q8Tron(db.tong))}${tienA ? "" : ""}.\n• Gia hạn đúng hạn: ${tienD(q8Tron(db.theo.gh))}\n• Khách trễ hạn quay lại: ${tienD(q8Tron(db.theo.muon))}\n• Dùng thử mua gói: ${tienD(q8Tron(db.theo.thu))}\n• Đơn đã báo chuyển khoản: ${tienD(q8Tron(db.theo.don))}\nNếu tất cả đều trả: ${tienD(q8Tron(db.max))}.`,
+      db.ds.slice(0, 8).map(x => q8DongKhach(x.uid, `${tenApp(x.app)} · ${tienD(q8Tron(x.gia))} × ${q8Pct(x.p, 0)} · ${x.loai === "thu" ? "hết thử" : x.loai === "don" ? "đã báo CK" : "hạn"} ${ngayVN(new Date(x.han))}`)),
+      [{ act: "q8-phong", data: 'data-k="kehoach"', chu: "Chi tiết dự báo" }]); }
+  /* 7. ai sắp bỏ */
+  if(co(/\bnguy co\b|\bsap bo\b|\bbo app\b|\bai sap bo\b|\bcan cham\b|\bkhach nao (sap )?bo\b|\bsap mat khach\b|\bsuc khoe khach\b/)){
+    const ds = T.nguy;
+    return TL(ds.length ? `${ds.length} khách trả tiền cần chăm (điểm sức khoẻ < 70)${T.mat30 ? ` — ${tienD(q8Tron(T.mat30))} tiền gia hạn 30 ngày tới có thể mất` : ""}.${!T.coDung ? "\nMẹo: bấm “Đọc mức dùng app” để chấm điểm chính xác hơn." : ""}` : "Không có khách trả tiền nào đang nguy cơ — tất cả đều khoẻ.",
+      ds.slice(0, 10).map(x => q8DongKhach(x.uid, `${x.d}/100 · ${x.ly.filter(s => s[0] === "−").slice(0, 2).join(" · ") || x.ly.slice(0, 2).join(" · ")} · nên: ${x.viec.t}`)),
+      [{ act: "q8-phong", data: 'data-k="chamsoc"', chu: "Mở Phòng Chăm sóc khách" }]); }
+  /* 8. cơ hội */
+  if(co(/\bco hoi\b|\bban them\b|\bupsell\b|\bnang goi\b|\blen goi nam\b|\bgoi nam\b|\bban duoc them\b/)){ const C = T.coHoi;
+    return TL(`Cơ hội đang có (tổng ${tienD(q8Tron(T.coHoiTien))} nếu chốt hết):\n• Lên gói năm: ${C.nam.length} khách · ${tienD(q8Tron(C.nam.reduce((s, x) => s + x.gia, 0)))}\n• Dùng thử sắp hết: ${C.thu.length} khách · ${tienD(q8Tron(C.thu.reduce((s, x) => s + x.gia, 0)))}\n• Khách cũ mời quay lại: ${C.lai.length} · ${tienD(q8Tron(C.lai.reduce((s, x) => s + x.gia, 0)))}\n• Sổ Nợ chưa có POS: ${C.pos.length} · ${tienD(q8Tron(C.pos.reduce((s, x) => s + x.gia, 0)))}/tháng`,
+      [], [{ act: "q8-phong", data: 'data-k="kinhdoanh"', chu: "Mở Phòng Kinh doanh" }]); }
+  /* 9. rời bỏ */
+  if(co(/\broi bo\b|\bchurn\b|\bmat khach\b|\bbo di\b|\bngung tra\b|\bkhong tra nua\b/)){
+    const cau = T.TH[T.TH.length - 1].cau, tr = T.TH[T.TH.length - 2].cau;
+    return TL(`Tháng này ${cau.nBo} khách ngưng trả tiền (−${tienD(q8Tron(cau.bo))}/tháng) · tháng trước ${tr.nBo} khách.\nTỷ lệ rời bỏ trung bình 6 tháng: ${T.boTB != null ? q8Pct(T.boTB) + "/tháng" : "chưa đủ dữ liệu"}.\n(Gia hạn trễ trong 15 ngày không tính là rời bỏ.)`,
+      cau.dsBo.slice(0, 10).map(u => q8DongKhach(u, "ngưng trả tiền tháng này")), [{ act: "q8-phong", data: 'data-k="phantich"', chu: "Biến động chi tiết" }]); }
+  /* 10. tỷ lệ gia hạn */
+  if(co(/\bty le gia han\b|\bgia han (bao nhieu|duoc bao nhieu|nhieu khong)\b|\bgiu chan\b|\btai ky\b|\bbao nhieu (khach|nguoi) gia han\b/)){ const g = T.gh90, g12 = T.gh365;
+    return TL(g.tong ? `90 ngày qua: ${g.co}/${g.tong} gói tới hạn được gia hạn = ${q8Pct(g.p)}.\n12 tháng: ${g12.co}/${g12.tong} = ${q8Pct(g12.p)}.${[1, 3, 6, 12].filter(k => g12.ky[k]).map(k => `\n• Gói ${k} tháng: ${q8Pct(g12.ky[k].co / g12.ky[k].tong)} (${g12.ky[k].tong} lượt)`).join("")}` : "Chưa có gói trả tiền nào hết hạn đủ 15 ngày để tính tỷ lệ gia hạn."); }
+  /* 11. chuyển đổi dùng thử */
+  if(co(/\bchuyen doi\b|\bty le mua\b|\bdung thu (roi |xong )?(co )?mua\b|\bbao nhieu nguoi mua\b/)){
+    return TL(T.cd.n ? `Đăng ký 120–30 ngày trước: ${T.cd.co}/${T.cd.n} tài khoản trả tiền trong 30 ngày = ${q8Pct(T.cd.n ? T.cd.co / T.cd.n : null)}${T.cd.n < 10 ? " (ít mẫu)" : ""}.${T.cdNgay != null ? `\nTrung vị: đăng ký ${Math.round(T.cdNgay)} ngày thì trả tiền.` : ""}` : "Chưa có tài khoản đăng ký 30–120 ngày trước để tính.",
+      [], [{ act: "q8-phong", data: 'data-k="nghiencuu"', chu: "Theo từng tháng" }]); }
+  /* 12. vòng đời · bình quân · doanh thu đều */
+  if(co(/\bltv\b|\bvong doi\b|\bgia tri tron doi\b|\bmoi khach dem lai\b/)) return TL(T.ltv != null ? `Mỗi khách trả tiền đem lại ≈ ${tienD(q8Tron(T.ltv))} trong cả vòng đời (≈ ${Math.round(T.tuoiTho)} tháng), = ${tienD(q8Tron(T.arpu))}/tháng ÷ rời bỏ ${q8Pct(T.boTB)}/tháng.` : `Chưa đủ dữ liệu rời bỏ để tính vòng đời. Bình quân mỗi khách ${tienD(q8Tron(T.arpu))}/tháng.`);
+  if(co(/\barpu\b|\bbinh quan moi khach\b|\btrung binh moi khach\b/)) return TL(`Bình quân mỗi khách trả tiền: ${tienD(q8Tron(T.arpu))}/tháng (${T.nTra} khách).`);
+  if(co(/\bmrr\b|\bdoanh thu deu\b|\bthu deu\b|\barr\b|\bdoanh thu ca nam\b|\bquy ra nam\b/)){
+    const apps = Object.entries(T.theoApp).sort((a, b) => b[1].r - a[1].r).slice(0, 5);
+    return TL(`Doanh thu đều: ${tienD(q8Tron(T.mrr))}/tháng${T.tangMrr != null ? ` (${q8Lech(T.tangMrr)} so với 30 ngày trước)` : ""} ≈ ${tienD(q8Tron(T.mrr * 12))}/năm.\n${T.nTra} khách đang trả tiền${T.nTre ? `, trong đó ${T.nTre} khách trễ hạn (${tienD(q8Tron(T.mrrTre))}/tháng)` : ""}.${apps.length ? "\n" + apps.map(([a, v]) => `• ${tenApp(a)}: ${tienD(q8Tron(v.r))}/tháng · ${v.n} khách`).join("\n") : ""}`); }
+  /* 13. đơn chờ */
+  if(co(/\bdon cho\b|\bcho duyet\b|\bdon gia han\b|\bchua duyet\b|\bchuyen khoan chua\b|\bbao chuyen khoan\b/)){ const dc = donCho(), bao_ = dc.filter(x => x.daBao);
+    return TL(dc.length ? `${dc.length} đơn chờ duyệt${bao_.length ? `, ${bao_.length} đơn khách ĐÃ báo chuyển khoản (${tienD(bao_.reduce((s, x) => s + x.khai, 0))})` : ""}.` : "Không có đơn nào chờ duyệt.",
+      dc.slice(0, 10).map(x => q8DongKhach(x.uid, `${tenApp(x.app)} · ${x.m} tháng · ${tienD(x.khai)}${x.daBao ? " · 💸 đã báo CK" : ""}`)), dc.length ? [{ act: "q8-den", data: 'data-v="homnay" data-den="dsDon"', chu: "Đi duyệt" }] : []); }
+  /* 14. sắp hết hạn */
+  if(co(/\bsap het han\b|\bsap het\b|\bai het han\b|\bkhi nao het han\b|\bhet han (trong|tuan|thang|ngay mai|hom nay|nay)\b/) && !co(/\b(da|vua|bi) het han\b|\brot han\b/)){
+    const a = K ? (/\bsap\b/.test(n) ? Math.max(K.a, now) : K.a) : now, b = K ? K.het : now + 7 * Q8.NGAY, ten = K ? K.ten : "7 ngày tới";
+    const m = new Map(); LIC.forEach(l => { const s = tt(l); if(!["tra", "thu", "het"].includes(s.ma) || l.active === false || l.vinhVien === true) return; if(A && !A.apps.includes(l.app)) return;
+      const h = hanRules(l.paidUntil); if(h == null || h < a || h >= b) return; if(!m.has(l.uid)) m.set(l.uid, []); m.get(l.uid).push({ l, s, h }); });
+    const ds = [...m.entries()].map(([u, xs]) => ({ u, xs: xs.sort((p, q) => p.h - q.h) })).sort((p, q) => p.xs[0].h - q.xs[0].h);
+    const nTra = ds.filter(x => x.xs.some(y => y.l.trial !== true)).length;
+    return TL(ds.length ? `${ten}${tienA}: ${ds.length} khách có gói hết hạn (${nTra} trả tiền · ${ds.length - nTra} dùng thử).` : `${ten}${tienA}: không có gói nào hết hạn.`,
+      ds.slice(0, 12).map(x => q8DongKhach(x.u, x.xs.map(y => `${tenApp(y.l.app)}${y.l.trial === true ? " (thử)" : ""} ${ngayVN(new Date(y.h))}`).join(" · "))),
+      ds.length ? [{ act: "mo-nhac", data: 'data-loai="sap"', chu: "Nhắc gia hạn" }] : []); }
+  /* 15. đã hết hạn / rớt hạn */
+  if(co(/\b(da|vua|bi) het han\b|\brot han\b|\bkhong gia han\b|\bhet han roi\b|\bqua han\b|\btre han\b/)){
+    const a = K ? K.a : now - 30 * Q8.NGAY, b = K ? K.b : now + 1, ten = K ? K.ten : "30 ngày qua";
+    const m = new Map(); LIC.forEach(l => { const s = tt(l); if(s.ma !== "het" || l.trial === true) return; if(A && !A.apps.includes(l.app)) return; const h = hanRules(l.paidUntil); if(h == null || h < a || h >= b) return;
+      if(!m.has(l.uid) || m.get(l.uid).h < h) m.set(l.uid, { l, h }); });
+    const ds = [...m.entries()].sort((p, q) => q[1].h - p[1].h);
+    return TL(ds.length ? `${ten}${tienA}: ${ds.length} khách trả tiền đã hết hạn mà chưa gia hạn.` : `${ten}${tienA}: không có khách trả tiền nào rớt hạn.`,
+      ds.slice(0, 12).map(([u, x]) => q8DongKhach(u, `${tenApp(x.l.app)} hết ${ngayVN(new Date(x.h))}${T.tre.has(u) ? " · còn trong 15 ngày chờ" : ""}`)), ds.length ? [{ act: "mo-nhac", data: 'data-loai="rot"', chu: "Mời quay lại" }] : []); }
+  /* 16. dùng thử */
+  if(co(/\bdung thu\b|\bthu nghiem\b/)){
+    const m = new Map(); LIC.forEach(l => { const s = tt(l); if(s.ma !== "thu") return; if(A && !A.apps.includes(l.app)) return; if(!m.has(l.uid) || m.get(l.uid).s.con > s.con) m.set(l.uid, { l, s }); });
+    const ds = [...m.entries()].sort((p, q) => p[1].s.con - q[1].s.con), sap = ds.filter(([, x]) => x.s.con <= 3).length;
+    return TL(`${ds.length} khách đang dùng thử${tienA}${sap ? `, ${sap} khách hết thử trong 3 ngày` : ""}.${T.cdP != null ? `\nThường ${q8Pct(T.cdP, 0)} người dùng thử sẽ trả tiền trong 30 ngày.` : ""}`,
+      ds.slice(0, 12).map(([u, x]) => q8DongKhach(u, `${tenApp(x.l.app)} · ${x.s.ten}`)), ds.length ? [{ act: "q8-gui", data: 'data-nhom="thu"', chu: "Mời mua gói" }] : []); }
+  /* 17. khách trả nhiều nhất */
+  if(co(/\btop\b|\btra nhieu nhat\b|\bkhach lon\b|\bvip\b|\bnhieu tien nhat\b|\bai tra nhieu\b|\bkhach sop\b/)){
+    const N = q8SoTu(n, 5), a = K ? K.a : 0, b = K ? K.b : now + 1, m = new Map();
+    PAY.forEach(p => { const d = pNgay(p); if(!d || !p.uid) return; const t = d.getTime(); if(t < a || t >= b) return; if(A && !A.apps.includes(p.app)) return; m.set(p.uid, (m.get(p.uid) || 0) + pTien(p)); });
+    const ds = [...m.entries()].filter(([, v]) => v > 0).sort((p, q) => q[1] - p[1]).slice(0, N);
+    return TL(ds.length ? `Top ${ds.length} khách trả nhiều nhất ${K ? K.ten : "từ trước tới nay"}${tienA}:` : "Chưa có khách nào trả tiền trong khoảng này.", ds.map(([u, v], i) => q8DongKhach(u, `#${i + 1} · ${tienD(q8Tron(v))}`))); }
+  /* 18. khách mới */
+  if(co(/\bkhach moi\b|\bdang ky moi\b|\btai khoan moi\b|\bnguoi moi\b/)){
+    const k = K || q8Khoang("thang nay", now), dk = T.dk.filter(x => x.t >= k.a && x.t < k.b), tra = [...T.traDau.entries()].filter(([, t]) => t >= k.a && t < k.b);
+    return TL(`${k.ten}: ${dk.length} tài khoản mới đăng ký · ${tra.length} khách trả tiền LẦN ĐẦU.`, tra.slice(0, 10).map(([u, t]) => q8DongKhach(u, `trả lần đầu ${gioVN(new Date(t))}`))); }
+  /* 19. bao nhiêu khách */
+  if(co(/\bbao nhieu khach\b|\bso khach\b|\btong (so )?khach\b|\bco may khach\b|\bkhach dang tra\b|\bdang co bao nhieu\b|\bmay khach\b/)){
+    const L_ = LIC.filter(l => !A || A.apps.includes(l.app)), dem = ma => new Set(L_.filter(l => tt(l).ma === ma).map(l => l.uid)).size;
+    let nTra = T.nTra; if(A){ nTra = 0; T.Mnay.forEach(o => { if(A.apps.some(a => o.apps.has(a))) nTra++; }); }
+    return TL(`${A ? A.ten + ": " : ""}${nTra} khách đang trả tiền (theo sổ thu) · ${dem("tra")} theo giấy phép còn hạn (gồm tháng tặng) · ${dem("thu")} dùng thử · ${dem("vv")} trọn đời · ${dem("het")} hết hạn.\nTổng ${khach().length} tài khoản.`); }
+  /* 20. so sánh */
+  if(co(/\bso sanh\b|\bso voi\b|\btang hay giam\b|\bhon hay kem\b|\bhon thang truoc\b|\bkem thang truoc\b/)){
+    /* "… so với tháng trước / tuần trước / năm ngoái" ⇒ kỳ chính là kỳ NÀY, kỳ trước chỉ để so */
+    const x = /\bso (?:voi|sanh voi) (thang|tuan|nam|quy) (?:truoc|roi|ngoai|vua roi)\b/.exec(n);
+    const k = x ? q8Khoang(`${x[1]} nay`, now) : K && K.loai !== "het" ? K : q8Khoang("thang nay", now), tr = q8KyTruoc(k);
+    const a1 = q8TienKhoang(k.a, k.b, A), a0 = tr ? q8TienKhoang(tr.a, tr.b, A) : 0, l = a0 ? (a1 - a0) / Math.abs(a0) : null;
+    const dk1 = T.dk.filter(x => x.t >= k.a && x.t < k.b).length, dk0 = tr ? T.dk.filter(x => x.t >= tr.a && x.t < tr.b).length : 0;
+    return TL(`${k.ten}${tienA}: thu ${tienD(q8Tron(a1))}${tr ? ` · ${tr.ten}: ${tienD(q8Tron(a0))}${l != null ? ` (${q8Lech(l)})` : ""}` : ""}.\nĐăng ký mới: ${dk1}${tr ? ` · ${tr.ten}: ${dk0}` : ""}.\nDoanh thu đều: ${tienD(q8Tron(T.mrr))}/tháng · 30 ngày trước ${tienD(q8Tron(T.mrr30))}/tháng.`); }
+  /* 21. lãi · chi phí · thuế · tiền trả trước */
+  if(co(/\bloi nhuan\b|\blai lo\b|\bchi phi\b|\bthue\b|\btra truoc\b|\bchua thuc hien\b|\bghi nhan\b/) || (co(/\blai\b/) && co(/\b(thang|nam|bao nhieu|duoc)\b/) && !co(/\bquay lai\b|\bmoi lai\b|\btro lai\b|\bgia han lai\b|\bmo lai\b/))){
+    const m = T.TH[T.TH.length - 1], ch = Q8S.ch || q8ChMacDinh();
+    return TL(`Tháng ${q8TenThang(m.ma)}: thu ${tienD(q8Tron(m.thu))} · chi phí ${tienD(q8Tron(m.cp))} · thuế ước ${tienD(q8Tron(m.thue))} (${T.thueSuat}%) ⇒ lãi ${tienD(q8Tron(m.lai))}.\nNăm ${T.tcNam.y}: thu ${tienD(q8Tron(T.tcNam.thu))} · lãi ${tienD(q8Tron(T.tcNam.lai))}.\nDoanh thu ghi nhận tháng này ${tienD(q8Tron(m.gn))} · tiền khách trả trước chưa dùng ${tienD(q8Tron(T.traTruoc))}.${!num(ch.chiPhiThang) && !Object.keys(ch.chiPhi || {}).length ? "\nChưa nhập chi phí — mở Phòng Tài chính để nhập." : ""}`,
+      [], [{ act: "q8-phong", data: 'data-k="taichinh"', chu: "Mở Phòng Tài chính" }]); }
+  /* 22. lỗi app */
+  if(co(/\bloi\b|\bsuc khoe app\b|\bbug\b|\bapp co (on|sao|van de)\b|\bbi hong\b/)){
+    try{ const N = q5Nhom(), can = N.filter(q5CanSua), D = q5Diem(N, q5KhamNho()); const kh = new Set(), tr = new Set(); can.forEach(g => { g.users7.forEach(u => kh.add(u)); g.tra7.forEach(u => tr.add(u)); });
+      return TL(`Sức khoẻ cả hệ app: ${D.d}/100 (${D.chu}).\n${can.length ? `${can.length} lỗi code cần sửa · ${kh.size} khách gặp 7 ngày qua${tr.size ? ` (${tr.size} đang trả tiền)` : ""}:\n` + can.slice(0, 4).map(g => "• " + g.tieuDe).join("\n") : "Không có lỗi code nào cần sửa."}`, [], [{ act: "nav", data: 'data-v="suckhoe"', chu: "Mở Sức khoẻ app" }]); }
+    catch(e){ return TL("Chưa đọc được nhật ký lỗi: " + maLoi(e)); } }
+  /* 23. hộp thư */
+  if(co(/\bhop thu\b|\bcau hoi\b|\bkhach hoi\b|\bho tro\b|\btin nhan khach\b|\bkhach nhan\b/)){ const ds = q6HtChua();
+    return TL(ds.length ? `${ds.length} câu hỏi của khách đang chờ trả lời.` : "Không có câu hỏi nào đang chờ.", ds.slice(0, 8).map(x => q8DongKhach(x.uid, `${String(x.tieuDe || "").slice(0, 60)} · ${lauRoi(x.cap)}`)), [{ act: "q6-ht", chu: "Mở hộp thư" }]); }
+  /* 24. bất thường */
+  if(co(/\bbat thuong\b|\bcanh bao\b|\brui ro\b|\bvan de\b|\bco gi la\b|\bdang lo\b/)){
+    return TL(T.bt.length ? `${T.bt.length} điều cần lưu ý:\n` + T.bt.slice(0, 6).map(x => `${x.muc === "xau" ? "🔴" : "🟠"} ${x.ten} — ${x.chi}`).join("\n") : "Không phát hiện bất thường nào.", [], [{ act: "q8-phong", data: 'data-k="ruiro"', chu: "Mở Phòng Kiểm soát rủi ro" }]); }
+  /* 25. doanh thu */
+  if(co(/\bdoanh thu\b|\bdoanh so\b|\bthu duoc\b|\bthu bao nhieu\b|\btien ve\b|\bkiem duoc\b|\bbao nhieu tien\b|\bso tien\b|\btien thu\b|\bthu nhap\b|\bthu\b|\bban duoc\b/)){
+    const k = K || q8Khoang("thang nay", now);
+    if(k.tuong) return q8Hoi("dự báo " + goc);
+    const v = q8TienKhoang(k.a, k.b, A), lan = q8DemKhoang(k.a, k.b, A), tr = q8KyTruoc(k), v0 = tr ? q8TienKhoang(tr.a, tr.b, A) : null;
+    const theo = {}; if(!A) PAY.forEach(p => { const d = pNgay(p); if(!d) return; const t = d.getTime(); if(t < k.a || t >= k.b) return; theo[p.app || "?"] = (theo[p.app || "?"] || 0) + pTien(p); });
+    const ds = Object.entries(theo).filter(([, x]) => x).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    return TL(`Tiền thu ${k.ten}${tienA}: ${tienD(q8Tron(v))} (${lan} lần thu).${tr && v0 != null ? `\n${tr.ten}: ${tienD(q8Tron(v0))}${v0 ? ` → ${q8Lech((v - v0) / Math.abs(v0))}` : ""}.` : ""}${ds.length > 1 ? "\n" + ds.map(([a, x]) => `• ${tenApp(a)}: ${tienD(q8Tron(x))}`).join("\n") : ""}`); }
+  return TL(`Em chưa hiểu câu “${goc.slice(0, 80)}”. Anh thử hỏi kiểu:\n• Tháng này thu bao nhiêu?\n• Ai sắp hết hạn tuần này?\n• Khách nào có nguy cơ bỏ?\n• Dự báo tháng sau\n• Doanh thu Cân Gà tháng 10\n• Top 10 khách trả nhiều nhất`, [], [{ act: "q8-phong", data: 'data-k="troly"', chu: "Xem câu mẫu" }]);
+}
+function q8TraKhach(goc, em, sdt, T){
+  const so = s => String(s || "").replace(/\D/g, "").replace(/^84/, "0");
+  const uids = [...new Set([...Object.keys(ACC), ...Object.keys(SGN), ...LIC.map(l => l.uid)])].filter(u => {
+    const e = String(emailCua(u) || "").toLowerCase(), a = ACC[u] || {};
+    return (em && (e === em || e.includes(em))) || (sdt && so(sdt).length >= 9 && [a.phone, a.sdt, a.soDienThoai].some(p => p && so(p).endsWith(so(sdt).slice(-9))));
+  });
+  if(!uids.length) return { q: goc, t: `Không tìm thấy khách nào có ${em || sdt}.`, ds: [], nut: [] };
+  const ds = uids.slice(0, 5).map(u => { const k = khachCua(u), s = T.sk.get(u);
+    return q8DongKhach(u, `${tomTat(k)} · đã trả ${tienD(k.tongTra)}${s && s.d != null ? ` · sức khoẻ ${s.d}/100 (${Q8_MUC[s.muc]})` : ""}`); });
+  return { q: goc, t: uids.length === 1 ? "Khách này:" : `${uids.length} khách khớp:`, ds, nut: [] };
+}
+const Q8_GT = [
+  [/\bmrr\b|\bdoanh thu deu\b/, "Doanh thu đều mỗi tháng (MRR) = tổng tiền khách trả, quy ra 1 tháng, của các gói đang trong thời hạn ĐÃ TRẢ TIỀN. Gói năm 1.000.000đ (12 tháng) tính 83.333đ/tháng. Tính theo sổ thu nên tháng tặng / cấp tay 0đ không tính. Khách vừa hết hạn chưa quá 15 ngày vẫn được tính, có ghi “trễ hạn”.\n(Tab Hôm nay có số “Doanh thu đều” tính theo BẢNG GIÁ hiện tại × giấy phép còn hạn — hai số có thể khác nhau.)"],
+  [/\barr\b/, "ARR = doanh thu đều mỗi tháng × 12 — nếu giữ nguyên khách như bây giờ thì 1 năm thu chừng đó."],
+  [/\barpu\b|\bbinh quan\b/, "Bình quân mỗi khách = doanh thu đều mỗi tháng ÷ số khách đang trả tiền."],
+  [/\bltv\b|\bvong doi\b/, "Giá trị vòng đời = bình quân mỗi khách mỗi tháng ÷ tỷ lệ rời bỏ mỗi tháng (trung bình 6 tháng đã xong). Vd 50.000đ/tháng, rời bỏ 5%/tháng ⇒ mỗi khách ở lại ~20 tháng, đem lại ~1.000.000đ. Dùng để biết được phép chi tối đa bao nhiêu để có 1 khách mới."],
+  [/\broi bo\b|\bchurn\b/, "Tỷ lệ rời bỏ tháng = số khách ngưng trả tiền trong tháng ÷ số khách đang trả tiền đầu tháng. Gia hạn trễ trong 15 ngày KHÔNG tính là rời bỏ. Khách bị khoá giấy phép tính là ngưng."],
+  [/\bgia han\b|\bgiu chan\b/, "Tỷ lệ gia hạn = trong các kỳ trả tiền hết hạn từ 105 tới 15 ngày trước, bao nhiêu % được trả tiền kỳ kế tiếp (gia hạn sớm, đúng hạn hay trễ không quá 15 ngày). Gói đổi sang trọn đời tính là đã gia hạn."],
+  [/\bchuyen doi\b/, "Tỷ lệ chuyển đổi = trong các tài khoản đăng ký từ 120 tới 30 ngày trước, bao nhiêu % trả tiền lần đầu trong 30 ngày kể từ lúc đăng ký (cần ≥10 tài khoản mới tính)."],
+  [/\bgiu doanh thu\b|\bnrr\b|\bgiu lai\b/, "Doanh thu giữ lại 30 ngày = doanh thu đều HÔM NAY của chính nhóm khách đang trả 30 ngày trước ÷ doanh thu đều của họ lúc đó. Trên 100% nghĩa là khách cũ mua thêm nhiều hơn phần mất đi."],
+  [/\bghi nhan\b/, "Doanh thu ghi nhận = tiền rải đều theo từng tháng khách được dùng (cách kế toán). Khách trả 1 lần gói năm: tiền THU dồn vào 1 tháng, còn GHI NHẬN chia đều 12 tháng."],
+  [/\btra truoc\b|\bchua thuc hien\b/, "Tiền khách trả trước = phần tiền ứng với những ngày khách CHƯA dùng tới (đã thu nhưng còn phải phục vụ). Ai đòi hoàn tiền thì chỉ có thể hoàn trong phần này."],
+  [/\bsuc khoe\b|\bdiem\b/, "Điểm sức khoẻ khách (0–100): đang trả tiền gốc 70 · dùng thử 50 · vừa rớt hạn 25. Cộng: đã gia hạn nhiều lần, gói dài, có đơn chờ, dùng app đều, mở app gần đây. Trừ: trả từng tháng, từng gia hạn trễ, sắp hết hạn chưa gia hạn, ít dùng / lâu không mở app, gặp lỗi app, hỏi chưa được trả lời. ≥70 Khoẻ · 40–69 Cần chăm · <40 Nguy cơ. Mỗi khách có ghi rõ từng điểm cộng / trừ."],
+  [/\bnhom khach\b|\bcohort\b/, "Nhóm khách theo tháng: gom khách theo tháng TRẢ TIỀN LẦN ĐẦU, rồi xem sau 1, 2, 3… tháng còn bao nhiêu % đang trả tiền. Hàng nào tụt nhanh là nhóm đó bỏ sớm — xem tháng đó app có lỗi / đổi giá gì."],
+  [/\bdu bao\b/, "Dự báo = từng gói tới hạn × giá gia hạn của đúng khách đó × xác suất gia hạn học từ lịch sử (theo kỳ gói 1/3/6/12 tháng). Trễ hạn ≤15 ngày: xác suất chia đôi. Dùng thử: tỷ lệ chuyển đổi × số tiền lần trả đầu thường gặp. Đơn đã báo chuyển khoản: 95%."],
+  [/\bbat thuong\b|\brui ro\b/, "Phòng Kiểm soát rủi ro tự so tuần này với trung bình 4 tuần trước (đăng ký mới, tiền về), nhịp thu so cùng kỳ tháng trước, tỷ lệ gia hạn, phụ thuộc 1 khách, dồn hạn, rời bỏ tăng vọt, app tụt khách, khách đã chuyển tiền chưa được mở hạn, câu hỏi chờ lâu."]
+];
+function q8GiaiThich(n){ const x = Q8_GT.find(([re]) => re.test(n)); return x ? x[1] : ""; }
+const Q8_MAU_HOI = ["Hôm nay thế nào?", "Tháng này thu bao nhiêu?", "Doanh thu đều là bao nhiêu?", "Ai sắp hết hạn tuần này?", "Khách nào có nguy cơ bỏ?",
+  "Dự báo tháng sau", "Mục tiêu tháng này đạt chưa?", "Có bao nhiêu đơn chờ?", "Top 10 khách trả nhiều nhất", "Tỷ lệ gia hạn bao nhiêu?",
+  "Tỷ lệ chuyển đổi dùng thử", "Có cơ hội bán thêm nào?", "So sánh tháng này với tháng trước", "Doanh thu Cân Gà tháng trước",
+  "Khách mới tuần này", "Lãi tháng này bao nhiêu?", "Có bất thường gì không?", "App có lỗi gì không?", "MRR là gì?"];
+function q8TroGiup(){
+  return "Em là trợ lý giám đốc: trả lời bằng chính số liệu trong app, ngay trên máy (không gửi dữ liệu đi đâu). Hỏi bằng lời (nút 🎙️) hoặc gõ, ví dụ:\n• " + Q8_MAU_HOI.slice(0, 12).join("\n• ")
+    + "\nCó thể kèm thời gian (hôm nay, tuần trước, tháng 10, năm nay, 30 ngày qua…), tên app (Sổ Nợ, POS, Cân Gà, Gà Nòi, Cafe…) hoặc email / số điện thoại khách.";
+}
+/* giọng nói: đọc to (TTS) + nghe hỏi (nhận giọng nói của trình duyệt) */
+function q8ChoNoi(s){
+  return String(s || "").replace(/(\d)\s*đ(?![a-zA-ZÀ-ỹ])/g, "$1 đồng").replace(/(\d)\s*tr(?![a-zA-ZÀ-ỹ])/g, "$1 triệu").replace(/%/g, " phần trăm")
+    .replace(/\/tháng/g, " mỗi tháng").replace(/\/ngày/g, " mỗi ngày").replace(/\/năm/g, " mỗi năm").replace(/▲/g, "tăng").replace(/▼/g, "giảm").replace(/≈/g, "khoảng")
+    .replace(/−/g, "trừ ").replace(/·/g, ",").replace(/•/g, ".").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
+}
+function q8Noi(s){
+  try{ const sy = window.speechSynthesis; if(!sy || typeof SpeechSynthesisUtterance === "undefined") return bao("Máy này chưa đọc to được", 1);
+    sy.cancel(); const u = new SpeechSynthesisUtterance(q8ChoNoi(s).slice(0, 1500)); u.lang = "vi-VN"; u.rate = 1;
+    const v = (sy.getVoices() || []).find(x => /^vi/i.test(x.lang || "")); if(v) u.voice = v;
+    sy.speak(u); }catch(e){ bao("Không đọc được: " + maLoi(e), 1); }
+}
+let _q8Nghe = null;
+function q8NgheNoi(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR) return bao("Máy này chưa hỗ trợ nói — hãy gõ câu hỏi", 1);
+  if(Q8S.dangNghe){ try{ _q8Nghe && _q8Nghe.stop(); }catch(e){} return; }
+  try{
+    const r = new SR(); _q8Nghe = r; r.lang = "vi-VN"; r.interimResults = false; r.maxAlternatives = 1;
+    r.onresult = e => { const t = e && e.results && e.results[0] && e.results[0][0] ? e.results[0][0].transcript : ""; if(t){ Q8S.go = t; q8HoiVa(t, true); } };
+    r.onerror = e => { if(e && e.error && e.error !== "no-speech" && e.error !== "aborted") bao("Không nghe được: " + (e.error === "not-allowed" ? "chưa cho phép micro" : e.error), 1); };
+    r.onend = () => { Q8S.dangNghe = false; _q8Nghe = null; $$("#q8Mic, #q8MicT").forEach(b => b.classList.remove("dang")); };
+    r.start(); Q8S.dangNghe = true; $$("#q8Mic, #q8MicT").forEach(b => b.classList.add("dang")); bao("🎙️ Đang nghe… nói câu hỏi");
+  }catch(e){ Q8S.dangNghe = false; bao("Không bật được micro: " + maLoi(e), 1); }
+}
+function q8HoiVa(cau, noi){
+  let kq = null;
+  try{ kq = q8Hoi(cau); }catch(e){ console.warn("q8 hỏi:", e); kq = { q: String(cau || ""), t: "Có lỗi khi tính câu trả lời: " + maLoi(e), ds: [], nut: [] }; }
+  if(!kq) return;
+  Q8S.hoi.unshift({ ...kq, luc: q8Gio() }); Q8S.hoi = Q8S.hoi.slice(0, Q8.HOI_TOI_DA);
+  Q8S.go = "";
+  try{ if(VIEW === "tapdoan") q8VeTab(); }catch(e){ console.warn("q8 vẽ tab:", e); }
+  TAM.forEach(t => { try{ if(t.S && t.S.q8 === "troly"){ const o = t.than.querySelector("#q8HoiT"); if(o) o.value = ""; q8VePhong(t); t.than.scrollTop = 0; } }catch(e){} });
+  if(noi) q8Noi(kq.t);
+}
+
+/* ─────────── 14. CẤU HÌNH ĐIỀU HÀNH (mục tiêu · chi phí · thuế suất) — qt_cauhinh/dieuhanh, máy chủ chối thì giữ trên máy ─────────── */
+function q8ChMacDinh(){ return { mucTieu: {}, chiPhiThang: 0, chiPhi: {}, thue: 0 }; }
+function q8ChSach(x){
+  const o = q8ChMacDinh(); if(!x || typeof x !== "object") return o;
+  const map = (src, cho0) => { const r = {}; if(src && typeof src === "object" && !Array.isArray(src)) for(const k in src){ if(!/^\d{4}-\d\d$/.test(k)) continue; const v = Math.round(num(src[k])); if((cho0 ? v >= 0 : v > 0) && v < 1e13) r[k] = v; } return r; };
+  o.mucTieu = map(x.mucTieu, false); o.chiPhi = map(x.chiPhi, true);
+  const cp = Math.round(num(x.chiPhiThang)); if(cp > 0 && cp < 1e12) o.chiPhiThang = cp;
+  const th = Number(x.thue); if(isFinite(th) && th > 0 && th <= 50) o.thue = Math.round(th * 100) / 100;
+  return o;
+}
+async function q8DocCH(ep){
+  if(Q8S.dangCH || !auth.currentUser) return;
+  if(Q8S.ch && !ep && q8Gio() - Q8S.chLuc < 5 * 60e3) return;
+  Q8S.dangCH = true;
+  try{ const s = await getDoc(doc(fdb, "qt_cauhinh", Q8.DOC)); Q8S.ch = q8ChSach(s.exists() ? s.data() : q6Lay(Q8.KEY_CH, null)); Q8S.chNguon = "maychu"; Q8S.chLoi = ""; q6Ghi(Q8.KEY_CH, Q8S.ch); }
+  catch(e){ Q8S.ch = q8ChSach(q6Lay(Q8.KEY_CH, null)); Q8S.chNguon = "may"; Q8S.chLoi = maLoi(e); }
+  Q8S.chLuc = q8Gio(); Q8S.dangCH = false;
+  q8VeLai();
+}
+async function q8LuuCH(patch, moTa){
+  const cu = Q8S.ch || q8ChSach(q6Lay(Q8.KEY_CH, null));
+  const moi = q8ChSach({ ...cu, ...patch, mucTieu: { ...cu.mucTieu, ...(patch.mucTieu || {}) }, chiPhi: { ...cu.chiPhi, ...(patch.chiPhi || {}) } });
+  if(patch.chiPhi) Object.keys(patch.chiPhi).forEach(k => { if(patch.chiPhi[k] == null) delete moi.chiPhi[k]; });
+  let len = true;
+  try{ await setDoc(doc(fdb, "qt_cauhinh", Q8.DOC), { ...moi, capNhat: new Date(), boi: toiLa() }); Q8S.chNguon = "maychu"; Q8S.chLoi = ""; }
+  catch(e){ if(e && e.code === "permission-denied"){ len = false; Q8S.chNguon = "may"; Q8S.chLoi = maLoi(e); } else throw e; }
+  Q8S.ch = moi; q6Ghi(Q8.KEY_CH, moi); Q8S.chLuc = q8Gio();
+  if(len){ try{ await q6NhatKy("dh_cau_hinh", { ghi: String(moTa || "").slice(0, 200) }); }catch(e){} }
+  bao(len ? "Đã lưu" : "Máy chủ chưa cho lưu — đã lưu trên máy này", !len);
+  q8VeLai();
+  return len;
+}
+
+/* ─────────── 15. GIAO DIỆN TAB ─────────── */
+function q8VeLai(){
+  try{ if(VIEW === "tapdoan") q8VeTab(); }catch(e){ console.warn("q8 vẽ lại:", e); }
+  TAM.forEach(t => { try{ if(t.S && t.S.q8) q8VePhong(t); }catch(e){} });
+}
+const q8NutAttr = n => !n ? "" : [["v", n.v], ["den", n.den], ["k", n.k], ["nhom", n.nhom], ["uid", n.uid]].filter(x => x[1] != null).map(([a, v]) => `data-${a}="${esc(v)}"`).join(" ");
+function q8TlHtml(x, i){
+  return `<div class="q8-tl"><div class="q">❓ ${esc(x.q)}</div><div class="a">${esc(x.t)}</div>
+    ${x.ds && x.ds.length ? `<div class="nhom">${x.ds.map(r => dongHtml({ the: "button", act: "mo-khach", data: `data-uid="${esc(r.uid)}"`, ic: "khach", t: esc(r.t), d: esc(r.d), mui: true })).join("")}</div>` : ""}
+    <div class="hang-nut">${(x.nut || []).map(n => `<button class="nut nho" data-act="${esc(n.act)}" ${n.data || ""}>${esc(n.chu)}</button>`).join("")}<button class="nut nho" data-act="q8-doc" data-i="${i}">🔊 Đọc</button></div></div>`;
+}
+function q8HoiHtml(id){
+  id = id || "q8Hoi";
+  return `<div class="q8-hoi"><input id="${id}" placeholder="VD: tháng này thu bao nhiêu?" value="${esc(Q8S.go)}" autocomplete="off" enterkeyhint="send" aria-label="Câu hỏi cho trợ lý giám đốc">
+      <button class="nut ${Q8S.dangNghe ? "dang" : ""}" id="${id === "q8Hoi" ? "q8Mic" : "q8MicT"}" data-act="q8-mic" aria-label="Hỏi bằng giọng nói">🎙️</button><button class="nut chinh" data-act="q8-hoi">Hỏi</button></div>
+    <div class="q8-goi">${Q8_MAU_HOI.slice(0, 10).map(q => `<button data-act="q8-mau" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>`;
+}
+function q8VeTab(){
+  const el = $("#v-tapdoan"); if(!el) return;
+  if(!DA_NAP){ el.innerHTML = trong("Đang lấy số liệu…", "Sổ thu, giấy phép, khách hàng"); return; }
+  if(!Q8S.ch && !Q8S.dangCH && auth.currentUser) q8DocCH();
+  let T, c, mt;
+  try{ T = q8Tinh(); c = T.c; mt = q8MucTieu(T, c); }
+  catch(e){ console.warn("q8 tab:", e); el.innerHTML = `<div class="bao xau" style="margin-top:12px">Chưa tính được số liệu tập đoàn: ${esc(maLoi(e))}</div>`; return; }
+  const o = $("#q8Hoi"), dangGo = !!(o && document.activeElement === o); let ca = null;
+  if(o){ Q8S.go = o.value; if(dangGo) ca = [o.selectionStart, o.selectionEnd]; }
+  const thang = new Date(T.now).getMonth() + 1, bt = q8BanTin(T, c, mt);
+  const thanh = mt.muc ? Math.max(2, Math.min(100, Math.round((mt.pct || 0) * 100))) : 0;
+  const pb = q8TomPhong(T, c, mt);
+  el.innerHTML = `
+    <div class="q8-hero">
+      <div class="nhan">🏢 Ban giám đốc ảo · doanh thu đều mỗi tháng</div>
+      <div class="to so" data-k="mrr" ${q8So(T.mrr)}>${tien(q8Tron(T.mrr))}<i>đ/tháng</i></div>
+      <div class="phu">${T.tangMrr != null ? esc(q8Lech(T.tangMrr)) + " so với 30 ngày trước · " : ""}≈ ${q8Gon(T.mrr * 12)}/năm · tính theo sổ thu</div>
+      <div class="ba">
+        <div><b class="so" data-k="nTra" ${q8So(T.nTra, false)}>${T.nTra}</b><span>Khách đang trả tiền${T.nTre ? ` (${T.nTre} trễ hạn)` : ""}</span></div>
+        <div><b class="so" data-k="thuThang" ${q8So(c.thuThang)}>${q8Gon(c.thuThang)}</b><span>Đã thu tháng ${thang}</span></div>
+        <div><b class="so" data-k="uoc" ${q8So(mt.uoc)}>${q8Gon(mt.uoc)}</b><span>Ước cả tháng</span></div>
+      </div>
+      <div class="q8-mt">${mt.muc ? `🎯 Mục tiêu tháng ${thang}: <b>${q8Gon(mt.muc)}</b> — đạt <b data-k="mtPct">${q8Pct(mt.pct, 0)}</b>${mt.thieu > 0 ? ` · cần ${q8Gon(mt.mucNgay)}/ngày` : " · ĐÃ ĐẠT 🎉"} · ước ${q8Pct(mt.pctUoc, 0)}
+          <div class="thanh"><b class="${mt.tt}" style="width:${thanh}%"></b></div><button data-act="q8-dat-mt">Đổi mục tiêu</button>`
+        : `🎯 Chưa đặt mục tiêu tháng ${thang} &nbsp;<button data-act="q8-dat-mt">Đặt mục tiêu</button>`}</div>
+    </div>
+    ${mucHtml("🎙️ Hỏi Trợ lý Giám đốc", "gõ hoặc nói")}
+    ${q8HoiHtml("q8Hoi")}
+    ${Q8S.hoi.length ? q8TlHtml(Q8S.hoi[0], 0) + (Q8S.hoi.length > 1 ? `<button class="lk" style="background:none;border:0;color:var(--ngoc);font-weight:600;font-size:13px;padding:0 2px 6px" data-act="q8-phong" data-k="troly">Xem ${Q8S.hoi.length - 1} câu hỏi trước</button>` : "") : ""}
+    <div class="muc"><h2>📰 Bản tin điều hành</h2><button class="lk" data-act="q8-doc-bt">🔊 Đọc to</button><button class="lk" style="margin-left:6px" data-act="q8-chep-bt">Chép</button></div>
+    <div class="q8-bt" id="q8BanTin">${esc(bt)}</div>
+    ${mucHtml("⚡ Việc quan trọng nhất", T.viec.length ? `${T.viec.length} việc` : "")}
+    <div class="nhom" id="q8Viec">${T.viec.length ? T.viec.slice(0, 6).map((v, i) => dongHtml({ ic: v.ic, lop: v.lop, t: v.t, d: v.d,
+        ph: `<button class="nut nho ${i === 0 ? "chinh" : ""}" data-act="${esc(v.nut.act)}" ${q8NutAttr(v.nut)}>${esc(v.nut.chu)}</button>` })).join("")
+      : trong("Không có việc gấp", "Đơn đã duyệt hết, khách khoẻ, không có bất thường.")}</div>
+    ${mucHtml("🏢 8 phòng ban", "bấm để mở báo cáo")}
+    <div class="q8-pb">${Q8_PHONG.map(P => { const s = pb[P.k] || {}; return `<button data-act="q8-phong" data-k="${P.k}" data-pb="${P.k}"><span class="e">${P.e}</span><span class="t">${esc(P.ten)}</span>
+        <span class="s ${s.lop || ""}">${esc(s.s || "")}</span><span class="d">${esc(s.d || P.mo)}</span></button>`; }).join("")}</div>
+    <div class="bao ngoc" style="margin-top:14px">Số liệu tải lúc ${esc(gioVN(new Date(LUC_NAP || T.now)))} · ${PAY.length} dòng sổ thu · ${LIC.length} giấy phép.
+      Mức dùng app (để chấm sức khoẻ khách chính xác hơn): <b>${Array.isArray(Q6D.ds) ? "đã đọc " + esc(lauRoi(Q6D.luc)) : "chưa đọc"}</b>
+      <button class="nut nho" style="margin-left:4px" data-act="q8-doc-dung" ${Q8S.dangDung ? "disabled" : ""}>${Q8S.dangDung ? "Đang đọc…" : Array.isArray(Q6D.ds) ? "Đọc lại" : "Đọc mức dùng app"}</button>
+      ${Q8S.dungLoi ? `<br><span style="color:var(--do)">Lần đọc gần nhất lỗi: ${esc(Q8S.dungLoi)}</span>` : ""}
+      ${Q8S.chNguon === "may" ? `<br>Mục tiêu / chi phí đang lưu trên máy này (máy chủ chưa cho đọc ghi: ${esc(Q8S.chLoi || "")}).` : ""}</div>`;
+  if(ca){ const n = $("#q8Hoi"); if(n){ try{ n.focus(); n.setSelectionRange(ca[0], ca[1]); }catch(e){} } }
+}
+function q8TomPhong(T, c, mt){
+  const m = T.TH[T.TH.length - 1], xau = T.bt.filter(x => x.muc === "xau").length, canh = T.bt.filter(x => x.muc !== "xau").length;
+  const nCH = T.coHoi.nam.length + T.coHoi.thu.length + T.coHoi.lai.length + T.coHoi.pos.length, nNguy = T.demSk ? T.demSk.nguy : 0;
+  return {
+    phantich: { s: q8Gon(T.mrr) + "/tháng", lop: T.tangMrr == null ? "" : T.tangMrr >= 0 ? "tot" : "canh", d: `${T.nTra} khách trả tiền${T.tangMrr != null ? " · " + q8Lech(T.tangMrr) : ""}` },
+    kehoach: { s: mt.muc ? `Đạt ${q8Pct(mt.pct, 0)} mục tiêu` : "Chưa đặt mục tiêu", lop: mt.tt, d: `Ước cả tháng ${q8Gon(mt.uoc)}` },
+    chamsoc: { s: T.nguy.length ? `${T.nguy.length} khách cần chăm` : "Khách đều khoẻ", lop: nNguy ? "xau" : T.nguy.length ? "canh" : "tot", d: T.mat30 ? `${q8Gon(T.mat30)} có thể mất 30 ngày tới` : `${T.demSk ? T.demSk.khoe : 0} khách khoẻ` },
+    kinhdoanh: { s: nCH ? `${nCH} cơ hội` : "Chưa có cơ hội mới", lop: nCH ? "tot" : "", d: nCH ? `≈ ${q8Gon(T.coHoiTien)} nếu chốt hết` : "" },
+    nghiencuu: { s: T.gh90.tong ? `Gia hạn ${q8Pct(T.gh90.p, 0)}` : "Chưa đủ lượt gia hạn", lop: T.gh90.tong >= 8 ? (T.gh90.p >= 0.7 ? "tot" : T.gh90.p >= 0.5 ? "canh" : "xau") : "", d: `Chuyển đổi dùng thử ${T.cdP != null ? q8Pct(T.cdP, 0) : "—"}` },
+    taichinh: { s: `Lãi tháng ${q8Gon(m.lai)}`, lop: m.lai >= 0 ? "tot" : "xau", d: `Khách trả trước ${q8Gon(T.traTruoc)}` },
+    ruiro: { s: xau || canh ? `${xau} đỏ · ${canh} vàng` : "Không có bất thường", lop: xau ? "xau" : canh ? "canh" : "tot", d: T.bt[0] ? T.bt[0].ten : "Đăng ký, tiền về, gia hạn đều bình thường" },
+    troly: { s: "Hỏi gì đáp nấy", lop: "", d: "Câu mẫu · giải thích từng con số" }
+  };
+}
+
+/* ─────────── 16. TẤM TỪNG PHÒNG ─────────── */
+function q8MoPhong(k){
+  const P = Q8_PHONG.find(x => x.k === k) || Q8_PHONG[0];
+  const t = moTam({ tieuDe: `${P.e} ${P.ten}`, lamMoi: () => q8VePhong(t) });
+  t.S = { q8: P.k, loc: "nguy" };
+  q8VePhong(t);
+  return t;
+}
+function q8VePhong(t){
+  let T, c; try{ T = q8Tinh(); c = T.c; }catch(e){ t.than.innerHTML = `<div class="bao xau">Chưa tính được: ${esc(maLoi(e))}</div>`; t.chan.innerHTML = ""; return; }
+  const f = { phantich: q8PhanTich, kehoach: q8KeHoach, chamsoc: q8ChamSoc, kinhdoanh: q8KinhDoanh, nghiencuu: q8NghienCuu, taichinh: q8TaiChinh, ruiro: q8RuiRo, troly: q8TroLy }[t.S.q8] || q8PhanTich;
+  let r = ["", ""];
+  try{ r = f(T, c, t); }catch(e){ console.warn("q8 phòng:", e); r = [`<div class="bao xau">Lỗi khi vẽ báo cáo: ${esc(maLoi(e))}</div>`, ""]; }
+  const o = t.than.querySelector("#q8HoiT"), dangGo = !!(o && document.activeElement === o); let ca = null;
+  if(o){ Q8S.go = o.value; if(dangGo) ca = [o.selectionStart, o.selectionEnd]; }
+  t.than.innerHTML = r[0]; t.chan.innerHTML = r[1] || "";
+  if(ca){ const n = t.than.querySelector("#q8HoiT"); if(n){ try{ n.focus(); n.setSelectionRange(ca[0], ca[1]); }catch(e){} } }
+}
+const q8O = (nhan, v, nho, lop, k, raw, dem) => `<div class="o ${lop || ""}"><b class="so" ${k ? `data-k="${k}"` : ""} ${raw != null ? q8So(raw, dem ? false : undefined) : ""}>${v}</b><span>${esc(nhan)}</span>${nho ? `<small>${esc(nho)}</small>` : ""}</div>`;
+function q8CauHtml(cau, ten){
+  if(!cau) return "";
+  const d = v => tienD(q8Tron(v));
+  return `<div class="nhom"><div class="q8-cau" data-cau="${esc(ten)}">
+    <span>Đầu kỳ (${cau.nDau} khách)</span><span>${d(cau.dau)}</span>
+    <span>+ Khách mới (${cau.nMoi})</span><span class="duong" data-c="moi" ${q8So(cau.moi)}>+${d(cau.moi)}</span>
+    <span>+ Khách cũ quay lại (${cau.nLai})</span><span class="duong" data-c="lai" ${q8So(cau.lai)}>+${d(cau.lai)}</span>
+    <span>+ Mua thêm / lên gói</span><span class="duong" data-c="them" ${q8So(cau.them)}>+${d(cau.them)}</span>
+    <span>− Giảm gói</span><span class="am" data-c="giam" ${q8So(cau.giam)}>−${d(cau.giam)}</span>
+    <span>− Rời bỏ (${cau.nBo})</span><span class="am" data-c="bo" ${q8So(cau.bo)}>−${d(cau.bo)}</span>
+    <span class="ke"></span><span class="ke"></span>
+    <span><b>Cuối kỳ (${cau.nCuoi} khách)</b></span><span data-c="cuoi" ${q8So(cau.cuoi)}>${d(cau.cuoi)}</span></div></div>`;
+}
+const q8DsKhach = (uids, d) => uids.length ? `<div class="nhom">${uids.slice(0, 20).map(u => dongHtml({ the: "button", act: "mo-khach", data: `data-uid="${esc(u)}"`, ic: "khach", t: esc(q8Ten(u)), d: esc(typeof d === "function" ? d(u) : d || ""), mui: true })).join("")}${uids.length > 20 ? `<div class="trong">…và ${uids.length - 20} khách nữa</div>` : ""}</div>` : "";
+function q8PhanTich(T, c){
+  const nay = T.TH[T.TH.length - 1], tr = T.TH[T.TH.length - 2], max = Math.max(1, ...T.TH.map(m => m.mrr));
+  const apps = Object.entries(T.theoApp).sort((a, b) => b[1].r - a[1].r);
+  return [`
+    <div class="luoi bon">
+      ${q8O("Doanh thu đều (sổ thu)", q8Gon(T.mrr), `≈ ${q8Gon(T.mrr * 12)}/năm`, "tot", "mrr", T.mrr)}
+      ${q8O("Theo bảng giá", q8Gon(c.mrr), "giấy phép còn hạn × giá hiện tại", "", "mrrGia", c.mrr)}
+      ${q8O("Khách đang trả tiền", String(T.nTra), T.nTre ? `${T.nTre} đang trễ hạn ≤15 ngày` : "theo sổ thu", "", "nTra", T.nTra, true)}
+      ${q8O("Bình quân mỗi khách", q8Gon(T.arpu), "mỗi tháng", "", "arpu", T.arpu)}
+      ${q8O("Doanh thu giữ lại 30 ngày", q8Pct(T.nrr, 0), "của nhóm khách 30 ngày trước", T.nrr != null && T.nrr < 0.9 ? "canh" : "", "nrr")}
+      ${q8O("Rời bỏ / tháng", T.boTB != null ? q8Pct(T.boTB) : "—", "trung bình 6 tháng đã xong", T.boTB > 0.08 ? "canh" : "", "boTB")}
+      ${q8O("Giá trị vòng đời", T.ltv != null ? q8Gon(T.ltv) : "—", T.tuoiTho ? `≈ ${Math.round(T.tuoiTho)} tháng mỗi khách` : "chưa đủ dữ liệu rời bỏ", "", "ltv", T.ltv != null ? T.ltv : null)}
+      ${q8O("Gia hạn 90 ngày", T.gh90.tong ? q8Pct(T.gh90.p, 0) : "—", `${T.gh90.co}/${T.gh90.tong} gói tới hạn`, T.gh90.tong >= 8 && T.gh90.p < 0.6 ? "canh" : "", "gh90")}
+    </div>
+    ${mucHtml("Doanh thu đều 12 tháng", "cuối mỗi tháng")}
+    <div class="nhom"><div class="q8-bd">${T.TH.map(m => `<div title="${esc(q8TenThang(m.ma))}: ${esc(tienD(q8Tron(m.mrr)))} · ${m.n} khách"><span class="c ${m.nay ? "nay" : ""}" style="height:${Math.max(2, Math.round(m.mrr / max * 100))}%"></span><span class="x">${m.m + 1}</span></div>`).join("")}</div></div>
+    ${mucHtml(`Biến động tháng ${q8TenThang(nay.ma)}`, "đang chạy")}
+    ${q8CauHtml(nay.cau, "nay")}
+    ${nay.cau.dsMoi.length ? mucHtml("Khách mới tháng này", `${nay.cau.dsMoi.length}`) + q8DsKhach(nay.cau.dsMoi, "trả tiền lần đầu") : ""}
+    ${nay.cau.dsLai.length ? mucHtml("Khách cũ quay lại", `${nay.cau.dsLai.length}`) + q8DsKhach(nay.cau.dsLai, "trả tiền lại sau khi đã nghỉ") : ""}
+    ${nay.cau.dsBo.length ? mucHtml("Rời bỏ tháng này", `${nay.cau.dsBo.length}`) + q8DsKhach(nay.cau.dsBo, u => T.sk.get(u) ? `nên: ${T.sk.get(u).viec.t}` : "ngưng trả tiền") : ""}
+    ${mucHtml(`Biến động tháng ${q8TenThang(tr.ma)}`)}
+    ${q8CauHtml(tr.cau, "truoc")}
+    ${mucHtml("12 tháng")}
+    <div class="q8-bang"><table data-bang="mrr"><tr><th>Tháng</th><th>Doanh thu đều</th><th>Khách</th><th>Mới</th><th>Quay lại</th><th>Rời bỏ</th><th>Rời bỏ %</th></tr>
+      ${T.TH.slice().reverse().map(m => `<tr><td>${esc(q8TenThang(m.ma))}${m.nay ? " *" : ""}</td><td>${tien(q8Tron(m.mrr))}</td><td>${m.n}</td><td>${m.cau ? m.cau.nMoi : ""}</td><td>${m.cau ? m.cau.nLai : ""}</td><td>${m.cau ? m.cau.nBo : ""}</td><td>${m.cau && m.cau.nDau ? q8Pct(m.cau.nBo / m.cau.nDau) : "—"}</td></tr>`).join("")}</table></div>
+    <p class="nho">* tháng đang chạy. Gia hạn trễ ≤15 ngày không tính là rời bỏ; số liệu tháng vừa qua có thể đổi trong 15 ngày đầu tháng sau.</p>
+    ${mucHtml("Doanh thu đều theo app")}
+    <div class="nhom">${apps.length ? apps.map(([a, v]) => { const tr_ = T.appTruoc[a]; return dongHtml({ ic: "cot", t: esc(tenApp(a)), d: `${v.n} khách${tr_ ? ` · 60 ngày trước ${tr_.n} khách` : ""}`, ph: `<span class="ti so">${tien(q8Tron(v.r))}</span><span class="nho">${T.mrr ? q8Pct(v.r / T.mrr, 0) : ""}</span>` }); }).join("") : trong("Chưa có khách nào đang trả tiền", "")}</div>`, ""];
+}
+function q8KeHoach(T, c){
+  const mt = q8MucTieu(T, c), d = new Date(T.now), maSau = q8MaThang(new Date(d.getFullYear(), d.getMonth() + 1, 1).getFullYear(), new Date(d.getFullYear(), d.getMonth() + 1, 1).getMonth());
+  const ch = Q8S.ch || q8ChMacDinh(), cuoi = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+  const k30 = q8DuBao(T, T.now, T.now + 30 * Q8.NGAY), k90 = q8DuBao(T, T.now, T.now + 90 * Q8.NGAY), sau = q8DuBao(T, cuoi, new Date(d.getFullYear(), d.getMonth() + 2, 1).getTime());
+  const a = q8AppChinh(T), g = giaApp(a), gNam = giaGiaHan(g, 12), thieu = mt.thieuUoc;
+  const p = T.pGH(1), p12 = T.pGH(12);
+  return [`
+    ${mucHtml(`🎯 Mục tiêu tháng ${q8TenThang(mt.ma)}`)}
+    <div class="the">
+      <label class="o-nhap"><span>Mục tiêu thu tháng ${q8TenThang(mt.ma)} (đồng)</span><input id="q8MtNay" inputmode="numeric" value="${mt.muc ? esc(tien(mt.muc)) : ""}" placeholder="VD: 5.000.000"></label>
+      <label class="o-nhap"><span>Mục tiêu tháng ${q8TenThang(maSau)} (tuỳ chọn)</span><input id="q8MtSau" inputmode="numeric" value="${num(ch.mucTieu[maSau]) ? esc(tien(num(ch.mucTieu[maSau]))) : ""}" placeholder="để trống = chưa đặt"></label>
+      <button class="nut chinh rong" data-act="q8-luu-mt">Lưu mục tiêu</button>
+      ${mt.muc ? `<div class="bao ${mt.tt === "tot" ? "tot" : mt.tt === "canh" ? "canh" : "xau"}" style="margin-bottom:0">Đã thu <b>${tienD(mt.da)}</b> = ${q8Pct(mt.pct, 0)} · còn ${mt.conNgay} ngày${mt.thieu > 0 ? ` · cần <b>${tienD(q8Tron(mt.mucNgay))}/ngày</b>` : " · <b>ĐÃ ĐẠT</b>"}<br>
+        Ước cả tháng theo hạn khách: <b data-k="uoc" ${q8So(mt.uoc)}>${tienD(q8Tron(mt.uoc))}</b> (${q8Pct(mt.pctUoc, 0)})${thieu > 0 && g > 0 ? `<br>Còn thiếu ≈ <b>${tienD(q8Tron(thieu))}</b> ⇒ cần thêm ≈ <b>${Math.ceil(thieu / gNam)}</b> khách gói năm ${esc(tenApp(a))} (${tienD(gNam)}) hoặc <b>${Math.ceil(thieu / g)}</b> khách gói tháng.` : ""}</div>` : ""}
+    </div>
+    ${mucHtml("🔮 Dự báo tiền về", "theo hạn thật của từng khách")}
+    <div class="luoi bon">
+      ${q8O(`Còn lại tháng ${d.getMonth() + 1}`, q8Gon(mt.db.tong), `tối đa ${q8Gon(mt.db.max)}`, "", "dbThang", mt.db.tong)}
+      ${q8O("30 ngày tới", q8Gon(k30.tong), `tối đa ${q8Gon(k30.max)}`, "", "db30", k30.tong)}
+      ${q8O(`Tháng ${q8TenThang(maSau)}`, q8Gon(sau.tong), `tối đa ${q8Gon(sau.max)}`, "", "dbSau", sau.tong)}
+      ${q8O("90 ngày tới", q8Gon(k90.tong), `tối đa ${q8Gon(k90.max)}`, "", "db90", k90.tong)}
+    </div>
+    <div class="nhom" style="margin-top:10px"><div class="q8-cau">
+      <span>Gia hạn đúng hạn (30 ngày)</span><span ${q8So(k30.theo.gh)}>${tienD(q8Tron(k30.theo.gh))}</span>
+      <span>Khách trễ hạn quay lại</span><span ${q8So(k30.theo.muon)}>${tienD(q8Tron(k30.theo.muon))}</span>
+      <span>Dùng thử mua gói</span><span ${q8So(k30.theo.thu)}>${tienD(q8Tron(k30.theo.thu))}</span>
+      <span>Đơn đã báo chuyển khoản</span><span ${q8So(k30.theo.don)}>${tienD(q8Tron(k30.theo.don))}</span></div></div>
+    <p class="nho">Xác suất học từ lịch sử: gói tháng ${q8Pct(p.p, 0)} (${esc(p.nguon)}) · gói năm ${q8Pct(p12.p, 0)} (${esc(p12.nguon)}) · dùng thử ${q8Pct(T.cdP != null ? T.cdP : 0.15, 0)}${T.cdP == null ? " (giả định)" : ""}. Không tính khách mới chưa đăng ký nên dự báo thường THẤP hơn thực tế.</p>
+    ${mucHtml("Khoản lớn nhất 30 ngày tới", `${k30.ds.length} khoản`)}
+    <div class="nhom">${k30.ds.length ? k30.ds.slice(0, 25).map(x => dongHtml({ the: "button", act: "mo-khach", data: `data-uid="${esc(x.uid)}"`, ic: x.loai === "thu" ? "qua" : x.loai === "don" ? "don" : "lich", lop: x.p < 0.5 ? "dong-c" : "",
+        t: esc(q8Ten(x.uid)), d: esc(`${tenApp(x.app)} · ${x.loai === "thu" ? "hết thử" : x.loai === "don" ? "báo CK" : x.loai === "muon" ? "trễ hạn từ" : "hạn"} ${ngayVN(new Date(x.han))} · ${x.nguon}`),
+        ph: `<span class="ti so">${tien(q8Tron(x.gia))}</span><span class="nho">${q8Pct(x.p, 0)}</span>` })).join("") : trong("30 ngày tới không có gói nào tới hạn", "")}</div>`, ""];
+}
+function q8ChamSoc(T, c, t){
+  const loc = t.S.loc || "nguy", tatCa = [...T.sk.values()];
+  const ds = (loc === "nguy" ? T.nguy : loc === "tra" ? tatCa.filter(x => x.loai === "tra").sort((a, b) => a.d - b.d) : tatCa.filter(x => x.loai === loc).sort((a, b) => (a.d ?? 0) - (b.d ?? 0)));
+  const hoiTham = T.nguy.filter(x => x.viec.mau === "hoitham" && x.nhan), sap = T.nguy.filter(x => x.con != null && x.con <= 7 && x.nhan);
+  const dem = k => tatCa.filter(x => x.loai === k).length;
+  return [`
+    <div class="luoi" style="grid-template-columns:repeat(3,1fr)">
+      ${q8O("Khoẻ (≥70)", String(T.demSk.khoe), "khách trả tiền", "tot", "skKhoe", T.demSk.khoe, true)}
+      ${q8O("Cần chăm", String(T.demSk.cham), "40–69 điểm", T.demSk.cham ? "canh" : "", "skCham", T.demSk.cham, true)}
+      ${q8O("Nguy cơ (<40)", String(T.demSk.nguy), "dưới 40 điểm", T.demSk.nguy ? "xau" : "", "skNguy", T.demSk.nguy, true)}
+    </div>
+    ${T.mat30 ? `<div class="bao canh">Tiền gia hạn 30 ngày tới của nhóm cần chăm & nguy cơ: <b data-k="mat30" ${q8So(T.mat30)}>${tienD(q8Tron(T.mat30))}</b> — chăm sớm để giữ.</div>` : ""}
+    <div class="bao ngoc">Điểm có lý do rõ ràng (cộng / trừ từng mục). ${T.coDung ? `Đã tính mức dùng app 14 ngày (đọc ${esc(lauRoi(Q6D.luc))}).` : T.coMo ? "Đang dùng nhịp mở app; bấm đọc mức dùng để chính xác hơn." : "Chưa có số liệu mức dùng app."}
+      <button class="nut nho" data-act="q8-doc-dung" ${Q8S.dangDung ? "disabled" : ""}>${Q8S.dangDung ? "Đang đọc…" : "Đọc mức dùng app"}</button></div>
+    <div class="loc">${[["nguy", "Cần chăm & nguy cơ", T.nguy.length], ["tra", "Tất cả khách trả tiền", dem("tra")], ["thu", "Dùng thử", dem("thu")], ["rot", "Vừa rớt hạn", dem("rot")], ["vv", "Trọn đời", dem("vv")]]
+      .map(([k, n, s]) => `<button data-act="q8-loc" data-k="${k}" class="${loc === k ? "on" : ""}">${n}<i>${s}</i></button>`).join("")}</div>
+    <div class="nhom" id="q8DsSk">${ds.length ? ds.slice(0, 150).map(x => `<div class="dong" style="align-items:flex-start" data-sk="${esc(x.uid)}">
+        <span class="q8-diem ${x.muc}">${x.d == null ? "∞" : x.d}</span>
+        <span class="gi"><button class="t" style="display:block;background:none;border:0;padding:0;text-align:left;width:100%" data-act="mo-khach" data-uid="${esc(x.uid)}">${esc(q8Ten(x.uid))}</button>
+          <span class="d" style="display:block">${esc(Q8_LOAI[x.loai] || "")}${x.con != null ? ` · ${x.con >= 0 ? "còn " + x.con + " ngày" : "hết " + (-x.con) + " ngày"}` : ""}${x.mrr ? ` · ${tienD(q8Tron(x.mrr))}/tháng` : ""}${x.tre ? " · trễ hạn" : ""}</span>
+          <span class="q8-ly">${esc(x.ly.join(" · "))}</span>
+          <span class="d" style="display:block;margin-top:3px">👉 <b>${esc(x.viec.t)}</b></span></span>
+        <span class="ph">${x.viec.mau && x.nhan ? `<button class="nut nho" data-act="q8-gui1" data-uid="${esc(x.uid)}" data-mau="${esc(x.viec.mau)}">Nhắn</button>` : x.viec.act && x.viec.act !== "mo-khach" ? `<button class="nut nho" data-act="${esc(x.viec.act)}" ${x.viec.v ? `data-v="${esc(x.viec.v)}"` : ""}>Làm</button>` : ""}</span></div>`).join("")
+      + (ds.length > 150 ? `<div class="trong">…và ${ds.length - 150} khách nữa</div>` : "")
+      : trong(loc === "nguy" ? "Không có khách nào cần chăm" : "Không có khách nào trong nhóm này", "")}</div>`,
+    `${hoiTham.length ? `<button class="nut" data-act="q8-gui" data-nhom="hoitham">${ic("tin")}Hỏi thăm ${hoiTham.length} khách ít dùng</button>` : ""}
+     ${sap.length ? `<button class="nut chinh" data-act="q8-gui" data-nhom="nguysap">${ic("lich")}Nhắc ${sap.length} khách nguy cơ sắp hết hạn</button>` : ""}`];
+}
+function q8KinhDoanh(T){
+  const C = T.coHoi, tong = ds => ds.reduce((s, x) => s + x.gia, 0);
+  const khoi = (nhom, tieu, ds, d, mau, ghi) => `${mucHtml(tieu, ds.length ? `${ds.length} khách · ${q8Gon(tong(ds))}` : "0")}
+    ${ghi ? `<p class="nho" style="margin-top:0">${ghi}</p>` : ""}
+    <div class="nhom" data-ch="${nhom}">${ds.length ? ds.slice(0, 30).map(x => dongHtml({ the: "button", act: "mo-khach", data: `data-uid="${esc(x.uid)}"`, ic: "khach", t: esc(q8Ten(x.uid)), d: esc(d(x)), ph: `<span class="ti so">${tien(q8Tron(x.gia))}</span>` })).join("")
+      + (ds.length > 30 ? `<div class="trong">…và ${ds.length - 30} khách nữa</div>` : "") : trong("Chưa có khách nào", "")}</div>
+    ${ds.some(x => q8Nhan(x.uid)) ? `<div class="hang-nut" style="margin-top:8px"><button class="nut" data-act="q8-gui" data-nhom="${nhom}">${ic("tin")}${mau}</button></div>` : ""}`;
+  return [`
+    <div class="bao tot">Tổng cơ hội: <b data-k="coHoiTien" ${q8So(T.coHoiTien)}>${tienD(q8Tron(T.coHoiTien))}</b> nếu chốt hết. Tin mời gửi thẳng vào app khách (Sổ Nợ, Cân Gà Pro, Gà Nòi QT) — khách app khác thì gọi điện.</div>
+    ${khoi("nam", "📅 Lên gói năm", C.nam, x => `${tenApp(x.app)} · đã trả ${x.lan} lần, gói ${x.thang} tháng · gói năm tiết kiệm cho khách ${tienD(q8Tron(x.tiet))}`, "Soạn tin mời gói năm", thangTang(12) ? `Khách trả từng tháng / 3 tháng đã gia hạn ≥ 2 lần. Gói 12 tháng tính tiền ${thangTinhTien(12)} tháng (tặng ${thangTang(12)}) — thu trước cả năm.` : "Chưa đặt khuyến mãi gói năm (Bảng giá) — vẫn mời được, nhưng không có ưu đãi để nói.")}
+    ${khoi("thu", "🎁 Dùng thử sắp hết (≤ 7 ngày)", C.thu, x => `${tenApp(x.app)} · còn ${x.con} ngày${x.nd != null ? ` · dùng ${x.nd}/14 ngày` : ""}`, "Soạn tin mời mua", "Lúc chốt đơn tốt nhất. Đã đọc mức dùng app thì khách dùng nhiều xếp trước.")}
+    ${khoi("lai", "👋 Khách cũ giá trị cao đã nghỉ", C.lai, x => `${tenApp(x.app)} · nghỉ ${x.qua} ngày · từng trả ${tienD(q8Tron(x.da))}`, "Soạn tin mời quay lại", "Không còn gói nào chạy, hết hạn 31–365 ngày, từng trả nhiều hơn nửa số khách. Mời quay lại rẻ hơn tìm khách mới.")}
+    ${giaApp("sono_pos") > 0 ? khoi("pos", "🛒 Sổ Nợ chưa có Bán hàng (POS)", C.pos, x => `${x.dem ? `${x.dem} thao tác sổ nợ 30 ngày · ` : ""}đã trả ${tienD(q8Tron(x.da))} · POS mỗi tháng`, "Soạn tin giới thiệu POS", "Khách đang dùng Sổ Nợ còn hạn, chưa có POS còn hạn.") : ""}`, ""];
+}
+function q8NghienCuu(T){
+  const mau = v => v == null ? "" : v >= 0.7 ? "background:var(--lanhat);color:var(--la)" : v >= 0.4 ? "background:var(--dongnhat);color:var(--dong)" : "background:var(--donhat);color:var(--do)";
+  const coh = T.coh.filter(x => x.n > 0);
+  const kys = [1, 3, 6, 12].filter(k => T.kyGoi[k] || T.gh365.ky[k]);
+  return [`
+    <div class="luoi bon">
+      ${q8O("Gia hạn 90 ngày", T.gh90.tong ? q8Pct(T.gh90.p, 0) : "—", `${T.gh90.co}/${T.gh90.tong} gói tới hạn`, "", "gh90")}
+      ${q8O("Gia hạn 12 tháng", T.gh365.tong ? q8Pct(T.gh365.p, 0) : "—", `${T.gh365.co}/${T.gh365.tong} gói tới hạn`, "", "gh365")}
+      ${q8O("Chuyển đổi dùng thử", T.cd.n ? q8Pct(T.cd.co / T.cd.n, 0) : "—", `${T.cd.co}/${T.cd.n} đăng ký 30–120 ngày trước`, "", "cd")}
+      ${q8O("Đăng ký → trả tiền", T.cdNgay != null ? `${Math.round(T.cdNgay)} ngày` : "—", `trung vị · lần trả đầu ${T.tienDauTV ? q8Gon(T.tienDauTV) : "—"}`, "", "cdNgay")}
+    </div>
+    ${mucHtml("Nhóm khách theo tháng trả tiền đầu", "% còn trả tiền sau N tháng")}
+    ${coh.length ? `<div class="q8-bang"><table data-bang="coh"><tr><th>Tháng đầu</th><th>Khách</th>${Array.from({ length: 12 }, (_, i) => `<th>T${i}</th>`).join("")}</tr>
+      ${coh.slice().reverse().map(x => `<tr><td>${esc(q8TenThang(x.ma))}</td><td>${x.n}</td>${Array.from({ length: 12 }, (_, i) => { const v = x.hang[i]; return `<td>${v == null ? "" : `<span class="q8-o" style="${mau(v)}">${Math.round(v * 100)}%</span>`}</td>`; }).join("")}</tr>`).join("")}</table></div>
+      <p class="nho">T0 = cuối tháng trả tiền đầu, T1 = cuối tháng sau đó… Hàng tụt nhanh là nhóm bỏ sớm — xem tháng đó app có lỗi / đổi giá gì.</p>` : `<div class="nhom">${trong("Chưa có khách trả tiền trong 12 tháng", "")}</div>`}
+    ${mucHtml("Chuyển đổi theo tháng đăng ký")}
+    <div class="q8-bang"><table data-bang="cd"><tr><th>Tháng</th><th>Đăng ký</th><th>Trả ≤30 ngày</th><th>%</th><th>Đã trả tới nay</th></tr>
+      ${T.cdThang.slice().reverse().map(x => `<tr><td>${esc(q8TenThang(x.ma))}</td><td>${x.n}</td><td>${x.co30}</td><td>${x.n ? q8Pct(x.co30 / x.n, 0) + (x.chin ? "" : " *") : "—"}</td><td>${x.coHet}</td></tr>`).join("")}</table></div>
+    <p class="nho">* tháng chưa đủ 30 ngày, con số còn tăng.</p>
+    ${mucHtml("Kỳ gói khách chọn (12 tháng)")}
+    <div class="q8-bang"><table data-bang="ky"><tr><th>Kỳ gói</th><th>Lần trả</th><th>Tiền</th><th>Tỷ lệ gia hạn</th></tr>
+      ${kys.length ? kys.map(k => { const a = T.kyGoi[k] || { n: 0, tien: 0 }, g = T.gh365.ky[k]; return `<tr><td>${k} tháng</td><td>${a.n}</td><td>${tien(q8Tron(a.tien))}</td><td>${g ? q8Pct(g.co / g.tong, 0) + ` (${g.tong})` : "—"}</td></tr>`; }).join("") : `<tr><td colspan="4">Chưa có</td></tr>`}</table></div>`, ""];
+}
+function q8TaiChinh(T){
+  const ch = Q8S.ch || q8ChMacDinh(), nay = T.TH[T.TH.length - 1];
+  return [`
+    <div class="luoi bon">
+      ${q8O(`Lãi tháng ${q8TenThang(nay.ma)}`, q8Gon(nay.lai), `thu ${q8Gon(nay.thu)} − chi ${q8Gon(nay.cp)} − thuế ${q8Gon(nay.thue)}`, nay.lai >= 0 ? "tot" : "xau", "laiThang", nay.lai)}
+      ${q8O(`Thu năm ${T.tcNam.y}`, q8Gon(T.tcNam.thu), `${T.tcNam.n} tháng`, "", "thuNam", T.tcNam.thu)}
+      ${q8O(`Lãi năm ${T.tcNam.y}`, q8Gon(T.tcNam.lai), `thuế ước ${q8Gon(T.tcNam.thue)}`, T.tcNam.lai >= 0 ? "tot" : "xau", "laiNam", T.tcNam.lai)}
+      ${q8O("Khách trả trước chưa dùng", q8Gon(T.traTruoc), "phần tháng còn phải phục vụ", "", "traTruoc", T.traTruoc)}
+    </div>
+    ${mucHtml("Chi phí & thuế suất")}
+    <div class="the">
+      <div class="hai"><label class="o-nhap"><span>Chi phí cố định mỗi tháng</span><input id="q8CpThang" inputmode="numeric" value="${num(ch.chiPhiThang) ? esc(tien(ch.chiPhiThang)) : ""}" placeholder="Firebase, điện thoại…"></label>
+        <label class="o-nhap"><span>Chi phí riêng tháng ${q8TenThang(nay.ma)}</span><input id="q8CpNay" inputmode="numeric" value="${ch.chiPhi[nay.ma] != null ? esc(tien(ch.chiPhi[nay.ma])) : ""}" placeholder="trống = như cố định"></label></div>
+      <label class="o-nhap"><span>Thuế suất ước tính (% trên tiền thu)</span><input id="q8Thue" inputmode="decimal" value="${ch.thue ? esc(String(ch.thue).replace(".", ",")) : ""}" placeholder="VD: 0"></label>
+      <p class="nho" style="margin-top:-4px">Thuế suất do bạn tự nhập theo hướng dẫn của kế toán / cơ quan thuế cho hộ kinh doanh của mình — app chỉ nhân giúp trên tiền thu mỗi tháng.</p>
+      <button class="nut chinh rong" data-act="q8-luu-tc">Lưu chi phí & thuế suất</button>
+    </div>
+    ${mucHtml("Lãi lỗ 12 tháng", "đồng")}
+    <div class="q8-bang"><table data-bang="tc"><tr><th>Tháng</th><th>Tiền thu</th><th>Ghi nhận</th><th>Chi phí</th><th>Thuế ước</th><th>Lãi</th></tr>
+      ${T.TH.slice().reverse().map(m => `<tr><td>${esc(q8TenThang(m.ma))}</td><td>${tien(q8Tron(m.thu))}</td><td>${tien(q8Tron(m.gn))}</td><td>${tien(q8Tron(m.cp))}</td><td>${tien(q8Tron(m.thue))}</td><td class="${m.lai < 0 ? "am" : "duong"}">${tien(q8Tron(m.lai))}</td></tr>`).join("")}
+      <tr class="tong"><td>12 tháng</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.thu, 0)))}</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.gn, 0)))}</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.cp, 0)))}</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.thue, 0)))}</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.lai, 0)))}</td></tr></table></div>
+    <p class="nho">Tiền thu = sổ thu (gồm dòng điều chỉnh). Ghi nhận = tiền rải đều theo tháng khách được dùng. Tổng thu từ trước tới nay: ${tienD(q8Tron(T.tongThu))}.</p>`,
+    `<button class="nut" data-act="q8-tai-csv">${ic("taive")}Xuất CSV 12 tháng</button><button class="nut chinh" data-act="q8-tai-bc">${ic("so")}Tải báo cáo tháng</button>`];
+}
+function q8RuiRo(T){
+  return [`<p class="nho" style="margin-top:0">Tự soát mỗi lần mở: đăng ký mới & tiền về tuần này so với 4 tuần trước, nhịp thu cùng kỳ, tỷ lệ gia hạn, phụ thuộc 1 khách, dồn hạn, rời bỏ tăng vọt, app tụt khách, khách chuyển tiền chưa được mở hạn, câu hỏi chờ lâu.</p>
+    ${T.bt.length ? T.bt.map(x => `<div class="the" style="margin-bottom:10px;border-left:4px solid ${x.muc === "xau" ? "var(--do)" : "var(--dong)"}" data-bt="${esc(x.ma)}">
+      <b style="font-size:14.5px">${x.muc === "xau" ? "🔴" : "🟠"} ${esc(x.ten)}</b><div class="nho" style="margin-top:4px;color:var(--muc)">${esc(x.chi)}</div>
+      <div class="nho" style="margin-top:4px">👉 ${esc(x.nen)}</div>
+      ${x.nut ? `<div class="hang-nut" style="margin-top:8px"><button class="nut nho" data-act="${esc(x.nut.act)}" ${q8NutAttr(x.nut)}>${esc(x.nut.chu)}</button></div>` : ""}</div>`).join("")
+    : `<div class="nhom">${trong("Không phát hiện bất thường", "Đăng ký, tiền về, gia hạn, khách trả tiền đều trong mức bình thường.")}</div>`}`, ""];
+}
+function q8TroLy(T){
+  return [`${q8HoiHtml("q8HoiT")}
+    ${Q8S.hoi.map((x, i) => q8TlHtml(x, i)).join("")}
+    ${mucHtml("Câu mẫu", "bấm để hỏi")}
+    <div class="nhom">${Q8_MAU_HOI.map(q => dongHtml({ the: "button", act: "q8-mau", data: `data-q="${esc(q)}"`, ic: "tin", t: esc(q), mui: true })).join("")}</div>
+    ${mucHtml("Giải thích từng con số")}
+    <div class="nhom">${Q8_GT.map(([, s]) => `<div class="dong" style="display:block"><span class="d" style="display:block;color:var(--muc);font-size:13px;white-space:pre-line">${esc(s)}</span></div>`).join("")}</div>`, ""];
+}
+
+/* ─────────── 17. SOẠN TIN GỬI KHÁCH (ghi đúng đường "Nhắc khách": accounts/{uid}.remote.msg — kênh có sẵn của app khách) ─────────── */
+const Q8_TEN_MAU = { hoitham: "Hỏi thăm khách ít dùng", nam: "Mời lên gói năm", sap: "Nhắc gia hạn", thu: "Mời mua gói", rot: "Mời quay lại", lai: "Mời quay lại", pos: "Giới thiệu Bán hàng (POS)" };
+function q8MauTin(loai){
+  if(loai === "hoitham") return "👋 Chào bạn, lâu rồi chưa thấy bạn mở {goi}. Có gì chưa tiện hoặc cần hướng dẫn thêm, gọi {hotline} — hỗ trợ miễn phí, tận tình.";
+  if(loai === "nam") return thangTang(12) > 0 ? "💡 {goi}: gói 12 tháng chỉ tính tiền {tinh} tháng (tặng {tang} tháng) — tiết kiệm {tiet} so với trả từng tháng. Gia hạn gói năm ngay trong app nhé! Hỗ trợ: {hotline}."
+    : "💡 Gia hạn {goi} 6–12 tháng một lần cho khỏi lo gián đoạn — làm ngay trong app. Hỗ trợ: {hotline}.";
+  if(loai === "pos") return "🛒 Thêm màn Bán hàng (POS) vào Sổ Nợ: tính tiền nhanh, quét mã vạch, quản lý kho, in hoá đơn — chỉ {gia}/tháng. Mở ngay trong app, cần hướng dẫn gọi {hotline}.";
+  if(loai === "lai") return mauNhac("rot");
+  return mauNhac(loai) || "";
+}
+function q8DienMau(mau, x){
+  const l = x.app ? licCua(x.uid, x.app) : null, s = l ? tt(l) : null, sl = l ? suatCua(l) : 1, g = x.app ? giaCua(x.uid, x.app) : 0;
+  const goi = x.app ? tenApp(x.app) : [...new Set(licsCua(x.uid).filter(conHan).map(y => tenApp(y.app)))].join(", ") || "app";
+  const rep = { goi, han: s && s.han ? ngayVN(s.han) : (l && hanRules(l.paidUntil) != null ? ngayVN(new Date(hanRules(l.paidUntil))) : ""), con: s && s.con != null ? String(Math.abs(s.con)) : "",
+    gia: tienD(g * sl), hotline: hotTxt(), tinh: String(thangTinhTien(12)), tang: String(thangTang(12)), tiet: tienD(thangTang(12) * g * sl) };
+  return String(mau || "").replace(/\{(goi|han|con|gia|hotline|tinh|tang|tiet)\}/g, (m, k) => rep[k]).slice(0, 500);
+}
+function q8DsNhom(T, nhom){
+  const C = T.coHoi;
+  if(nhom === "nam") return { loai: "nam", ds: C.nam.map(x => ({ uid: x.uid, app: x.app })) };
+  if(nhom === "thu") return { loai: "thu", ds: C.thu.map(x => ({ uid: x.uid, app: x.app })) };
+  if(nhom === "lai") return { loai: "lai", ds: C.lai.map(x => ({ uid: x.uid, app: x.app })) };
+  if(nhom === "pos") return { loai: "pos", ds: C.pos.map(x => ({ uid: x.uid, app: "sono" })) };
+  const appSap = u => { const ls = licsCua(u).filter(l => tt(l).ma === "tra").sort((a, b) => (tt(a).con ?? 0) - (tt(b).con ?? 0)); return ls[0] ? ls[0].app : ""; };
+  if(nhom === "hoitham") return { loai: "hoitham", ds: T.nguy.filter(x => x.viec.mau === "hoitham").map(x => ({ uid: x.uid, app: appSap(x.uid) })) };
+  if(nhom === "nguysap") return { loai: "sap", ds: T.nguy.filter(x => x.con != null && x.con <= 7).map(x => ({ uid: x.uid, app: appSap(x.uid) })) };
+  return { loai: "hoitham", ds: [] };
+}
+function q8MoGui(ds, loai, tieuDe){
+  const m = new Map(); ds.forEach(x => { if(x && x.uid && !m.has(x.uid)) m.set(x.uid, x); });
+  const ds1 = [...m.values()];
+  const t = moTam({ tieuDe: tieuDe || ("✉️ " + (Q8_TEN_MAU[loai] || "Soạn tin")), lamMoi: () => q8VeGui(t) });
+  t.S = { q8gui: true, loai, ds: ds1, mau: q8MauTin(loai), muc: "info", chon: new Set(ds1.filter(x => q8Nhan(x.uid) && !vuaNhac(x.uid)).map(x => x.uid)) };
+  q8VeGui(t);
+  return t;
+}
+function q8VeGui(t){
+  const S = t.S, nhan = S.ds.filter(x => q8Nhan(x.uid)), khong = S.ds.length - nhan.length, chon = nhan.filter(x => S.chon.has(x.uid));
+  const mau = chon[0] || nhan[0] || S.ds[0];
+  const o = t.than.querySelector('textarea[data-in="q8mau"]'), giu = o && document.activeElement === o ? [o.selectionStart, o.selectionEnd, o.scrollTop] : null;   /* giữ chỗ con trỏ khi vẽ lại */
+  t.than.innerHTML = `
+    <p class="nho" style="margin-top:0">Tin hiện thẳng trong app khách (kể cả khi đã hết hạn), mỗi khách nhận đúng tên gói, ngày, giá của mình. Khách vừa được nhắc trong 3 ngày qua bị bỏ chọn sẵn để khỏi làm phiền.</p>
+    <label class="o-nhap"><span>Mẫu tin — {goi} {han} {con} {gia} {tinh} {tang} {tiet} {hotline} tự điền</span><textarea data-in="q8mau" maxlength="500">${esc(S.mau)}</textarea></label>
+    <div class="loc"><button data-act="q8-muc" data-m="info" class="${S.muc === "info" ? "on" : ""}">Thanh trên đầu</button><button data-act="q8-muc" data-m="warn" class="${S.muc === "warn" ? "on" : ""}">Hộp giữa màn (bắt đọc)</button></div>
+    ${mau ? `<div class="bao ngoc"><b>Xem trước (${esc(q8Ten(mau.uid))}):</b><br><span id="q8Xem">${esc(q8DienMau(S.mau, mau))}</span></div>` : ""}
+    ${mucHtml("Người nhận", `${chon.length}/${nhan.length} đã chọn`, nhan.length ? `<button class="lk" data-act="q8-chon-het">${chon.length === nhan.length ? "Bỏ chọn hết" : "Chọn hết"}</button>` : "")}
+    ${khong ? `<p class="nho" style="margin-top:0">${khong} khách chỉ dùng app chưa có kênh tin (Cafe, TrọSafe, NhàXe, Xe hợp đồng) — hãy gọi điện.</p>` : ""}
+    <div class="nhom">${S.ds.length ? S.ds.map(x => { const n = q8Nhan(x.uid), nh = vuaNhac(x.uid); return `<label class="dong" style="cursor:${n ? "pointer" : "default"};${n ? "" : "opacity:.55"}">
+        <input type="checkbox" data-act="q8-chon" data-uid="${esc(x.uid)}" ${S.chon.has(x.uid) && n ? "checked" : ""} ${n ? "" : "disabled"} style="width:20px;height:20px;accent-color:var(--ngoc);flex:none">
+        <span class="gi"><span class="t" style="display:block">${esc(q8Ten(x.uid))}</span><span class="d" style="display:block">${esc(x.app ? tenApp(x.app) : "")}${nh ? " · đã nhắc gần đây" : ""}${n ? "" : " · không nhận được tin"}</span></span></label>`; }).join("")
+      : trong("Không có ai trong nhóm này", "")}</div>`;
+  t.chan.innerHTML = `<button class="nut chinh" data-act="q8-gui-di" ${chon.length ? "" : "disabled"}>${ic("tin")}Gửi ${chon.length} tin</button>`;
+  if(giu){ const n = t.than.querySelector('textarea[data-in="q8mau"]'); if(n){ try{ n.focus(); n.setSelectionRange(giu[0], giu[1]); n.scrollTop = giu[2]; }catch(e){} } }
+}
+
+/* ─────────── 18. BÁO CÁO THÁNG (tệp HTML tự in / gửi được) + CSV ─────────── */
+function q8BaoCaoHtml(T, c){
+  const now = new Date(T.now), mt = q8MucTieu(T, c), nay = T.TH[T.TH.length - 1], d = v => tienD(q8Tron(v));
+  const bang = (dau, hang) => `<table><tr>${dau.map(x => `<th>${esc(x)}</th>`).join("")}</tr>${hang.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</table>`;
+  const cau = nay.cau;
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Báo cáo điều hành ${esc(q8TenThang(nay.ma))}</title>
+<style>body{font:14px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#0f2a26;max-width:900px;margin:0 auto;padding:18px}h1{font-size:22px;margin:0}h2{font-size:16px;margin:22px 0 8px;border-bottom:2px solid #0e6b69;padding-bottom:4px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #d8e3df;padding:6px 8px;text-align:right}th{background:#eef3f1}td:first-child,th:first-child{text-align:left}
+.phu{color:#56706a;font-size:12.5px}.in{margin:10px 0;padding:8px 14px;border-radius:10px;border:1px solid #0e6b69;background:#0e6b69;color:#fff;font-weight:600}pre{white-space:pre-wrap;font:inherit;background:#f6f9f8;border:1px solid #d8e3df;border-radius:10px;padding:10px}
+@media print{.in{display:none}body{padding:0}}</style></head><body>
+<h1>🏢 Báo cáo điều hành — tháng ${esc(q8TenThang(nay.ma))}</h1>
+<div class="phu">Sổ doanh thu · Quản trị ${esc(CFG.ver)} · lập lúc ${esc(gioVN(now))} · số liệu tính theo sổ thu</div>
+<button class="in" onclick="print()">🖨 In / lưu PDF</button>
+<h2>Bản tin</h2><pre>${esc(q8BanTin(T, c, mt))}</pre>
+<h2>Chỉ số chính</h2>${bang(["Chỉ số", "Giá trị"], [
+  ["Doanh thu đều mỗi tháng (sổ thu)", d(T.mrr)], ["Quy ra năm", d(T.mrr * 12)], ["Khách đang trả tiền", String(T.nTra) + (T.nTre ? ` (${T.nTre} trễ hạn)` : "")],
+  ["Bình quân mỗi khách / tháng", d(T.arpu)], ["Thay đổi so với 30 ngày trước", T.tangMrr != null ? q8Lech(T.tangMrr) : "—"], ["Doanh thu giữ lại 30 ngày", q8Pct(T.nrr, 0)],
+  ["Rời bỏ trung bình / tháng", T.boTB != null ? q8Pct(T.boTB) : "—"], ["Giá trị vòng đời mỗi khách", T.ltv != null ? d(T.ltv) : "—"],
+  ["Tỷ lệ gia hạn 90 ngày", T.gh90.tong ? `${q8Pct(T.gh90.p, 0)} (${T.gh90.co}/${T.gh90.tong})` : "—"], ["Chuyển đổi dùng thử 30 ngày", T.cd.n ? `${q8Pct(T.cd.co / T.cd.n, 0)} (${T.cd.co}/${T.cd.n})` : "—"],
+  ["Đã thu tháng này", d(c.thuThang)], ["Mục tiêu tháng", mt.muc ? `${d(mt.muc)} — đạt ${q8Pct(mt.pct, 0)}` : "chưa đặt"], ["Ước cả tháng", d(mt.uoc)],
+  ["Khách trả trước chưa dùng", d(T.traTruoc)], ["Tổng thu từ trước tới nay", d(T.tongThu)]])}
+<h2>Biến động khách tháng này</h2>${bang(["Mục", "Khách", "Tiền / tháng"], [["Đầu kỳ", String(cau.nDau), d(cau.dau)], ["+ Khách mới", String(cau.nMoi), d(cau.moi)], ["+ Quay lại", String(cau.nLai), d(cau.lai)],
+  ["+ Mua thêm", "", d(cau.them)], ["− Giảm gói", "", d(cau.giam)], ["− Rời bỏ", String(cau.nBo), d(cau.bo)], ["Cuối kỳ", String(cau.nCuoi), d(cau.cuoi)]])}
+<h2>Tiền & lãi lỗ 12 tháng</h2>${bang(["Tháng", "Tiền thu", "Ghi nhận", "Chi phí", "Thuế ước", "Lãi", "Doanh thu đều", "Khách trả tiền"], T.TH.slice().reverse().map(m => [q8TenThang(m.ma), tien(q8Tron(m.thu)), tien(q8Tron(m.gn)), tien(q8Tron(m.cp)), tien(q8Tron(m.thue)), tien(q8Tron(m.lai)), tien(q8Tron(m.mrr)), String(m.n)]))}
+<h2>Doanh thu đều theo app</h2>${bang(["App", "Khách", "Tiền / tháng"], Object.entries(T.theoApp).sort((a, b) => b[1].r - a[1].r).map(([a, v]) => [tenApp(a), String(v.n), tien(q8Tron(v.r))]))}
+<h2>Rủi ro & bất thường</h2>${T.bt.length ? bang(["Mức", "Việc", "Chi tiết", "Nên làm"], T.bt.map(x => [x.muc === "xau" ? "Đỏ" : "Vàng", x.ten, x.chi, x.nen])) : "<p>Không phát hiện bất thường.</p>"}
+<h2>Khách cần chăm (${T.nguy.length})</h2>${T.nguy.length ? bang(["Khách", "Điểm", "Lý do", "Nên làm"], T.nguy.slice(0, 40).map(x => [q8Ten(x.uid), String(x.d), x.ly.join(" · "), x.viec.t])) : "<p>Không có.</p>"}
+<h2>Cơ hội</h2>${bang(["Nhóm", "Khách", "Ước tiền"], [["Lên gói năm", String(T.coHoi.nam.length), d(T.coHoi.nam.reduce((s, x) => s + x.gia, 0))], ["Dùng thử sắp hết", String(T.coHoi.thu.length), d(T.coHoi.thu.reduce((s, x) => s + x.gia, 0))],
+  ["Khách cũ mời quay lại", String(T.coHoi.lai.length), d(T.coHoi.lai.reduce((s, x) => s + x.gia, 0))], ["Sổ Nợ chưa có POS", String(T.coHoi.pos.length), d(T.coHoi.pos.reduce((s, x) => s + x.gia, 0)) + "/tháng"]])}
+</body></html>`;
+}
+function q8Csv(T){
+  const h = ["thang", "tien_thu", "doanh_thu_ghi_nhan", "chi_phi", "thue_uoc", "lai", "doanh_thu_deu_cuoi_thang", "khach_tra_tien", "khach_moi", "quay_lai", "roi_bo"];
+  const r = T.TH.map(m => [m.ma, q8Tron(m.thu), q8Tron(m.gn), q8Tron(m.cp), q8Tron(m.thue), q8Tron(m.lai), q8Tron(m.mrr), m.n, m.cau ? m.cau.nMoi : "", m.cau ? m.cau.nLai : "", m.cau ? m.cau.nBo : ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+  return "﻿" + [h.join(","), ...r].join("\n");
+}
+/* thẻ sức khoẻ trong hồ sơ khách */
+function q8SkHoSo(uid){
+  const T = q8Tinh(), x = T.sk.get(uid); if(!x) return "";
+  return `<div class="nhom" style="margin-bottom:10px" data-q8sk="${esc(uid)}"><div class="dong" style="align-items:flex-start"><span class="q8-diem ${x.muc}">${x.d == null ? "∞" : x.d}</span>
+    <span class="gi"><span class="t" style="display:block">❤️ Sức khoẻ: ${esc(Q8_MUC[x.muc])} · ${esc(Q8_LOAI[x.loai] || "")}</span>
+    <span class="q8-ly">${esc(x.ly.join(" · "))}</span>
+    <span class="d" style="display:block;margin-top:3px">${x.mrr ? `Doanh thu đều ${esc(tienD(q8Tron(x.mrr)))}/tháng · ` : ""}👉 ${esc(x.viec.t)}</span></span>
+    ${x.viec.mau && x.nhan ? `<span class="ph"><button class="nut nho" data-act="q8-gui1" data-uid="${esc(uid)}" data-mau="${esc(x.viec.mau)}">Nhắn</button></span>` : ""}</div></div>`;
+}
+
+/* ─────────── 19. MÓC VÀO MÀN CŨ (bọc hàm — code cũ không sửa dòng nào; lỗi gì cũng trả về đúng kết quả cũ) ─────────── */
+function q8DatHuyHieu(){
+  const b = $('.nav button[data-v="tapdoan"]'); if(!b) return;
+  const hh = b.querySelector(".hh"); if(hh) hh.remove();
+  let n = 0;
+  try{ const T = q8Tinh(); n = T.bt.filter(x => x.muc === "xau" && x.ma !== "donTre").length + T.nguy.filter(x => x.muc === "nguy" && x.con != null && x.con <= 7).length; }catch(e){ n = 0; }
+  if(n) b.insertAdjacentHTML("beforeend", `<span class="hh">${n > 99 ? "99+" : n}</span>`);
+}
+try{
+  const goc = veView;
+  veView = function(v){ if(v === "tapdoan"){ try{ q8VeTab(); }catch(e){ console.warn("q8 tab:", e); } return; } return goc.apply(this, arguments); };
+}catch(e){ console.warn("q8 móc veView:", e); }
+try{
+  const goc = veHuyHieu;
+  veHuyHieu = function(){ const r = goc.apply(this, arguments); try{ q8DatHuyHieu(); }catch(e){ console.warn("q8 huy hiệu:", e); } return r; };
+}catch(e){ console.warn("q8 móc huy hiệu:", e); }
+try{
+  const goc = viecCanLam;
+  viecCanLam = function(){
+    const v = goc.apply(this, arguments);
+    try{
+      const T = q8Tinh(), x = T.bt.filter(b => b.muc === "xau" && !["donTre", "htLau"].includes(b.ma));
+      if(x.length) v.push({ ic: "canh", lop: "do-c", t: `🏢 ${x.length} bất thường kinh doanh`, d: esc(x.slice(0, 2).map(b => b.ten).join(" · ")),
+        ph: `<button class="nut nho" data-act="q8-phong" data-k="ruiro">Xem</button>` });
+    }catch(e){ console.warn("q8 việc cần làm:", e); }
+    return v;
+  };
+}catch(e){ console.warn("q8 móc việc cần làm:", e); }
+try{
+  const goc = hoGiayPhep;
+  hoGiayPhep = function(S, k){ const h = goc.apply(this, arguments); try{ return q8SkHoSo(S.uid) + h; }catch(e){ console.warn("q8 hồ sơ:", e); return h; } };
+}catch(e){ console.warn("q8 móc hồ sơ:", e); }
+try{
+  const goc = veCaiDat;
+  veCaiDat = function(){
+    const r = goc.apply(this, arguments);
+    try{
+      if(!$('#v-caidat [data-act="nav"][data-v="tapdoan"]')){
+        const moc = $('#v-caidat [data-act="nav"][data-v="suckhoe"]') || $('#v-caidat [data-act="v4-ban-do"]');
+        const h = dongHtml({ the: "button", act: "nav", data: 'data-v="tapdoan"', ic: "tapdoan", t: "Tập đoàn — Ban giám đốc ảo", d: "8 phòng ban: phân tích · kế hoạch · chăm sóc khách · kinh doanh · nghiên cứu · tài chính · kiểm soát rủi ro · trợ lý hỏi gì đáp nấy", mui: true });
+        if(moc) moc.insertAdjacentHTML("beforebegin", h);
+      }
+      const p = [...$$("#v-caidat p.nho")].pop(); if(p && /Sổ doanh thu/.test(p.textContent) && !/Tập đoàn/.test(p.textContent)) p.insertAdjacentText("beforeend", " · có tab Tập đoàn");
+    }catch(e){ console.warn("q8 cài đặt:", e); }
+    return r;
+  };
+}catch(e){ console.warn("q8 móc cài đặt:", e); }
+try{
+  const goc = v4MoBanDo;
+  v4MoBanDo = function(){
+    const r = goc.apply(this, arguments);
+    try{ const t = TAM[TAM.length - 1], nh = t && t.than.querySelector(".nhom");
+      if(nh) nh.insertAdjacentHTML("afterbegin", `<div class="dong" style="flex-wrap:wrap"><span class="gi"><span class="t" style="display:block">Tập đoàn · ban giám đốc ảo</span><span class="d" style="display:block">Doanh thu đều theo sổ thu, khách mới / quay lại / rời bỏ, tỷ lệ gia hạn, chuyển đổi dùng thử, vòng đời, dự báo theo hạn, mục tiêu, điểm sức khoẻ từng khách, cơ hội bán thêm, lãi lỗ, bất thường, trợ lý hỏi bằng lời</span>
+        <span class="d" style="display:block;opacity:.8">Ở đâu: tab Tập đoàn · Hồ sơ → Giấy phép (điểm sức khoẻ)</span></span><span class="hang-nut" style="width:100%;margin-top:8px"><button class="nut nho" data-act="nav" data-v="tapdoan">Tập đoàn</button></span></div>`); }
+    catch(e){ console.warn("q8 bản đồ:", e); }
+    return r;
+  };
+}catch(e){ console.warn("q8 móc bản đồ:", e); }
+try{
+  const goc = quetPhienBan;
+  quetPhienBan = async function(){ const r = await goc.apply(this, arguments); try{ if(VIEW === "tapdoan" && !TAM.length && !(document.activeElement && document.activeElement.id === "q8Hoi")) q8VeTab(); else TAM.forEach(t => { if(t.S && t.S.q8 === "chamsoc") q8VePhong(t); }); }catch(e){ console.warn("q8 quét bản:", e); } return r; };
+}catch(e){ console.warn("q8 móc quét bản:", e); }
+try{
+  onAuthStateChanged(auth, u => { if(!u){ Q8S.ch = null; Q8S.chLuc = 0; Q8S.hoi = []; Q8S.go = ""; q8BoNho(); try{ window.speechSynthesis && window.speechSynthesis.cancel(); }catch(e){} } });
+  document.addEventListener("input", e => {
+    const el = e.target; if(!el) return;
+    if(el.id === "q8Hoi" || el.id === "q8HoiT"){ Q8S.go = el.value; return; }
+    if(el.dataset && el.dataset.in === "q8mau"){ const t = tamCua(el); if(!t || !t.S || !t.S.q8gui) return; t.S.mau = el.value;
+      const x = $("#q8Xem", t.than), S = t.S, m = S.ds.find(y => S.chon.has(y.uid) && q8Nhan(y.uid)) || S.ds.find(y => q8Nhan(y.uid)) || S.ds[0];
+      if(x && m) x.textContent = q8DienMau(S.mau, m); }
+  });
+  document.addEventListener("keydown", e => {
+    const el = e.target; if(!el || e.key !== "Enter" || e.isComposing) return;
+    if(el.id === "q8Hoi" || el.id === "q8HoiT"){ e.preventDefault(); const v = String(el.value || "").trim(); if(v) q8HoiVa(v); }
+  });
+}catch(e){ console.warn("q8 sự kiện:", e); }
+
+/* ─────────── 20. NÚT BẤM ─────────── */
+function q8BanTinNay(){ try{ const T = q8Tinh(), c = T.c; return q8BanTin(T, c, q8MucTieu(T, c)); }catch(e){ return ""; } }
+Object.assign(ACT, {
+  "q8-phong": b => { q8MoPhong(b.dataset.k); },
+  "q8-hoi": b => { const t = tamCua(b), o = t ? t.than.querySelector("#q8HoiT") : $("#q8Hoi"), v = String((o && o.value) || "").trim();
+    if(!v){ bao("Gõ câu hỏi trước, hoặc bấm 🎙️ để nói", 1); if(o) o.focus(); return; } q8HoiVa(v); },
+  "q8-mau": b => { q8HoiVa(b.dataset.q); },
+  "q8-mic": () => { q8NgheNoi(); },
+  "q8-doc": b => { const x = Q8S.hoi[Number(b.dataset.i) || 0]; if(x) q8Noi(x.t); },
+  "q8-doc-bt": () => { const s = q8BanTinNay(); if(s) q8Noi(s); },
+  "q8-chep-bt": () => { const s = q8BanTinNay(); if(s) copy(s); },
+  "q8-den": b => { while(TAM.length) dongTam(); chuyenView(b.dataset.v || "homnay");
+    const den = b.dataset.den; if(den) setTimeout(() => { const el = document.getElementById(den); if(el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); },
+  "q8-dat-mt": async () => {
+    const d = new Date(q8Gio()), ma = q8MaThang(d.getFullYear(), d.getMonth()), cu = num(((Q8S.ch || {}).mucTieu || {})[ma]);
+    const r = await nhap({ tieuDe: `Mục tiêu thu tháng ${q8TenThang(ma)}`, noiDung: "Nhập số tiền muốn thu trong tháng (vd 5.000.000). Để trống hoặc 0 = bỏ mục tiêu.", macDinh: cu ? tien(cu) : "", nutOk: "Lưu" });
+    if(r === null) return;
+    const v = Math.max(0, soTienNhap(r));
+    try{ await q8LuuCH({ mucTieu: { [ma]: v } }, v ? `mục tiêu ${ma}: ${tienD(v)}` : `bỏ mục tiêu ${ma}`); }catch(e){ bao("Chưa lưu được: " + maLoi(e), 1); }
+  },
+  "q8-luu-mt": async b => { const t = tamCua(b); if(!t) return;
+    const d = new Date(q8Gio()), sau = new Date(d.getFullYear(), d.getMonth() + 1, 1), ma = q8MaThang(d.getFullYear(), d.getMonth()), ma2 = q8MaThang(sau.getFullYear(), sau.getMonth());
+    const v1 = Math.max(0, soTienNhap((t.than.querySelector("#q8MtNay") || {}).value)), v2 = Math.max(0, soTienNhap((t.than.querySelector("#q8MtSau") || {}).value));
+    await chay(b, () => q8LuuCH({ mucTieu: { [ma]: v1, [ma2]: v2 } }, `mục tiêu ${ma}: ${tienD(v1)} · ${ma2}: ${tienD(v2)}`), "Đang lưu…"); },
+  "q8-luu-tc": async b => { const t = tamCua(b); if(!t) return;
+    const d = new Date(q8Gio()), ma = q8MaThang(d.getFullYear(), d.getMonth());
+    const cp = Math.max(0, soTienNhap((t.than.querySelector("#q8CpThang") || {}).value)), oNay = String((t.than.querySelector("#q8CpNay") || {}).value || "").trim();
+    const thueS = String((t.than.querySelector("#q8Thue") || {}).value || "").trim().replace(",", "."), thue = thueS === "" ? 0 : Number(thueS);
+    if(!isFinite(thue) || thue < 0 || thue > 50) return bao("Thuế suất phải từ 0 tới 50 (%)", 1);
+    await chay(b, () => q8LuuCH({ chiPhiThang: cp, chiPhi: { [ma]: oNay === "" ? null : Math.max(0, soTienNhap(oNay)) }, thue },
+      `chi phí cố định ${tienD(cp)} · tháng ${ma}: ${oNay === "" ? "như cố định" : tienD(Math.max(0, soTienNhap(oNay)))} · thuế ${thue}%`), "Đang lưu…"); },
+  "q8-doc-dung": async b => {
+    if(Q8S.dangDung) return; Q8S.dangDung = true; Q8S.dungLoi = ""; q8VeLai();
+    try{ await q6DocDung(); }catch(e){ Q8S.dungLoi = maLoi(e); }   /* 1 lượt đọc cả kho; nhịp mở app thì app đã tự quét nền mỗi phiên (không quét lần 2) */
+    Q8S.dangDung = false; q8BoNho(); q8VeLai();
+    bao(Q8S.dungLoi ? "Đọc mức dùng lỗi: " + Q8S.dungLoi : `Đã đọc mức dùng app (${Array.isArray(Q6D.ds) ? Q6D.ds.length : 0} máy)`, !!Q8S.dungLoi);
+  },
+  "q8-loc": b => { const t = tamCua(b); if(!t) return; t.S.loc = b.dataset.k; q8VePhong(t); },
+  "q8-gui": b => { let T; try{ T = q8Tinh(); }catch(e){ return bao("Chưa tính được: " + maLoi(e), 1); }
+    const g = q8DsNhom(T, b.dataset.nhom); if(!g.ds.length) return bao("Không có khách nào trong nhóm này"); q8MoGui(g.ds, g.loai); },
+  "q8-gui1": b => { const u = b.dataset.uid, mau = b.dataset.mau || "hoitham";
+    const ls = licsCua(u).filter(l => ["tra", "thu", "het"].includes(tt(l).ma)).sort((a, c) => (tt(a).con ?? 0) - (tt(c).con ?? 0));
+    const app = mau === "pos" ? "sono" : (ls.find(l => tt(l).ma === "tra") || ls.find(l => tt(l).ma === "thu") || ls[0] || {}).app || "";
+    q8MoGui([{ uid: u, app }], mau); },
+  "q8-chon": b => { const t = tamCua(b); if(!t || !t.S || !t.S.q8gui) return; if(b.checked) t.S.chon.add(b.dataset.uid); else t.S.chon.delete(b.dataset.uid); q8VeGui(t); },
+  "q8-chon-het": b => { const t = tamCua(b); if(!t || !t.S || !t.S.q8gui) return; const nhan = t.S.ds.filter(x => q8Nhan(x.uid)), het = nhan.every(x => t.S.chon.has(x.uid));
+    t.S.chon = new Set(het ? [] : nhan.map(x => x.uid)); q8VeGui(t); },
+  "q8-muc": b => { const t = tamCua(b); if(!t || !t.S || !t.S.q8gui) return; t.S.muc = b.dataset.m === "warn" ? "warn" : "info"; q8VeGui(t); },
+  "q8-gui-di": async b => {
+    const t = tamCua(b); if(!t || !t.S || !t.S.q8gui) return; const S = t.S;
+    const ds = S.ds.filter(x => S.chon.has(x.uid) && q8Nhan(x.uid));
+    if(!ds.length) return bao("Chưa chọn khách nào", 1);
+    if(!String(S.mau || "").trim()) return bao("Mẫu tin đang trống", 1);
+    const text = new Map(ds.map(x => [x.uid, q8DienMau(S.mau, x)]));
+    if(!(await hoi({ tieuDe: "Gửi tin vào app khách?", noiDung: `Gửi ${ds.length} tin (${Q8_TEN_MAU[S.loai] || "tin"}).\n\nVí dụ: ${text.get(ds[0].uid)}`, nutOk: `Gửi ${ds.length} tin` }))) return;
+    await chay(b, async () => {
+      const uids = [...text.keys()];
+      const n = await ghiLoat(uids, u => ({ remote: { msg: tinMoi(text.get(u), S.muc, "nhac") } }), "dh_gui_tin", `${Q8_TEN_MAU[S.loai] || "tin"} · ${uids.length} tin cá nhân hoá`);
+      bao(`Đã gửi ${n} tin`); dongTam(t); await taiLai(true);
+    }, "Đang gửi…");
+  },
+  "q8-tai-bc": () => { try{ const T = q8Tinh(), c = T.c, d = new Date(T.now);
+      q6TaiVe(`bao-cao-tap-doan-${q8MaThang(d.getFullYear(), d.getMonth())}.html`, q8BaoCaoHtml(T, c), "text/html;charset=utf-8"); bao("Đã tải báo cáo — mở tệp để in / lưu PDF / gửi Zalo"); }
+    catch(e){ bao("Chưa tạo được báo cáo: " + maLoi(e), 1); } },
+  "q8-tai-csv": () => { try{ const T = q8Tinh(); q6TaiVe(`tap-doan-12-thang-${hnay()}.csv`, q8Csv(T), "text/csv;charset=utf-8"); }catch(e){ bao("Chưa xuất được: " + maLoi(e), 1); } }
+});
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.4.1";
+const APP_ID = "admin", APP_VERSION = "5.5.0";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
