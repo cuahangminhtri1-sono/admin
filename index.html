@@ -462,13 +462,13 @@ const CFG = {
          sono_fs:["priceFs","",0], sono_rm:["priceRm","",0],
          sono_kg:["priceKg","",0], sono_qr:["priceQr","",0],
          cafe:["priceCafe","pricePerMonth",10000], tro:["priceTro","price",50000],
-         xe:["priceXe","pricePerMonth",50000], hd:["priceHd","pricePerMonth",50000],
+         xe:["priceXe","pricePerMonth",50000], hd:["priceHd","pricePerMonth",200000],   /* [5.5.1] Xe HĐ mặc định 200.000 = CFG.giaMac của app */
          /* [5.3] Cân Gà Pro (kho can-ga-pro): app khách CHỈ đọc priceCanga (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          canga:["priceCanga","",0],
          /* [5.4] Gà Nòi QT bản bán (kho GA-NOI): app khách CHỈ đọc priceGanoi (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          ganoi:["priceGanoi","",0] },
   thang:[1,3,6,12],
-  ver:"5.5.0"
+  ver:"5.5.1"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -976,7 +976,7 @@ function nhomCham(loai){
     const ds = theo[uid].sort((a,b) => (a.t.con ?? 0) - (b.t.con ?? 0));
     /* Kênh tin từ xa có trong app Sổ Nợ + Bán hàng, [5.3] Cân Gà Pro và [5.4] Gà Nòi QT */
     return { uid, email: emailCua(uid), ds, con: ds[0].t.con, han: ds[0].t.han, nhac: vuaNhac(uid),
-             nhan: LIC.some(x => x.uid === uid && (String(x.app).indexOf("sono") === 0 || x.app === "canga" || x.app === "ganoi")) };
+             nhan: LIC.some(x => x.uid === uid && CFG.apps.includes(x.app)) };   /* [5.5.1] cả 7 app có kênh tin (Cafe · TrọSafe · NhàXe · Xe HĐ từ bản BV5) */
   }).sort((a,b) => (a.con ?? 0) - (b.con ?? 0));
 }
 
@@ -1908,7 +1908,7 @@ const CONG_TAC = [
   ["enforceRef","Khoá gắn người giới thiệu muộn","Bật: chỉ gắn người giới thiệu được lúc tạo tài khoản, chặn mở nick rồi gắn ngược để ăn hoa hồng.", v => v === true, true],
   ["chanBiDanh","Chặn dùng thử bằng email bí danh","Email có dấu + (ten+1@gmail.com…) về chung hộp thư với email gốc: không cho mở dùng thử (mọi app: Sổ Nợ + Bán hàng, Cafe, TrọSafe, NhàXe, Xe HĐ, Cân Gà Pro, Gà Nòi QT) — vẫn mua gói bình thường.", v => v !== false, true],
   ["chanChuKyCu","Chặn chữ ký kiểu cũ (ảnh nhúng)","Chữ ký nay nằm ở kho ảnh. Chặn kiểu nhúng thẳng tới 950KB mỗi chữ ký để kẻ phá không bơm rác vào link nợ công khai cho tốn tiền Firestore.", v => v !== false, true],
-  ["thu1May","Mỗi máy chỉ dùng thử 1 tài khoản","Điện thoại đã có tài khoản chủ shop khác đăng nhập thì tài khoản mới KHÔNG tự mở dùng thử Sổ Nợ, Cân Gà Pro và Gà Nòi QT (app báo đăng nhập lại tài khoản cũ hoặc gọi mua gói). Chặn đổi email ăn dùng thử trên cùng máy.", v => v !== false, true],
+  ["thu1May","Mỗi máy chỉ dùng thử 1 tài khoản","Điện thoại đã có tài khoản chủ shop khác đăng nhập thì tài khoản mới KHÔNG tự mở dùng thử ở mọi app — Sổ Nợ, Cân Gà Pro, Gà Nòi QT, Cafe, TrọSafe, NhàXe, Xe HĐ (app báo đăng nhập lại tài khoản cũ hoặc gọi mua gói). Chặn đổi email ăn dùng thử trên cùng máy.", v => v !== false, true],
   ["motThuMoiHop","Mỗi hộp thư chỉ dùng thử 1 lần","Gmail coi ten@gmail.com, t.en@gmail.com, ten+1@gmail.com là CÙNG một hộp thư. Bật: chỉ tài khoản ĐẦU TIÊN của hộp thư đó được dùng thử (mọi app: Sổ Nợ + Bán hàng, Cafe, TrọSafe, NhàXe, Xe HĐ, Cân Gà Pro, Gà Nòi QT) — máy chủ chặn thật, đổi máy hay xoá dữ liệu trình duyệt cũng không lách được. Nick phụ vẫn mua gói bình thường.", v => v !== false, true],
   /* [4.0] MẶC ĐỊNH TẮT (y như trước giờ). Bật = khách mới phải bấm link trong thư xác minh rồi mới dùng thử được. */
   ["thuXacMinh","Xác minh email trước khi dùng thử","Bật: tài khoản mới phải bấm link trong thư xác minh rồi mới mở được dùng thử (mọi app: Sổ Nợ + Bán hàng, Cafe, TrọSafe, NhàXe, Xe HĐ, Cân Gà Pro, Gà Nòi QT) ⇒ mỗi lần dùng thử cần một hộp thư CÓ THẬT, hết đường gõ bừa email để thử mãi. Khách đang dùng / đã giữ khoá hộp thư KHÔNG bị hỏi lại; MUA gói không bao giờ cần xác minh. Chỉ bật SAU KHI app Sổ Nợ bản 2026-10-09-SN6 và 4 app Cafe · TrọSafe · NhàXe · Xe HĐ bản 2026-10-15 đã lên GitHub (bản cũ hơn vẫn chặn đúng nhưng báo sai lý do cho khách).", v => v === true, false]
@@ -2594,7 +2594,7 @@ function veNhac(t){
     <div class="loc"><button data-act="nhac-muc" data-m="info" class="${S.muc === "info" ? "on" : ""}">Thanh trên đầu</button><button data-act="nhac-muc" data-m="warn" class="${S.muc === "warn" ? "on" : ""}">Hộp giữa màn (bắt đọc)</button></div>
     ${mau ? `<div class="bao ngoc"><b>Xem trước (${esc(mau.email || mau.uid)}):</b><br>${esc(dienMau(S.mau, mau))}</div>` : ""}
     ${mucHtml("Người nhận", `${chon.length}/${ds.length - khong} đã chọn`, ds.length - khong ? `<button class="lk" data-act="nhac-chon-het">${chon.length === ds.length - khong ? "Bỏ chọn hết" : "Chọn hết"}</button>` : "")}
-    ${khong ? `<p class="nho" style="margin-top:0">${khong} khách chỉ dùng app khác (Cafe, TrọSafe, NhàXe, Xe hợp đồng) — các app đó chưa có kênh nhận tin từ xa, hãy gọi điện.</p>` : ""}
+    ${khong ? `<p class="nho" style="margin-top:0">${khong} khách chưa có giấy phép app nào nên không nhận được tin — hãy gọi điện.</p>` : ""}
     <div class="nhom">${ds.length ? ds.map(x => `<label class="dong" style="cursor:${x.nhan ? "pointer" : "default"};${x.nhan ? "" : "opacity:.55"}">
         <input type="checkbox" data-act="nhac-chon" data-uid="${esc(x.uid)}" ${S.chon.has(x.uid) && x.nhan ? "checked" : ""} ${x.nhan ? "" : "disabled"} style="width:20px;height:20px;accent-color:var(--ngoc);flex:none">
         <span class="gi"><span class="t" style="display:block">${esc(x.email || x.uid)}</span>
@@ -2625,7 +2625,7 @@ function moBanTin(){
 function veBanTin(t){
   const S = t.S, n = dsNhan(S.loc).length;
   t.than.innerHTML = `
-    <p class="nho" style="margin-top:0">Tin hiện trong app Sổ Nợ + Bán hàng của khách (cả máy nhân viên) và app Cân Gà Pro, Gà Nòi QT. Các app Cafe, TrọSafe, NhàXe, Xe hợp đồng chưa có kênh này.</p>
+    <p class="nho" style="margin-top:0">Tin hiện trong mọi app của khách: Sổ Nợ + Bán hàng (cả máy nhân viên), Cân Gà Pro, Gà Nòi QT, Quản Lý Cafe, TrọSafe, NhàXe Pro, Xe Hợp Đồng (4 app sau: từ bản 26/11/2026).</p>
     <div class="loc">${NHOM_NHAN.map(([k,v]) => `<button data-act="bt-loc" data-k="${k}" class="${S.loc === k ? "on" : ""}">${v}<i>${dsNhan(k).length}</i></button>`).join("")}</div>
     <label class="o-nhap"><span>Nội dung (tối đa 500 ký tự)</span><textarea data-in="btText" maxlength="500" placeholder="Ví dụ: Tối nay 22h hệ thống bảo trì 15 phút, mong anh chị thông cảm.">${esc(S.text)}</textarea></label>
     <div class="loc"><button data-act="bt-muc" data-m="info" class="${S.muc === "info" ? "on" : ""}">Thanh trên đầu</button><button data-act="bt-muc" data-m="warn" class="${S.muc === "warn" ? "on" : ""}">Hộp giữa màn</button></div>
@@ -3116,7 +3116,7 @@ function moBangGia(){
     <label class="o-nhap"><span>Chủ tài khoản (viết không dấu)</span><input data-g="accName" value="${v(BILL.accName)}"></label>
     <div id="qrThu"></div>
     ${mucHtml("Dùng thử · khuyến mãi · hotline")}
-    <p class="nho" style="margin-top:0">Mọi app khách (Sổ Nợ, Bán hàng, chi nhánh, gói ngành, Bán online) đọc chung — đổi ở đây là đổi ở mọi máy lần mở kế tiếp.</p>
+    <p class="nho" style="margin-top:0">Cả 7 app khách đọc chung (Sổ Nợ + Bán hàng, Cân Gà Pro, Gà Nòi QT, Cafe, TrọSafe, NhàXe, Xe HĐ) — đổi ở đây là đổi ở mọi máy lần mở kế tiếp.</p>
     <div class="hai"><label class="o-nhap"><span>Ngày dùng thử (1–14)</span><input data-g="ngayThu" inputmode="numeric" value="${ngayThu()}"></label>
       <label class="o-nhap"><span>Hotline hỗ trợ</span><input data-g="hotline" inputmode="tel" value="${v(hotTxt())}"></label></div>
     <div class="hai" style="grid-template-columns:1fr 1fr 1fr">${[3,6,12].map(m => `<label class="o-nhap"><span>Mua ${m} tháng tặng</span><input data-g="km_${m}" inputmode="numeric" value="${thangTang(m) || ""}" placeholder="0"></label>`).join("")}</div>
@@ -7374,7 +7374,7 @@ function q6MoHopThu(loc){
   return t;
 }
 function q6TrangThaiKhach(uid, tieuDe){   /* [5.3] cuộc hỏi gửi từ app Cân Gà Pro (tiêu đề "[Cân Gà Pro] …") ⇒ xét gói canga · [5.4] "[Gà Nòi QT] …" ⇒ gói ganoi */
-  try{ const cg = /^\[Cân Gà Pro\]/.test(String(tieuDe || "")), gn = /^\[Gà Nòi QT\]/.test(String(tieuDe || "")); const ls = licsCua(uid).filter(l => cg ? l.app === "canga" : gn ? l.app === "ganoi" : String(l.app).indexOf("sono") === 0); if(!ls.length) return "";
+  try{ const ap = q9AppTieuDe(tieuDe); const ls = licsCua(uid).filter(l => ap === "sono" ? String(l.app).indexOf("sono") === 0 : l.app === ap);   /* [5.5.1] đủ 7 app */ if(!ls.length) return "";
     const m = ls.map(l => tt(l).ma); return m.includes("tra") || m.includes("vv") ? "đang trả tiền" : m.includes("thu") ? "đang dùng thử" : "hết hạn"; }catch(e){ return ""; }
 }
 function q6DongCuoc(x){
@@ -7453,7 +7453,7 @@ async function q6TraLoi(tid, noi){
 async function q6DanhDauXong(tid, xong){
   await setDoc(doc(fdb, "hotro", tid), xong ? { tt:"xong", moiKhach:false } : { tt:"mo" }, { merge:true });
   const x = Q6H.ds.find(z => z.id === tid); if(x){ x.tt = xong ? "xong" : "mo"; if(xong) x.moiKhach = false; }
-  if(xong) try{ await q6NhatKy("hotro_xong", { ghi: String((x && x.tieuDe) || "").slice(0, 100) + " · #" + tid }, (x && x.uid) || "", /^\[Cân Gà Pro\]/.test(String((x && x.tieuDe) || "")) ? "canga" : /^\[Gà Nòi QT\]/.test(String((x && x.tieuDe) || "")) ? "ganoi" : "sono"); }catch(e){}
+  if(xong) try{ await q6NhatKy("hotro_xong", { ghi: String((x && x.tieuDe) || "").slice(0, 100) + " · #" + tid }, (x && x.uid) || "", q9AppTieuDe(x && x.tieuDe)); }catch(e){}
 }
 function q6HopThuCuaKhach(uid){
   const ds = Q6H.ds.filter(x => x.uid === uid);
@@ -8417,7 +8417,7 @@ const q8MaThang = (y, m) => `${y}-${pad2(m + 1)}`;
 const q8TenThang = ma => { const p = String(ma || "").split("-"); return p.length === 2 ? `${Number(p[1])}/${p[0]}` : String(ma || ""); };
 function q8TrungVi(a){ if(!a.length) return null; const s = a.slice().sort((x, y) => x - y), g = Math.floor(s.length / 2); return s.length % 2 ? s[g] : (s[g - 1] + s[g]) / 2; }
 const q8KyChuan = th => th >= 9 ? 12 : th >= 5 ? 6 : th >= 2 ? 3 : 1;
-const q8Nhan = uid => LIC.some(x => x.uid === uid && (String(x.app).indexOf("sono") === 0 || x.app === "canga" || x.app === "ganoi"));   /* y nhomCham: app có kênh tin từ xa */
+const q8Nhan = uid => LIC.some(x => x.uid === uid && CFG.apps.includes(x.app));   /* [5.5.1] cả 7 app có kênh tin */   /* y nhomCham: app có kênh tin từ xa */
 const q8LaVV = (uid, app) => LIC.some(l => l.uid === uid && l.app === app && l.vinhVien === true && l.active !== false);
 const q8Ten = uid => emailCua(uid) || uid;
 const q8So = (v, tien_) => `data-v="${q8Tron(v)}" title="${esc(tien_ === false ? String(q8Tron(v)) : tienD(q8Tron(v)))}"`;
@@ -8543,7 +8543,7 @@ function q8TinhMoi(now){
   /* chỉ mục tra nhanh (tránh LIC.find trong vòng lặp — vài nghìn khách vẫn nhanh) */
   const LI = new Map(); LIC.forEach(l => LI.set(l.uid + "\u0001" + l.app, l));
   const licUA = (u, a) => LI.get(u + "\u0001" + a) || null, vvUA = (u, a) => { const l = licUA(u, a); return !!(l && l.vinhVien === true && l.active !== false); };
-  const NHAN = new Set(LIC.filter(x => String(x.app).indexOf("sono") === 0 || x.app === "canga" || x.app === "ganoi").map(x => x.uid));
+  const NHAN = new Set(LIC.filter(x => CFG.apps.includes(x.app)).map(x => x.uid));   /* [5.5.1] cả 7 app có kênh tin */
   T.licUA = licUA; T.nhan = u => NHAN.has(u); T.c = q8ChiSo();
   /* 4.1 kỳ trả tiền */
   const dc = {}, gopVao = {};
@@ -9454,7 +9454,7 @@ function q8KinhDoanh(T){
       + (ds.length > 30 ? `<div class="trong">…và ${ds.length - 30} khách nữa</div>` : "") : trong("Chưa có khách nào", "")}</div>
     ${ds.some(x => q8Nhan(x.uid)) ? `<div class="hang-nut" style="margin-top:8px"><button class="nut" data-act="q8-gui" data-nhom="${nhom}">${ic("tin")}${mau}</button></div>` : ""}`;
   return [`
-    <div class="bao tot">Tổng cơ hội: <b data-k="coHoiTien" ${q8So(T.coHoiTien)}>${tienD(q8Tron(T.coHoiTien))}</b> nếu chốt hết. Tin mời gửi thẳng vào app khách (Sổ Nợ, Cân Gà Pro, Gà Nòi QT) — khách app khác thì gọi điện.</div>
+    <div class="bao tot">Tổng cơ hội: <b data-k="coHoiTien" ${q8So(T.coHoiTien)}>${tienD(q8Tron(T.coHoiTien))}</b> nếu chốt hết. Tin mời gửi thẳng vào app khách (cả 7 app).</div>
     ${khoi("nam", "📅 Lên gói năm", C.nam, x => `${tenApp(x.app)} · đã trả ${x.lan} lần, gói ${x.thang} tháng · gói năm tiết kiệm cho khách ${tienD(q8Tron(x.tiet))}`, "Soạn tin mời gói năm", thangTang(12) ? `Khách trả từng tháng / 3 tháng đã gia hạn ≥ 2 lần. Gói 12 tháng tính tiền ${thangTinhTien(12)} tháng (tặng ${thangTang(12)}) — thu trước cả năm.` : "Chưa đặt khuyến mãi gói năm (Bảng giá) — vẫn mời được, nhưng không có ưu đãi để nói.")}
     ${khoi("thu", "🎁 Dùng thử sắp hết (≤ 7 ngày)", C.thu, x => `${tenApp(x.app)} · còn ${x.con} ngày${x.nd != null ? ` · dùng ${x.nd}/14 ngày` : ""}`, "Soạn tin mời mua", "Lúc chốt đơn tốt nhất. Đã đọc mức dùng app thì khách dùng nhiều xếp trước.")}
     ${khoi("lai", "👋 Khách cũ giá trị cao đã nghỉ", C.lai, x => `${tenApp(x.app)} · nghỉ ${x.qua} ngày · từng trả ${tienD(q8Tron(x.da))}`, "Soạn tin mời quay lại", "Không còn gói nào chạy, hết hạn 31–365 ngày, từng trả nhiều hơn nửa số khách. Mời quay lại rẻ hơn tìm khách mới.")}
@@ -9570,7 +9570,7 @@ function q8VeGui(t){
     <div class="loc"><button data-act="q8-muc" data-m="info" class="${S.muc === "info" ? "on" : ""}">Thanh trên đầu</button><button data-act="q8-muc" data-m="warn" class="${S.muc === "warn" ? "on" : ""}">Hộp giữa màn (bắt đọc)</button></div>
     ${mau ? `<div class="bao ngoc"><b>Xem trước (${esc(q8Ten(mau.uid))}):</b><br><span id="q8Xem">${esc(q8DienMau(S.mau, mau))}</span></div>` : ""}
     ${mucHtml("Người nhận", `${chon.length}/${nhan.length} đã chọn`, nhan.length ? `<button class="lk" data-act="q8-chon-het">${chon.length === nhan.length ? "Bỏ chọn hết" : "Chọn hết"}</button>` : "")}
-    ${khong ? `<p class="nho" style="margin-top:0">${khong} khách chỉ dùng app chưa có kênh tin (Cafe, TrọSafe, NhàXe, Xe hợp đồng) — hãy gọi điện.</p>` : ""}
+    ${khong ? `<p class="nho" style="margin-top:0">${khong} khách chưa có giấy phép app nào (không có kênh tin) — hãy gọi điện.</p>` : ""}
     <div class="nhom">${S.ds.length ? S.ds.map(x => { const n = q8Nhan(x.uid), nh = vuaNhac(x.uid); return `<label class="dong" style="cursor:${n ? "pointer" : "default"};${n ? "" : "opacity:.55"}">
         <input type="checkbox" data-act="q8-chon" data-uid="${esc(x.uid)}" ${S.chon.has(x.uid) && n ? "checked" : ""} ${n ? "" : "disabled"} style="width:20px;height:20px;accent-color:var(--ngoc);flex:none">
         <span class="gi"><span class="t" style="display:block">${esc(q8Ten(x.uid))}</span><span class="d" style="display:block">${esc(x.app ? tenApp(x.app) : "")}${nh ? " · đã nhắc gần đây" : ""}${n ? "" : " · không nhận được tin"}</span></span></label>`; }).join("")
@@ -9769,12 +9769,312 @@ Object.assign(ACT, {
     catch(e){ bao("Chưa tạo được báo cáo: " + maLoi(e), 1); } },
   "q8-tai-csv": () => { try{ const T = q8Tinh(); q6TaiVe(`tap-doan-12-thang-${hnay()}.csv`, q8Csv(T), "text/csv;charset=utf-8"); }catch(e){ bao("Chưa xuất được: " + maLoi(e), 1); } }
 });
+/* ══════════════════════════ [5.5.1] KIỂM SOÁT ĐỦ 7 APP — CHUYỂN / SAO LƯU / NẠP DỮ LIỆU CẢ CAFE · TRỌSAFE · NHÀXE · XE HĐ · GÀ NÒI QT ══════════════════════════
+   LỖ CŨ: "Chuyển dữ liệu sang tài khoản mới" CHỈ chép kho Sổ Nợ nhưng vẫn chuyển + KHOÁ giấy phép MỌI app ở tài khoản cũ
+   ⇒ khách Cafe / TrọSafe / NhàXe / Xe HĐ / Gà Nòi QT sang tài khoản mới thấy app TRỐNG (dữ liệu nằm lại tài khoản cũ đang bị khoá).
+   Nay chép thêm đúng các kho của các app đó:
+     · users/{uid}/cafe_* · tro_* · xe_* · hd_*                     (4 app Cafe · TrọSafe · NhàXe · Xe HĐ)
+     · ganoi_dongbo/{uid}/kho/{dan|cai} + ganoi_dongbo/{uid}/so/{phiếu}  (Gà Nòi QT · QTC đồng bộ nhiều máy)
+   · đổi chủ link tài xế shares_xe / shares_hd sang tài khoản mới;
+   · tài khoản mới ĐÃ CÓ dữ liệu app nào ⇒ HỎI trước khi trộn (huỷ = chưa ghi gì, chưa chuyển giấy phép); đàn gà / cài đặt Gà Nòi GỘP, không đè mất;
+   · đọc kho lỗi ⇒ DỪNG ngay (không chuyển nửa vời rồi khoá tài khoản cũ); ghi lỗi ⇒ DỪNG trước bước chuyển giấy phép (như kho Sổ Nợ);
+   · bản sao lưu tải về có thêm phần "apps" GIỮ ĐÚNG KIỂU (mốc giờ ghi {__ts}; chữ ngày dạng ISO giữ nguyên là chữ) — "Nạp file" nạp ngược được phần đó.
+   Cân Gà Pro không lưu dữ liệu trên máy chủ ⇒ không có gì để chép.
+   Tiền tố q9. Móc bằng bọc hàm (cdlLayKho · cdlDem · cdlGhiKho · cdlDoiChuLink · cdlRaJson · cdlNapKho · moNapFile). */
+const Q9_KHO = {
+  cafe: ["cafe_config","cafe_categories","cafe_ingredients","cafe_suppliers","cafe_toppings","cafe_products","cafe_combos","cafe_areas",
+         "cafe_tables","cafe_customers","cafe_staff","cafe_orders","cafe_stockMovements","cafe_shifts","cafe_cashbook","cafe_promotions"],
+  tro:  ["tro_buildings","tro_rooms","tro_services","tro_tenants","tro_contracts","tro_readings","tro_invoices","tro_payments",
+         "tro_expenses","tro_deposits","tro_overnight","tro_meta"],
+  xe:   ["xe_config","xe_routes","xe_vehicles","xe_drivers","xe_customers","xe_agents","xe_trips","xe_parcels","xe_expenses",
+         "xe_maintenance","xe_contracts","xe_gps"],
+  hd:   ["hd_cauhinh","hd_xe","hd_tx","hd_kh","hd_hopdong","hd_chuyen","hd_chiphi","hd_thuchi","hd_vitri"]
+};
+const Q9_TAT = [].concat(...Object.keys(Q9_KHO).map(a => Q9_KHO[a]));        /* chỉ các kho này mới được nạp ngược từ file */
+const q9AppCua = c => Object.keys(Q9_KHO).find(a => Q9_KHO[a].includes(c)) || "";
+const Q9_LINK = ["shares_xe", "shares_hd"];
+const Q9_GN = ["kho", "so"], Q9_GN_MAX = 200000, Q9_GN_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const q9Dem = kho => { try{
+  const q = (kho && kho.q9) || {}, g = (kho && kho.q9gn) || {};
+  return Object.keys(q).reduce((s, c) => s + ((q[c] || []).length), 0) + Q9_GN.reduce((s, k) => s + ((g[k] || []).length), 0);
+}catch(e){ return 0; } };
+/* Sao lưu GIỮ KIỂU: mốc giờ ⇒ {__ts: mili-giây}; chữ giữ nguyên chữ (app có ô ngày dạng chữ ISO — nạp lại KHÔNG được hoá thành mốc giờ) */
+function q9Tron(v){
+  if(v === null || v === undefined || typeof v !== "object") return v;
+  if(typeof v.toMillis === "function") return { __ts: v.toMillis() };
+  if(v instanceof Date) return { __ts: v.getTime() };
+  if(Array.isArray(v)) return v.map(q9Tron);
+  const o = {}; for(const k in v) o[k] = q9Tron(v[k]); return o;
+}
+function q9HoiSinh(v){
+  if(v === null || v === undefined || typeof v !== "object") return v;
+  if(Array.isArray(v)) return v.map(q9HoiSinh);
+  const ks = Object.keys(v);
+  if(ks.length === 1 && ks[0] === "__ts" && typeof v.__ts === "number" && isFinite(v.__ts)) return new Date(v.__ts);
+  const o = {}; for(const k of ks) o[k] = q9HoiSinh(v[k]); return o;
+}
+/* Gà Nòi: kho "dan" (danh sách đàn) · "cai" (cài đặt) mỗi thứ là 1 chuỗi JSON ⇒ nơi nhận đã có thì GỘP (bên đem tới thắng khi trùng),
+   cùng cách app gộp lần đầu nối tài khoản: trùng mã hoặc trùng tên + ngày nở + số con là 1 đàn. Gộp quá cỡ / hỏng ⇒ null (lấy bên đem tới). */
+function q9GnTron(id, dToi, dCo){
+  try{
+    const a = JSON.parse(String((dToi && dToi.s) || "null")), b = JSON.parse(String((dCo && dCo.s) || "null"));
+    let m = null;
+    if(id === "dan" && Array.isArray(a) && Array.isArray(b)){
+      const nd = f => [String(f && f.name != null ? f.name : "").trim().toLowerCase(), String((f && f.hatch) || ""), String(f && f.count != null ? f.count : "")].join("|");
+      const ids = new Set(a.filter(f => f && f.id != null).map(f => String(f.id))), nds = new Set(a.map(nd));
+      m = a.concat(b.filter(f => f && typeof f === "object" && !(f.id != null && ids.has(String(f.id))) && !nds.has(nd(f))));
+    }else if(id === "cai" && a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)){
+      m = Object.assign({}, b, a);
+    }
+    if(!m) return null;
+    const s = JSON.stringify(m);
+    return s.length <= Q9_GN_MAX ? s : null;
+  }catch(e){ return null; }
+}
+/* Ghi kho Gà Nòi vào tài khoản uid (dùng chung cho Chuyển + Nạp file). Mốc t = giờ máy chủ lúc ghi ⇒ máy đang mở tài khoản đó nhận ngay. */
+async function q9GhiGn(uid, gn, noi){
+  let bt = writeBatch(fdb), so = 0, them = 0, gop = 0;
+  const day = async () => { if(so){ await bt.commit(); bt = writeBatch(fdb); so = 0; } };
+  for(const r of (gn.kho || [])){
+    if(!r || (r.id !== "dan" && r.id !== "cai") || !r.d || typeof r.d !== "object" || Array.isArray(r.d)) continue;
+    const d = Object.assign({}, r.d);
+    const s = await getDoc(doc(fdb, "ganoi_dongbo", uid, "kho", r.id));                 /* đọc lỗi ⇒ dừng (không đè mù) */
+    const co = s.exists() ? (s.data() || {}) : null;
+    if(co && co.s && co.s !== d.s){
+      const tron = q9GnTron(r.id, d, co);
+      if(tron !== null){ d.s = tron; gop++; }
+      else noi(`  ⚠️ ${r.id === "dan" ? "Đàn gà" : "Cài đặt"} Gà Nòi: gộp quá cỡ — lấy theo bản đem tới`);
+    }
+    d.t = serverTimestamp();
+    bt.set(doc(fdb, "ganoi_dongbo", uid, "kho", r.id), d); so++; them++;
+  }
+  for(const r of (gn.so || [])){
+    if(!r || typeof r.id !== "string" || !Q9_GN_ID.test(r.id) || !r.d || typeof r.d !== "object" || Array.isArray(r.d)) continue;
+    bt.set(doc(fdb, "ganoi_dongbo", uid, "so", r.id), Object.assign({}, r.d, { t: serverTimestamp() })); so++; them++;
+    if(so >= CDL_LO) await day();
+  }
+  await day();
+  return { them, gop };
+}
+/* Tài khoản nhận đã có dữ liệu ở app nào (chỉ xét app mà bên đem tới có dữ liệu) */
+async function q9CoSan(uidM, kho){
+  const q = (kho && kho.q9) || {}, g = (kho && kho.q9gn) || null, co = {};
+  for(const c of Object.keys(q)){
+    const a = q9AppCua(c); if(!a || co[a]) continue;
+    const s = await getDocs(query(collection(fdb, "users", uidM, c), limit(1))); if(s.size) co[a] = 1;
+  }
+  if(g && ((g.kho || []).length || (g.so || []).length))
+    for(const k of Q9_GN){ if(co.ganoi) break; const s = await getDocs(query(collection(fdb, "ganoi_dongbo", uidM, k), limit(1))); if(s.size) co.ganoi = 1; }
+  return Object.keys(co).map(a => tenApp(a));
+}
+try{
+  const _q9Lay = cdlLayKho, _q9Dem = cdlDem, _q9Ghi = cdlGhiKho, _q9Link = cdlDoiChuLink, _q9Json = cdlRaJson, _q9Nap = cdlNapKho, _q9MoNap = moNapFile;
+  cdlLayKho = async function(uid, log){
+    const noi = m => { try{ log && log(m); }catch(e){} };
+    const kho = await _q9Lay(uid, log);
+    /* đọc lỗi (mạng…) ⇒ NÉM LỖI: Chuyển dừng ngay ở bước đọc — không chuyển + khoá giấy phép khi dữ liệu app chưa đọc được */
+    const q = {}; let n = 0; const theoApp = {};
+    for(const a of Object.keys(Q9_KHO)) for(const c of Q9_KHO[a]){
+      const s = await getDocs(collection(fdb, "users", uid, c));
+      if(s.size){ q[c] = s.docs.map(d => ({ id:d.id, d:d.data() })); n += s.size; theoApp[a] = (theoApp[a] || 0) + s.size; }
+    }
+    kho.q9 = q;
+    if(n) noi(`  ✓ ${n} bản ghi của ${Object.keys(theoApp).map(a => `${tenApp(a)} ${theoApp[a]}`).join(" · ")}`);
+    const gn = { kho:[], so:[] };
+    for(const k of Q9_GN){ const s = await getDocs(collection(fdb, "ganoi_dongbo", uid, k)); if(s.size) gn[k] = s.docs.map(d => ({ id:d.id, d:d.data() })); }
+    if(gn.kho.length || gn.so.length){
+      kho.q9gn = gn;
+      noi(`  ✓ Gà Nòi QT: ${gn.kho.length} kho (đàn gà · cài đặt) · ${gn.so.filter(r => !(r.d && r.d.xoa === true)).length} phiếu`);
+    }
+    return kho;
+  };
+  cdlDem = function(kho){
+    const r = _q9Dem(kho);
+    try{ const n = q9Dem(kho); r.nApp = n; r.tong += n; }catch(e){}
+    return r;
+  };
+  cdlGhiKho = async function(uidM, kho, log){
+    const noi = m => { try{ log && log(m); }catch(e){} };
+    const q = (kho && kho.q9) || {}, cs = Object.keys(q), gn = (kho && kho.q9gn) || null;
+    if(cs.length || gn){
+      const co = await q9CoSan(uidM, kho);
+      if(co.length && !(await hoi({ tieuDe:"Tài khoản mới đã có dữ liệu app khác",
+          noiDung:`Tài khoản MỚI đang có dữ liệu: ${co.join(" · ")}.\n\nChép vào sẽ TRỘN hai bộ dữ liệu (trùng mã ghi đè, khác mã cộng thêm; đàn gà / cài đặt Gà Nòi gộp chung). Không xoá gì sẵn có.\n\nHuỷ thì chưa ghi gì, chưa chuyển giấy phép.`,
+          nutOk:"Vẫn chép", nguy:true })))
+        throw new Error("Đã huỷ — tài khoản mới đang có dữ liệu app khác. Chưa ghi gì, chưa chuyển giấy phép.");
+    }
+    const dem = await _q9Ghi(uidM, kho, log);
+    let them = 0;
+    if(cs.length){
+      noi("• Ghi dữ liệu Cafe · TrọSafe · NhàXe · Xe HĐ…");
+      let bt = writeBatch(fdb), so = 0, k = 0;
+      for(const c of cs) for(const r of q[c]){
+        bt.set(doc(fdb, "users", uidM, c, r.id), r.d, { merge:true }); so++; k++;
+        if(so >= CDL_LO){ await bt.commit(); bt = writeBatch(fdb); so = 0; }
+      }
+      if(so) await bt.commit();
+      noi(`  ✓ Xong ${k} bản ghi của 4 app`); them += k;
+    }
+    if(gn){
+      noi("• Ghi dữ liệu Gà Nòi QT (đàn gà · cài đặt · sổ phiếu)…");
+      const r = await q9GhiGn(uidM, gn, noi);
+      noi(`  ✓ Xong ${r.them} bản ghi Gà Nòi QT${r.gop ? " (đã gộp với dữ liệu sẵn có ở tài khoản mới)" : ""}`); them += r.them;
+    }
+    return dem + them;
+  };
+  cdlDoiChuLink = async function(uidM, kho, log){
+    const ok = await _q9Link(uidM, kho, log);
+    let n = 0, tong = 0;
+    try{
+      const cu = kho && kho.uid;
+      if(cu && cu !== uidM) for(const k of Q9_LINK){
+        let s = null; try{ s = await getDocs(query(collection(fdb, k), where("ownerUid", "==", cu))); }catch(e){ s = null; }
+        if(!s) continue;
+        for(const d of s.docs){ tong++; try{ await setDoc(doc(fdb, k, d.id), { ownerUid:uidM }, { merge:true }); n++; }catch(e){} }
+      }
+      if(tong) try{ log && log(`  ✓ Đổi chủ ${n}/${tong} link tài xế (NhàXe · Xe HĐ)`); }catch(e){}
+    }catch(e){}
+    return ok + n;
+  };
+  cdlRaJson = function(uid, email, kho){
+    const out = _q9Json(uid, email, kho);
+    try{
+      const q = (kho && kho.q9) || {}, cs = Object.keys(q), g = (kho && kho.q9gn) || null;
+      if(cs.length || g){
+        const bo = r => ({ id:r.id, d:q9Tron(r.d) });
+        out.apps = { v:1, users:{}, ganoi:null };
+        cs.forEach(c => { out.apps.users[c] = q[c].map(bo); });
+        if(g) out.apps.ganoi = { kho:(g.kho || []).map(bo), so:(g.so || []).map(bo) };
+      }
+    }catch(e){}
+    return out;
+  };
+  /* Nạp file: nạp ngược phần "apps" (trùng mã ghi đè, khác mã cộng thêm — y như phần Sổ Nợ; không đụng giấy phép) */
+  cdlNapKho = async function(uid, obj, log){
+    const n = await _q9Nap(uid, obj, log);
+    const A = obj && obj.apps;
+    if(!A || typeof A !== "object" || A.v !== 1) return n;
+    const noi = m => { try{ log && log(m); }catch(e){} };
+    let them = 0;
+    const U = (A.users && typeof A.users === "object") ? A.users : {};
+    const cs = Object.keys(U).filter(c => Q9_TAT.includes(c) && Array.isArray(U[c]));
+    if(cs.length){
+      noi("• Nạp dữ liệu Cafe · TrọSafe · NhàXe · Xe HĐ…");
+      let bt = writeBatch(fdb), so = 0, k = 0;
+      for(const c of cs) for(const r of U[c]){
+        if(!r || typeof r.id !== "string" || !r.id || r.id.length > 700 || r.id.indexOf("/") >= 0 || r.id === "." || r.id === ".."
+           || !r.d || typeof r.d !== "object" || Array.isArray(r.d)) continue;
+        bt.set(doc(fdb, "users", uid, c, r.id), sach(q9HoiSinh(r.d)), { merge:true }); so++; k++;
+        if(so >= CDL_LO){ await bt.commit(); bt = writeBatch(fdb); so = 0; }
+      }
+      if(so) await bt.commit();
+      noi(`  ✓ ${k} bản ghi của 4 app`); them += k;
+    }
+    const G = A.ganoi;
+    if(G && typeof G === "object" && (Array.isArray(G.kho) || Array.isArray(G.so))){
+      noi("• Nạp dữ liệu Gà Nòi QT…");
+      const hs = r => (r && typeof r === "object") ? { id:r.id, d:q9HoiSinh(r.d) } : null;
+      const r = await q9GhiGn(uid, { kho:(Array.isArray(G.kho) ? G.kho : []).map(hs), so:(Array.isArray(G.so) ? G.so : []).map(hs) }, noi);
+      noi(`  ✓ ${r.them} bản ghi Gà Nòi QT${r.gop ? " (gộp với dữ liệu sẵn có)" : ""}`); them += r.them;
+    }
+    return n + them;
+  };
+  moNapFile = async function(uid, obj, tenF){
+    const kq = await _q9MoNap(uid, obj, tenF);
+    try{
+      const A = obj && obj.apps;
+      if(A && typeof A === "object" && A.v === 1){
+        const t = TAM[TAM.length - 1], the = t && t.S && t.S.obj === obj ? t.than.querySelector(".the") : null;
+        if(the){
+          const U = (A.users && typeof A.users === "object") ? A.users : {}, theoApp = {};
+          Object.keys(U).forEach(c => { const a = q9AppCua(c); if(a && Array.isArray(U[c]) && U[c].length) theoApp[a] = (theoApp[a] || 0) + U[c].length; });
+          const G = A.ganoi; if(G && typeof G === "object"){ const nG = (Array.isArray(G.kho) ? G.kho.length : 0) + (Array.isArray(G.so) ? G.so.length : 0); if(nG) theoApp.ganoi = nG; }
+          const ds = Object.keys(theoApp);
+          if(ds.length){ const el = document.createElement("div"); el.className = "kv";
+            el.innerHTML = `<span>App khác</span><span>${esc(ds.map(a => `${tenApp(a)} ${theoApp[a]}`).join(" · "))} bản ghi</span>`; the.appendChild(el); }
+        }
+      }
+    }catch(e){}
+    return kq;
+  };
+}catch(e){ console.warn("[5.5.1] móc chuyển dữ liệu app khác:", e); }
+/* Thông báo toàn hệ: thêm hàng chọn APP ⇒ đẩy bản mới app nào thì bật thanh "Có bản mới" ĐÚNG khách app đó, tin bảo trì gửi
+   đúng khách app đó. Nhóm (còn hạn · trả tiền · dùng thử · hết gói · tất cả) xét theo giấy phép CỦA APP ĐÃ CHỌN. "Mọi app" = y hệt cũ.
+   Kênh tin là chung 1 tài khoản (accounts/{uid}.remote) ⇒ khách dùng nhiều app trên 1 tài khoản thấy tin ở mọi app của mình. */
+const Q9_BT_APP = [["", "Mọi app"], ["sono", "Sổ Nợ"], ["canga", "Cân Gà Pro"], ["ganoi", "Gà Nòi QT"], ["cafe", "Quản Lý Cafe"], ["tro", "TrọSafe"], ["xe", "NhàXe Pro"], ["hd", "Xe Hợp Đồng"]];
+const Q9_BT = { app:"" };
+const q9HopApp = (l, a) => a === "sono" ? String(l.app).indexOf("sono") === 0 : l.app === a;
+try{
+  const _q9DsNhan = dsNhan, _q9VeBanTin = veBanTin;
+  dsNhan = function(loc){
+    const a = Q9_BT.app;
+    if(!a) return _q9DsNhan(loc);
+    const uids = [...new Set([...Object.keys(ACC), ...LIC.map(l => l.uid)])];
+    return uids.filter(u => {
+      const ls = licsCua(u).filter(l => q9HopApp(l, a)); if(!ls.length) return false;
+      const ma = ls.map(l => tt(l).ma);
+      if(loc === "tat") return true;
+      if(loc === "con") return ma.some(m => ["vv","tra","thu"].includes(m));
+      if(loc === "tra") return ma.some(m => m === "tra" || m === "vv");
+      if(loc === "thu") return ma.includes("thu");
+      if(loc === "het") return !ma.some(m => ["vv","tra","thu"].includes(m));
+      return false;
+    });
+  };
+  veBanTin = function(t){
+    Q9_BT.app = (t && t.S && t.S.app) || "";
+    _q9VeBanTin(t);
+    try{
+      const nhom = t.than.querySelector(".loc"); if(!nhom) return;
+      const S = t.S, dem = a => { const g = Q9_BT.app; Q9_BT.app = a; try{ return dsNhan(S.loc).length; } finally { Q9_BT.app = g; } };
+      const nhan = document.createElement("div"); nhan.className = "nho"; nhan.style.margin = "4px 0 6px"; nhan.textContent = "Gửi cho khách của app:";
+      const el = document.createElement("div"); el.className = "loc"; el.setAttribute("data-q9", "app");
+      el.style.flexWrap = "wrap"; el.style.overflowX = "visible";        /* đủ 8 nút trong tầm mắt — nút đang chọn không bị khuất bên phải */
+      el.innerHTML = Q9_BT_APP.map(([k, v]) => `<button data-act="bt-app" data-k="${k}" class="${(S.app || "") === k ? "on" : ""}">${esc(v)}<i>${dem(k)}</i></button>`).join("");
+      nhom.parentNode.insertBefore(nhan, nhom); nhom.parentNode.insertBefore(el, nhom);
+    }catch(e){}
+  };
+  /* nút gửi / gỡ / bật-tắt cập nhật: chốt lại app đang chọn của ĐÚNG tấm đó trước khi lấy danh sách */
+  ["bt-gui", "bt-go", "bt-cn"].forEach(k => { const f = ACT[k]; if(typeof f === "function") ACT[k] = (b, ...r) => { try{ const t = tamCua(b); Q9_BT.app = (t && t.S && t.S.app) || ""; }catch(e){} return f(b, ...r); }; });
+  ACT["bt-app"] = b => { const t = tamCua(b); if(!t) return; t.S.app = b.dataset.k || ""; veBanTin(t); };
+}catch(e){ console.warn("[5.5.1] lọc thông báo theo app:", e); }
+/* Trạm phát hành — "Tự nhận app": LỖ CŨ file Quản Trị bị nhận nhầm là Sổ Nợ (mẫu dò /BỘ THU LỖI…app=sono/ khớp ngay chính
+   dòng khai báo mẫu dò trong file Quản Trị) ⇒ soát file Quản Trị báo ⛔ "không thấy APP_BUILD". Nay đọc ĐÚNG dòng đầu bộ thu lỗi
+   (chú thích HTML có ở cả 8 app, mỗi file đúng 1 dòng); không thấy thì dò y cũ. */
+try{
+  const _q9AppFile = q6AppCuaFile;
+  q6AppCuaFile = function(t){
+    try{ const m = /<!-- ===== BỘ THU LỖI[^\n>]{0,90}?app=([a-z_]+)\b/.exec(String(t || "")); if(m && q6Trang(m[1])) return m[1]; }catch(e){}
+    return _q9AppFile(t);
+  };
+}catch(e){ console.warn("[5.5.1] nhận app của file:", e); }
+/* Hồ sơ khách → Hỗ trợ → "Máy khách đang chạy": khách KHÔNG dùng Sổ Nợ thì câu cũ "chưa báo về lần nào (app cũ…)" dễ hiểu lầm
+   là app khách hỏng / bản cũ. Thật ra chỉ Sổ Nợ báo phiên bản máy về; 6 app kia vẫn nhận tin · thanh cập nhật · buộc đăng xuất. */
+try{
+  const _q9HoHoTro = hoHoTro;
+  hoHoTro = function(S, k){
+    const h = _q9HoHoTro(S, k);
+    try{
+      const ls = licsCua(S.uid);
+      if(!ls.length || ls.some(l => String(l.app).indexOf("sono") === 0)) return h;
+      const ten = [...new Set(ls.map(l => tenApp(l.app)))].join(", ");
+      return h.replace("Máy khách chưa báo về lần nào (app cũ, hoặc khách chưa mở từ khi có tính năng này).",
+        esc(`Chỉ app Sổ Nợ báo phiên bản máy về. Khách này dùng ${ten} — vẫn nhận tin nhắn, thanh "Có bản mới" và lệnh buộc đăng xuất bên dưới.`));
+    }catch(e){ return h; }
+  };
+}catch(e){ console.warn("[5.5.1] hồ sơ — máy khách:", e); }
+/* Hộp thư hỗ trợ: tiêu đề "[<tên app>] …" ⇒ đúng gói của app đó (Sổ Nợ để trống tiền tố) */
+const Q9_TIEN_TO = [["Cân Gà Pro","canga"],["Gà Nòi QT","ganoi"],["Quản Lý Cafe","cafe"],["TrọSafe","tro"],["NhàXe Pro","xe"],["Xe Hợp Đồng","hd"]];
+function q9AppTieuDe(td){ const t = String(td || ""); for(const [k, a] of Q9_TIEN_TO) if(t.indexOf("[" + k + "]") === 0) return a; return "sono"; }
+/* ══════════════════════════ HẾT [5.5.1] ══════════════════════════ */
+Object.assign(ACT, {
+});
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.5.0";
+const APP_ID = "admin", APP_VERSION = "5.5.1";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
