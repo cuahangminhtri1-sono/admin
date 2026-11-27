@@ -468,7 +468,7 @@ const CFG = {
          /* [5.4] Gà Nòi QT bản bán (kho GA-NOI): app khách CHỈ đọc priceGanoi (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          ganoi:["priceGanoi","",0] },
   thang:[1,3,6,12],
-  ver:"5.5.1"
+  ver:"5.5.2"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -10049,7 +10049,7 @@ try{
   };
 }catch(e){ console.warn("[5.5.1] nhận app của file:", e); }
 /* Hồ sơ khách → Hỗ trợ → "Máy khách đang chạy": khách KHÔNG dùng Sổ Nợ thì câu cũ "chưa báo về lần nào (app cũ…)" dễ hiểu lầm
-   là app khách hỏng / bản cũ. Thật ra chỉ Sổ Nợ báo phiên bản máy về; 6 app kia vẫn nhận tin · thanh cập nhật · buộc đăng xuất. */
+   là app khách hỏng / bản cũ. [5.5.2] 6 app kia nay cũng báo về (kho may_app) — máy từng app vẽ ở khung "Máy khách từng app" ngay dưới. */
 try{
   const _q9HoHoTro = hoHoTro;
   hoHoTro = function(S, k){
@@ -10059,7 +10059,7 @@ try{
       if(!ls.length || ls.some(l => String(l.app).indexOf("sono") === 0)) return h;
       const ten = [...new Set(ls.map(l => tenApp(l.app)))].join(", ");
       return h.replace("Máy khách chưa báo về lần nào (app cũ, hoặc khách chưa mở từ khi có tính năng này).",
-        esc(`Chỉ app Sổ Nợ báo phiên bản máy về. Khách này dùng ${ten} — vẫn nhận tin nhắn, thanh "Có bản mới" và lệnh buộc đăng xuất bên dưới.`));
+        esc(`Khách này không dùng Sổ Nợ — máy của ${ten} xem ở khung “Máy khách từng app” ngay dưới. Tin nhắn, thanh “Có bản mới”, lệnh buộc đăng xuất vẫn tới mọi app.`));
     }catch(e){ return h; }
   };
 }catch(e){ console.warn("[5.5.1] hồ sơ — máy khách:", e); }
@@ -10067,6 +10067,330 @@ try{
 const Q9_TIEN_TO = [["Cân Gà Pro","canga"],["Gà Nòi QT","ganoi"],["Quản Lý Cafe","cafe"],["TrọSafe","tro"],["NhàXe Pro","xe"],["Xe Hợp Đồng","hd"]];
 function q9AppTieuDe(td){ const t = String(td || ""); for(const [k, a] of Q9_TIEN_TO) if(t.indexOf("[" + k + "]") === 0) return a; return "sono"; }
 /* ══════════════════════════ HẾT [5.5.1] ══════════════════════════ */
+/* ══════════════════════════ [5.5.2] MÁY KHÁCH BÁO VỀ ĐỦ 7 APP (Rules Z12 · kho may_app) ══════════════════════════
+   Trước 5.5.2 chỉ Sổ Nợ báo bản đang chạy / lần mở app cuối / máy gì / mã máy (users/{uid}/meta/app). Từ Cân Gà Pro CGP7 ·
+   Gà Nòi QT GNP12 · Quản Lý Cafe CF25 · TrọSafe TS28 · NhàXe Pro NX25 · Xe Hợp Đồng HD104, 6 app kia báo vào
+   may_app/{uid}__{app} (mỗi máy tối đa 1 lần / 6 giờ / app; chủ phần mềm không báo). Quản trị đọc kho này ở:
+     • Hồ sơ khách → Hỗ trợ: mỗi app khách dùng 1 khung (bản · mở lần cuối · thiết bị · đã cài · mã máy · tài khoản khác trên máy).
+     • Phiên bản app trên máy khách: thêm từng app — các bản đang chạy · máy bản cũ (nút bật thanh "Có bản mới" riêng app) ·
+       khách trả tiền lâu không mở (nút nhắn hỏi thăm riêng app) · khách còn hạn chưa báo về (đang chạy bản trước bản báo về).
+     • Việc cần làm · Khám tổng quát · Radar "Một máy mở nhiều tài khoản" · Điểm sức khoẻ khách · Trợ lý giám đốc: tính cả 6 app.
+   Chưa Publish Firestore Rules Z12 ⇒ máy chủ chối đọc ⇒ chỉ hiện nhắc "Publish Rules Z12"; phần Sổ Nợ chạy y như cũ.
+   Tiền tố q10. Móc bằng bọc hàm (docShop · hoHoTro · quetPhienBan · veQuetBan · viecCanLam · q5Kham · q8LanMo · q8Hoi). */
+const Q10_APPS = ["canga", "ganoi", "cafe", "tro", "xe", "hd"];
+const Q10_BAN_DAU = { canga:"2026-11-27-CGP7", ganoi:"2026-11-27-GNP12", cafe:"2026-11-27-CF25", tro:"2026-11-27-TS28", xe:"2026-11-27-NX25", hd:"2026-11-27-HD104" };
+const Q10_DUOI = { canga:/CGP\d+$/, ganoi:/GNP\d+$/, cafe:/CF\d+$/, tro:/TS\d+$/, xe:/NX\d+$/, hd:/HD\d+$/ };
+const Q10 = { ds:null, luc:0, loi:"", chuaRules:false, dang:null, dangQuet:false };
+const q10CungApp = (a, b) => /^\d{4}-\d\d-\d\d-[A-Za-z]*\d+$/.test(String(b || "")) && (!Q10_DUOI[a] || Q10_DUOI[a].test(String(b)));
+const q10SoSanh = (x, y) => { const c = q6SoSanhBan(x, y); return c == null ? (x < y ? -1 : x > y ? 1 : 0) : c; };
+/* khách đang có gói Sổ Nợ còn hạn (quét gốc của Sổ Nợ đọc MỌI tài khoản — trước 5.5.2 chỉ Sổ Nợ báo về nên tính chung;
+   nay 6 app kia có khung riêng ⇒ phần Sổ Nợ chỉ đếm khách Sổ Nợ, khỏi kể khách Cafe / Cân Gà… là "Sổ Nợ chưa từng báo về") */
+const q10CoSono = uid => LIC.some(l => l.uid === uid && String(l.app).indexOf("sono") === 0 && conHan(l));
+const q10LaChoi = e => !!(e && (e.code === "permission-denied" || /insufficient permissions/i.test(String(e.message || ""))));
+const q10LoaiMay = ua => { ua = String(ua || ""); return (/iPhone|iPad|iPod/i.test(ua) ? "iPhone/iPad" : /Android/i.test(ua) ? "Android" : "Máy tính")
+  + " · " + (/Zalo/i.test(ua) ? "Zalo" : /FBAN|FBAV|FB_IAB/i.test(ua) ? "Facebook" : /CriOS|Chrome/i.test(ua) ? "Chrome" : /Safari/i.test(ua) ? "Safari" : "trình duyệt khác"); };
+/* 1 doc may_app ⇒ 1 dòng gọn (mở lần cuối theo GIỜ MÁY CHỦ — giờ máy khách có thể lệch) */
+function q10Dong(id, x){
+  try{
+    x = x || {}; const p = String(id || "").split("__");
+    const uid = (typeof x.uid === "string" && x.uid) ? x.uid : (p[0] || ""), app = (typeof x.app === "string" && x.app) ? x.app : (p[1] || "");
+    if(!uid || !Q10_APPS.includes(app)) return null;
+    return { id:String(id || ""), uid, app, build:String(x.build || "").slice(0, 60), atMs: hanRules(x.at) || num(x.atMs) || 0,
+      ua:String(x.ua || "").slice(0, 200), pwa: x.pwa === true, dev: typeof x.dev === "string" ? x.dev.slice(0, 40) : "",
+      devUids: Array.isArray(x.devUids) ? x.devUids.filter(u => typeof u === "string" && u && u.length <= 128).slice(0, 12) : [] };
+  }catch(e){ return null; }
+}
+/* cả kho (chỉ admin đọc được) — nhớ 60 giây, ép đọc lại khi quét */
+async function q10Doc(ep){
+  if(!ep && Q10.ds && Date.now() - Q10.luc < 60e3) return Q10.ds;
+  if(Q10.dang) return Q10.dang;
+  Q10.dang = (async () => {
+    try{
+      const s = await getDocs(collection(fdb, "may_app"));
+      const ds = []; s.forEach(d => { const r = q10Dong(d.id, d.data()); if(r) ds.push(r); });
+      Q10.ds = ds; Q10.luc = Date.now(); Q10.loi = ""; Q10.chuaRules = false;
+    }catch(e){ Q10.loi = maLoi(e); Q10.chuaRules = q10LaChoi(e); if(!Q10.ds) Q10.ds = []; }
+    return Q10.ds;
+  })();
+  try{ return await Q10.dang; }finally{ Q10.dang = null; }
+}
+/* máy của 1 khách (hồ sơ) */
+async function q10DocCua(uid){
+  try{
+    const s = await getDocs(query(collection(fdb, "may_app"), where("uid", "==", uid)));
+    const ds = []; s.forEach(d => { const r = q10Dong(d.id, d.data()); if(r && r.uid === uid) ds.push(r); });
+    return { ds, loi:"", chuaRules:false };
+  }catch(e){ return { ds:[], loi: maLoi(e), chuaRules: q10LaChoi(e) }; }
+}
+/* bản đang ở GitHub (Trạm phát hành đã đọc trong phiên này) */
+function q10GitBan(a){ try{ const x = Q6S.tram[a]; return x && !x.loi && x.build && q10CungApp(a, x.build) ? String(x.build) : ""; }catch(e){ return ""; } }
+function q10MoiNhatTu(a, bans){ const L = (bans || []).filter(b => q10CungApp(a, b)); const g = q10GitBan(a); if(g) L.push(g); return L.sort(q10SoSanh).pop() || ""; }
+function q10Tinh(ds){
+  const now = Date.now(), out = {};
+  Q10_APPS.forEach(a => {
+    const tat = ds.filter(r => r.app === a);
+    const conU = new Set(LIC.filter(l => l.app === a && conHan(l)).map(l => l.uid));
+    const rows = tat.filter(r => conU.has(r.uid)).map(r => ({ ...r, email: emailCua(r.uid) || r.uid }));
+    const bans = {}; rows.forEach(r => { if(r.build) bans[r.build] = (bans[r.build] || 0) + 1; });
+    const moiNhat = q10MoiNhatTu(a, Object.keys(bans));
+    const cu = rows.filter(r => r.build && moiNhat && r.build !== moiNhat && q10SoSanh(r.build, moiNhat) < 0);
+    const daBao = new Set(tat.map(r => r.uid));
+    const chuaBao = [...conU].filter(u => !daBao.has(u)).map(u => ({ uid:u, app:a, email: emailCua(u) || u }));
+    const im = rows.filter(r => r.atMs > 0 && (now - r.atMs) > DN_IM * 864e5 && q5Tra(r.uid, a))
+      .map(r => ({ ...r, ngay: Math.floor((now - r.atMs) / 864e5) })).sort((x, y) => y.ngay - x.ngay);
+    out[a] = { a, ten: tenApp(a), tat, rows, bans, moiNhat, cu, chuaBao, im };
+  });
+  return out;
+}
+function q10TinHoiTham(r){
+  return `👋 Đã ${r.ngay} ngày bạn chưa mở ${tenApp(r.app)}. Có gì chưa tiện hoặc cần hướng dẫn thêm, gọi ${hotTxt()} — hỗ trợ miễn phí, tận tình.`.slice(0, 500);
+}
+/* ── Hồ sơ khách → Hỗ trợ: 1 khung / app ── */
+function q10TheApp(a, r, moi){
+  const ten = tenApp(a);
+  if(!r) return `<div class="the" style="margin-top:8px"><div class="kv"><span><b>${esc(ten)}</b></span><span>${chip("chưa báo về", "canh")}</span></div>
+    <div class="nho">Chưa báo về lần nào — máy khách đang chạy bản trước ${esc(Q10_BAN_DAU[a])} (bật thanh “Có bản mới” ngay dưới để khách lên bản mới), hoặc khách chưa mở ${esc(ten)} từ khi có tính năng này.</div></div>`;
+  const cu = !!(moi && r.build && q10SoSanh(r.build, moi) < 0);
+  return `<div class="the" style="margin-top:8px">
+    <div class="kv"><span><b>${esc(ten)}</b></span><span>${moi && r.build ? chip(cu ? "bản cũ" : "mới nhất", cu ? "canh" : "ok") : ""}</span></div>
+    <div class="kv"><span>Phiên bản</span><span>${esc(r.build || "—")}</span></div>
+    <div class="kv"><span>Mở app lần cuối</span><span>${esc(lauRoi(r.atMs))}</span></div>
+    <div class="kv"><span>Thiết bị</span><span>${esc(q10LoaiMay(r.ua))}</span></div>
+    <div class="kv"><span>Đã cài lên màn hình</span><span>${r.pwa ? "Có" : "Chưa"}</span></div>${hoMay(r)}</div>`;
+}
+try{
+  const _q10DocShop = docShop;
+  docShop = async function(uid){
+    const [r, m] = await Promise.all([_q10DocShop.apply(this, arguments), q10DocCua(uid)]);
+    try{ if(r && typeof r === "object") r.mayApp = m; }catch(e){}
+    return r;
+  };
+}catch(e){ console.warn("[5.5.2] móc đọc shop:", e); }
+try{
+  const _q10HoHoTro = hoHoTro;
+  hoHoTro = function(S, k){
+    const h = _q10HoHoTro.apply(this, arguments);
+    try{
+      const sh = S && S.shop; if(!sh) return h;
+      const m = sh.mayApp || { ds:[], loi:"", chuaRules:false }, ds = Array.isArray(m.ds) ? m.ds : [];
+      const ls = licsCua(S.uid), coSono = ls.some(l => String(l.app).indexOf("sono") === 0);
+      const apps = Q10_APPS.filter(a => ls.some(l => l.app === a) || ds.some(r => r.app === a));
+      if(!apps.length) return h;
+      let khoi = mucHtml(coSono ? "Máy khách các app khác" : "Máy khách từng app", `${apps.length} app`);
+      if(m.chuaRules) khoi += `<div class="bao canh">Máy chủ chưa mở kho <b>may_app</b> — Publish Firestore Rules Z12 để ${esc(apps.map(tenApp).join(", "))} báo bản đang chạy về.</div>`;
+      else if(m.loi) khoi += `<div class="bao canh">Chưa đọc được máy của các app: ${esc(m.loi)} — bấm “Tải lại shop” ở tab Cửa hàng.</div>`;
+      else khoi += apps.map(a => {
+        const r = ds.find(x => x.app === a) || null, q = QUET.ban && QUET.ban.apps && QUET.ban.apps[a];
+        const ban = q ? Object.keys(q.bans) : []; if(r && r.build) ban.push(r.build);
+        const coSo = (q && Object.keys(q.bans).length > 0) || !!q10GitBan(a);
+        return q10TheApp(a, r, coSo ? q10MoiNhatTu(a, ban) : "");
+      }).join("");
+      let out = h;
+      if(coSono) out = out.replace(mucHtml("Máy khách đang chạy"), mucHtml("Máy khách đang chạy", "Sổ Nợ + Bán hàng"));
+      const moc = mucHtml("Nhắn thẳng vào app khách"), i = out.indexOf(moc);
+      return i >= 0 ? out.slice(0, i) + khoi + out.slice(i) : out + khoi;
+    }catch(e){ console.warn("[5.5.2] hồ sơ — máy khách:", e); return h; }
+  };
+}catch(e){ console.warn("[5.5.2] móc hồ sơ — máy khách:", e); }
+/* ── Quét phiên bản: thêm 6 app + gom máy cả 7 app ── */
+try{
+  const _q10Quet = quetPhienBan;
+  quetPhienBan = async function(){
+    const kq = await _q10Quet.apply(this, arguments);
+    let kq2 = kq;
+    try{
+      const ds = await q10Doc(true);
+      kq2 = Object.assign({}, kq, { apps:null, appsChuaRules: Q10.chuaRules, appsLoi: Q10.loi,
+        chuaBao: (kq.chuaBao || []).filter(r => r && q10CoSono(r.uid)), nSono: (kq.rows || []).filter(r => r && q10CoSono(r.uid)).length });
+      if(!Q10.chuaRules && !Q10.loi){
+        kq2.apps = q10Tinh(ds);
+        const gop = [];
+        (Array.isArray(kq.may) ? kq.may : []).forEach((g, i) => (Array.isArray(g) ? g : []).forEach(u => gop.push({ uid:u, m:{ dev:"~nhom" + i, devUids:[] } })));
+        ds.forEach(r => { if(r.dev) gop.push({ uid:r.uid, m:{ dev:r.dev, devUids:r.devUids } }); });
+        kq2.may = nhomMay(gop);
+      }
+      const A = kq2.apps || {}, cong = k => Q10_APPS.reduce((s, a) => s + ((A[a] && A[a][k]) ? A[a][k].length : 0), 0);
+      kq2.tom = `Sổ Nợ ${kq2.nSono} khách còn hạn · ${(kq.cu || []).length} máy bản cũ · ${(kq.im || []).length} khách trả tiền lâu không mở app · bản mới nhất ${kq.moiNhat || "—"}`
+        + (Q10.chuaRules ? " · 6 app khác: chưa Publish Rules Z12" : Q10.loi ? " · 6 app khác: chưa đọc được" : ` · 6 app khác: ${cong("rows")} máy báo về, ${cong("cu")} bản cũ, ${cong("im")} khách lâu không mở`)
+        + ((kq2.may || []).length ? ` · ${kq2.may.length} máy mở nhiều tài khoản` : "") + ` · ${gioVN(new Date(kq.luc || Date.now()))}`;
+      QUET.ban = kq2;
+      try{ q8BoNho(); }catch(e){}
+      /* y khối q8 (5.5.0): vẽ lại tab Tập đoàn / Phòng Chăm sóc — nay đã có số 6 app */
+      try{ if(VIEW === "tapdoan" && !TAM.length && !(document.activeElement && document.activeElement.id === "q8Hoi")) q8VeTab(); else TAM.forEach(t => { if(t.S && t.S.q8 === "chamsoc") q8VePhong(t); }); }catch(e){}
+    }catch(e){ console.warn("[5.5.2] quét 6 app:", e); try{ if(kq2 !== kq){ kq2.apps = null; kq2.appsLoi = kq2.appsLoi || maLoi(e); QUET.ban = kq2; } }catch(x){} }
+    return kq2;
+  };
+}catch(e){ console.warn("[5.5.2] móc quét phiên bản:", e); }
+function q10QuetHtml(q){
+  const loi = q.appsLoi && !q.appsChuaRules ? `<div class="bao canh" style="margin-top:16px">Chưa đọc được máy của 6 app kia: ${esc(q.appsLoi)} — bấm Quét lại.</div>` : "";
+  if(q.appsChuaRules) return `<div class="bao xau" style="margin-top:16px"><b>6 app chưa báo về được</b> (Cân Gà Pro · Gà Nòi QT · Quản Lý Cafe · TrọSafe · NhàXe Pro · Xe Hợp Đồng): máy chủ chối đọc kho may_app — Publish Firestore Rules Z12 rồi bấm Quét lại.</div>`;
+  if(!q.apps) return loi;
+  let h = loi; const trongApp = [];
+  try{ if(CFGDB.choBaoMay === false) h += `<div class="bao canh" style="margin-top:16px">Công tắc <b>Nhận máy khách báo về</b> đang TẮT — số liệu 6 app dưới đây dừng ở lần báo cuối. Bật lại ở Cài đặt → Công tắc thu tiền.</div>`; }catch(e){}
+  Q10_APPS.forEach(a => {
+    const x = q.apps[a]; if(!x) return;
+    if(!x.tat.length && !x.chuaBao.length){ trongApp.push(x.ten); return; }
+    const tong = Object.values(x.bans).reduce((s, n) => s + n, 0) || 1;
+    h += `<div class="bao ngoc" style="margin-top:18px"><b>${esc(x.ten)}</b> · ${x.rows.length} máy còn hạn báo về · bản mới nhất ${esc(x.moiNhat || "—")}${x.cu.length ? ` · <b>${x.cu.length} máy bản cũ</b>` : ""}${x.im.length ? ` · ${x.im.length} khách lâu không mở` : ""}${x.chuaBao.length ? ` · ${x.chuaBao.length} khách chưa báo về` : ""}</div>`;
+    if(Object.keys(x.bans).length) h += mucHtml(`Các bản đang chạy · ${x.ten}`) + `<div class="nhom">${Object.entries(x.bans).sort((p, r2) => q10SoSanh(r2[0], p[0])).map(([b, n]) => dongHtml({ ic:"may", lop: b === x.moiNhat ? "la-c" : "dong-c",
+        t: esc(b) + (b === x.moiNhat ? " " + chip("mới nhất", "ok") : ""), d:`${n} máy · ${Math.round(n / tong * 100)}%` })).join("")}</div>`;
+    if(x.cu.length) h += mucHtml(`Máy chạy bản cũ · ${x.ten}`, `${x.cu.length} khách`, `<button class="lk" data-act="q10-ban-cn" data-app="${a}" data-loai="cu">Bật thanh cập nhật</button>`)
+      + `<div class="nhom">${x.cu.slice(0, 30).map(r => dongHtml({ the:"button", act:"mo-khach", data:`data-uid="${esc(r.uid)}"`, ic:"may", lop:"dong-c",
+        t: esc(r.email), d:`${esc(r.build)} · mở lần cuối ${esc(lauRoi(r.atMs))}${r.pwa ? " · đã cài" : ""}`, mui:true })).join("")}</div>`;
+    if(x.im.length) h += mucHtml(`Khách trả tiền mà lâu không mở · ${x.ten}`, `${x.im.length} khách`, `<button class="lk" data-act="q10-hoi-tham" data-app="${a}">Nhắn hỏi thăm</button>`)
+      + `<div class="nhom">${x.im.slice(0, 30).map(r => dongHtml({ the:"button", act:"mo-khach", data:`data-uid="${esc(r.uid)}"`, ic:"chuong", lop: r.ngay > 30 ? "do-c" : "dong-c",
+        t: esc(r.email), d:`${r.ngay} ngày chưa mở app${r.build ? " · " + esc(r.build) : ""}`, mui:true })).join("")}</div>`;
+    if(x.chuaBao.length) h += `<p class="nho">${x.chuaBao.length} khách ${esc(x.ten)} còn hạn chưa báo về — đang chạy bản trước ${esc(Q10_BAN_DAU[a])}, hoặc chưa mở app từ khi có tính năng này. <button class="lk" data-act="q10-ban-cn" data-app="${a}" data-loai="chua">Bật thanh “Có bản mới” cho họ</button></p>`;
+  });
+  if(trongApp.length) h += `<p class="nho" style="margin-top:14px">Chưa có khách còn hạn hay máy nào báo về: ${esc(trongApp.join(", "))}.</p>`;
+  return h;
+}
+try{
+  const _q10VeQuet = veQuetBan;
+  veQuetBan = function(t){
+    const r = _q10VeQuet.apply(this, arguments);
+    try{
+      const q = QUET.ban;
+      if(t && t.than && t.S && !t.S.dang && q && ("apps" in q)){
+        t.than.insertAdjacentHTML("afterbegin", `<div class="bao ngoc" style="margin-top:0"><b>Sổ Nợ + Bán hàng</b> · ${q.nSono != null ? q.nSono : (q.rows || []).length} khách còn hạn · bản mới nhất ${esc(q.moiNhat || "—")}${(q.cu || []).length ? ` · <b>${q.cu.length} máy bản cũ</b>` : ""}</div>`);
+        t.than.insertAdjacentHTML("beforeend", q10QuetHtml(q));
+      }
+    }catch(e){ console.warn("[5.5.2] vẽ quét 6 app:", e); }
+    return r;
+  };
+}catch(e){ console.warn("[5.5.2] móc vẽ quét phiên bản:", e); }
+/* ── Việc cần làm: khách trả tiền 6 app lâu không mở ── */
+try{
+  const _q10Viec = viecCanLam;
+  viecCanLam = function(){
+    const v = _q10Viec.apply(this, arguments);
+    try{
+      const A = QUET.ban && QUET.ban.apps; if(!A || !Array.isArray(v)) return v;
+      const m = new Map(); Q10_APPS.forEach(a => ((A[a] && A[a].im) || []).forEach(r => { if(!m.has(r.uid)) m.set(r.uid, new Set()); m.get(r.uid).add(a); }));
+      if(m.size){
+        const apps = [...new Set([].concat(...[...m.values()].map(s => [...s])))];
+        const item = { ic:"chuong", lop:"dong-c", t: esc(`${m.size} khách trả tiền ${apps.map(tenApp).join(" · ")} mà ${DN_IM}+ ngày không mở app`), d:"Sắp bỏ app — hỏi thăm, hướng dẫn lại trước khi họ rớt hạn",
+          ph:`<button class="nut nho" data-act="quet-ban">Xem</button>` };
+        const i = v.findIndex(x => x && typeof x.t === "string" && x.t.indexOf("khách trả tiền mà") >= 0);
+        if(i >= 0) v.splice(i + 1, 0, item); else v.push(item);
+      }
+    }catch(e){ console.warn("[5.5.2] việc cần làm:", e); }
+    return v;
+  };
+}catch(e){ console.warn("[5.5.2] móc việc cần làm:", e); }
+/* ── Khám tổng quát: nhóm "Máy khách (6 app)" ── */
+try{
+  const _q10Kham = q5Kham;
+  q5Kham = async function(){
+    const r = await _q10Kham.apply(this, arguments);
+    try{
+      const them = (ten, tt, chi, nut) => r.K.push({ nhom:"Máy khách (6 app)", ten, tt, chi: String(chi || ""), nut: nut || null });
+      const q = QUET.ban;
+      if(CFGDB.choBaoMay === false) them("Công tắc nhận báo về (choBaoMay)", "canh", "đang TẮT — 6 app thôi báo bản đang chạy về; bật lại ở Cài đặt → Công tắc thu tiền", { act:"nav", data:'data-v="caidat"', chu:"Mở công tắc" });
+      if(!q || !("apps" in q)) them("Nhịp báo về 6 app", "bo", "chưa quét");
+      else if(q.appsChuaRules) them("Kho may_app trên máy chủ", "xau", "máy chủ chối đọc — Publish Firestore Rules Z12 (Cân Gà Pro · Gà Nòi QT · Cafe · TrọSafe · NhàXe · Xe HĐ báo bản đang chạy về)");
+      else if(q.appsLoi || !q.apps) them("Kho may_app trên máy chủ", "canh", "chưa đọc được: " + (q.appsLoi || "không rõ"), { act:"quet-ban", chu:"Quét lại" });
+      else {
+        let co = 0;
+        Q10_APPS.forEach(a => { const x = q.apps[a]; if(!x || !(x.rows.length + x.chuaBao.length)) return; co++;
+          if(x.rows.length) them(`${x.ten} · máy chạy bản mới nhất`, x.cu.length ? "canh" : "ok",
+            `${x.rows.length - x.cu.length}/${x.rows.length} máy chạy ${x.moiNhat || "—"}${x.cu.length ? ` · ${x.cu.length} máy bản cũ` : ""}${x.chuaBao.length ? ` · ${x.chuaBao.length} khách còn hạn chưa báo về (bản trước ${Q10_BAN_DAU[a]})` : ""}`,
+            (x.cu.length || x.chuaBao.length) ? { act:"quet-ban", chu:"Xem" } : null);
+          else them(`${x.ten} · máy chạy bản mới nhất`, "canh", `${x.chuaBao.length} khách còn hạn, chưa máy nào báo về — khách đang chạy bản trước ${Q10_BAN_DAU[a]}`, { act:"quet-ban", chu:"Xem" });
+          if(x.im.length) them(`${x.ten} · khách trả tiền lâu không mở app`, "canh", `${x.im.length} khách ≥ ${DN_IM} ngày không mở — sắp bỏ app`, { act:"quet-ban", chu:"Xem" });
+        });
+        if(!co) them("Nhịp báo về 6 app", "bo", "chưa có khách còn hạn ở 6 app kia");
+      }
+    }catch(e){ console.warn("[5.5.2] khám:", e); }
+    return r;
+  };
+}catch(e){ console.warn("[5.5.2] móc khám:", e); }
+/* ── Điểm sức khoẻ khách: "mấy ngày chưa mở app" lấy lần mở GẦN NHẤT ở bất kỳ app nào ── */
+try{
+  const _q10LanMo = q8LanMo;
+  q8LanMo = function(now){
+    const out = _q10LanMo.apply(this, arguments);
+    try{
+      const A = QUET.ban && QUET.ban.apps; if(!A || !(out instanceof Map)) return out;
+      Q10_APPS.forEach(a => ((A[a] && A[a].tat) || []).forEach(r => {
+        if(!r.uid || !(r.atMs > 0)) return;
+        const d = Math.max(0, Math.floor((now - r.atMs) / Q8.NGAY));
+        if(!out.has(r.uid) || d < out.get(r.uid)) out.set(r.uid, d);
+      }));
+    }catch(e){ console.warn("[5.5.2] lần mở app:", e); }
+    return out;
+  };
+}catch(e){ console.warn("[5.5.2] móc lần mở app:", e); }
+/* ── Trợ lý giám đốc: hỏi "máy nào chạy bản cũ" · "khách nào lâu không mở app" (cả 7 app; kèm tên app để lọc) ── */
+function q10TraLoi(goc, n, banQ){
+  const TL = (t, ds, nut) => ({ q: goc, t, ds: ds || [], nut: nut || [] });
+  const q = QUET.ban;
+  if(!q){
+    try{ if(auth.currentUser && !Q10.dangQuet){ Q10.dangQuet = true; quetPhienBan().catch(() => {}).then(() => { Q10.dangQuet = false; }); } }catch(e){}
+    return TL("Em đang đọc nhịp báo về của máy khách (vài giây). Hỏi lại ngay sau đó — hoặc mở bảng phiên bản.", [], [{ act:"quet-ban", chu:"Mở bảng phiên bản" }]);
+  }
+  const A = q8AppTu(n), chon = A ? A.apps : null, X = q.apps || {};
+  const coSono = !chon || chon.some(a => String(a).indexOf("sono") === 0);
+  const apps = Q10_APPS.filter(a => !chon || chon.includes(a));
+  const dong = [], ds = [];
+  if(banQ){
+    if(coSono){ const tong = Object.values(q.bans || {}).reduce((s, v) => s + v, 0);
+      dong.push(`• Sổ Nợ: ${tong} máy báo về · bản mới nhất ${q.moiNhat || "—"} · ${(q.cu || []).length} máy bản cũ`);
+      (q.cu || []).slice(0, 8).forEach(r => ds.push(q8DongKhach(r.uid, `Sổ Nợ · ${r.m && r.m.build} · mở ${lauRoi(r.m && (r.m.atMs || r.m.at))}`))); }
+    apps.forEach(a => { const x = X[a]; if(!x || !(x.rows.length + x.chuaBao.length)) return;
+      dong.push(`• ${x.ten}: ${x.rows.length} máy báo về · bản mới nhất ${x.moiNhat || "—"} · ${x.cu.length} máy bản cũ${x.chuaBao.length ? ` · ${x.chuaBao.length} khách chưa báo về (bản trước ${Q10_BAN_DAU[a]})` : ""}`);
+      x.cu.slice(0, 6).forEach(r => ds.push(q8DongKhach(r.uid, `${x.ten} · ${r.build} · mở ${lauRoi(r.atMs)}`))); });
+    if(!dong.length) dong.push("Chưa máy nào báo về.");
+  } else {
+    if(coSono){ dong.push(`• Sổ Nợ: ${(q.im || []).length} khách trả tiền ≥ ${DN_IM} ngày không mở app`);
+      (q.im || []).slice(0, 8).forEach(r => ds.push(q8DongKhach(r.uid, `Sổ Nợ · ${r.ngay} ngày chưa mở`))); }
+    apps.forEach(a => { const x = X[a]; if(!x || !x.im.length) return;
+      dong.push(`• ${x.ten}: ${x.im.length} khách trả tiền ≥ ${DN_IM} ngày không mở app`);
+      x.im.slice(0, 6).forEach(r => ds.push(q8DongKhach(r.uid, `${x.ten} · ${r.ngay} ngày chưa mở`))); });
+    if(!ds.length) dong.push(`Không có khách trả tiền nào im lặng quá ${DN_IM} ngày.`);
+  }
+  if(q.appsChuaRules) dong.push("(6 app Cân Gà Pro · Gà Nòi QT · Cafe · TrọSafe · NhàXe · Xe HĐ chưa báo về được — máy chủ chưa Publish Firestore Rules Z12.)");
+  return TL(`${banQ ? "Phiên bản app trên máy khách" : "Khách trả tiền mà lâu không mở app"}${A ? " (" + A.ten + ")" : ""}:\n${dong.join("\n")}`, ds.slice(0, 15),
+    [{ act:"quet-ban", chu: banQ ? "Mở bảng phiên bản" : "Xem & nhắn hỏi thăm" }]);
+}
+try{
+  const _q10Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        const banQ = /\bban cu\b|\bphien ban\b|\bban moi nhat\b|\bchua cap nhat\b|\bchua len ban\b|\bdang chay ban\b|\bcap nhat app\b/.test(n);
+        const imQ = /\blau khong mo\b|\bkhong mo app\b|\bchua mo app\b|\blau khong vao\b|\bkhong vao app\b|\bim lang\b/.test(n);
+        if(banQ || imQ) return q10TraLoi(goc, n, banQ);
+      }
+    }catch(e){ console.warn("[5.5.2] trợ lý:", e); }
+    return _q10Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.5.2] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Máy nào đang chạy bản cũ?", "Khách nào lâu không mở app?"); }catch(e){}
+/* ── Cài đặt → Công tắc: billing/config.choBaoMay (Rules Z12 — MẶC ĐỊNH BẬT; ghi false là máy chủ chối mọi lệnh báo về) ── */
+try{ CONG_TAC.push(["choBaoMay", "Nhận máy khách báo về (6 app)", "Cân Gà Pro · Gà Nòi QT · Cafe · TrọSafe · NhàXe · Xe HĐ báo bản đang chạy, lần mở app cuối, máy gì về kho may_app (mỗi máy tối đa 1 lần / 6 giờ · Rules Z12). Tắt khi bị bơm rác cho tốn tiền Firestore — app khách vẫn chạy y như cũ, chỉ thôi báo về (bảng phiên bản 6 app dừng ở lần báo cuối).", v => v !== false, false]); }catch(e){ console.warn("[5.5.2] công tắc báo về:", e); }
+Object.assign(ACT, {
+  "q10-ban-cn": async b => {
+    const a = b.dataset.app, loai = b.dataset.loai === "chua" ? "chua" : "cu";
+    const x = QUET.ban && QUET.ban.apps && QUET.ban.apps[a]; if(!x) return bao("Chưa quét — bấm Quét lại");
+    const uids = [...new Set((loai === "chua" ? x.chuaBao : x.cu).map(r => r.uid))];
+    if(!uids.length) return bao("Không có máy nào cần bật");
+    if(!(await hoi({ tieuDe:`Bật thanh cập nhật · ${x.ten}`, noiDung: (loai === "chua"
+        ? `Hiện thanh "Có bản mới" cho ${uids.length} khách ${x.ten} còn hạn mà chưa báo về (đang chạy bản trước ${Q10_BAN_DAU[a]}, hoặc chưa mở app).`
+        : `Hiện thanh "Có bản mới" trên ${uids.length} máy ${x.ten} đang chạy bản cũ (bản mới nhất: ${x.moiNhat}).`)
+        + `\n\nThanh hiện ở mọi app của các tài khoản này; khách bấm Cập nhật là lên bản mới, dữ liệu giữ nguyên.`, nutOk:"Bật" }))) return;
+    await chay(b, async () => { const n = await batCapNhat(uids); bao(`Đã bật cho ${n} tài khoản`); await taiLai(true); });
+  },
+  "q10-hoi-tham": async b => {
+    const a = b.dataset.app, x = QUET.ban && QUET.ban.apps && QUET.ban.apps[a], ds = x ? x.im : [];
+    if(!ds.length) return bao("Không có khách nào cần hỏi thăm");
+    if(!(await hoi({ tieuDe:`Nhắn hỏi thăm · ${x.ten}`, noiDung:`Gửi ${ds.length} tin hỏi thăm vào app các khách đang trả tiền ${x.ten} mà lâu không mở app?\n\nVí dụ: ${q10TinHoiTham(ds[0])}`, nutOk:`Gửi ${ds.length} tin` }))) return;
+    await chay(b, async () => { const n = await guiTinRieng(ds.map(r => ({ uid:r.uid, text: q10TinHoiTham(r) })), "info");
+      bao(`Đã gửi ${n} tin hỏi thăm`); await taiLai(true); }, "Đang gửi…");
+  }
+});
+/* ══════════════════════════ HẾT [5.5.2] ══════════════════════════ */
 Object.assign(ACT, {
 });
 </script>
@@ -10074,7 +10398,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.5.1";
+const APP_ID = "admin", APP_VERSION = "5.5.2";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
