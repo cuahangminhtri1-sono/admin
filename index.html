@@ -447,9 +447,9 @@ const CFG = {
   ten:{ sono:"Sổ Nợ", sono_pos:"Bán hàng (POS)", sono_cn:"Chi nhánh thêm", sono_cn_fnb:"Chi nhánh · F&B",
         sono_cn_fs:"Chi nhánh · Thời trang", sono_cn_rm:"Chi nhánh · Karaoke/Spa", sono_cn_kg:"Chi nhánh · Cân ký",
         sono_fnb:"Gói F&B", sono_fs:"Gói Thời trang", sono_rm:"Gói Karaoke/Spa", sono_kg:"Gói Cân ký",
-        sono_qr:"Gói Bán online", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC" },   /* [5.5.3] Gà Nòi QTC MIỄN PHÍ: chỉ có tên — không nằm trong apps / oGia (không giá, không bán, không gia hạn) */
+        sono_qr:"Gói Bán online", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC" },   /* [5.6.1] Gà Nòi QTC (kho MINH-TRI) tính phí như Gà Nòi QT — có trong apps + oGia (bỏ kiểu miễn phí của 5.5.3) */
   apps:["sono","sono_pos","sono_cn","sono_cn_fnb","sono_cn_fs","sono_cn_rm","sono_cn_kg",
-        "sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr","cafe","tro","xe","hd","canga","ganoi"],
+        "sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr","cafe","tro","xe","hd","canga","ganoi","qtc"],
   /* Tên ô giá và giá mặc định — chép đúng priceFor() của các app khách.
      Sai tên ô là app khách đọc ra 0đ, khách quét QR ra số tiền 0.
      [3.1] 4 gói ngành + Đơn QR: app khách CHỈ đọc đúng ô của gói, KHÔNG lùi về giá Sổ Nợ.
@@ -466,15 +466,17 @@ const CFG = {
          /* [5.3] Cân Gà Pro (kho can-ga-pro): app khách CHỈ đọc priceCanga (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          canga:["priceCanga","",0],
          /* [5.4] Gà Nòi QT bản bán (kho GA-NOI): app khách CHỈ đọc priceGanoi (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
-         ganoi:["priceGanoi","",0] },
+         ganoi:["priceGanoi","",0],
+         /* [5.6.1] Gà Nòi QTC (kho MINH-TRI): app khách CHỈ đọc priceQtc (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
+         qtc:["priceQtc","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.0"
+  ver:"5.6.1"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
   { ten:"Chi nhánh thêm (bán theo suất)", apps:["sono_cn","sono_cn_fnb","sono_cn_fs","sono_cn_rm","sono_cn_kg"] },
   { ten:"Gói ngành & Bán online", apps:["sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr"] },
-  { ten:"App khác", apps:["cafe","tro","xe","hd","canga","ganoi"] }
+  { ten:"App khác", apps:["cafe","tro","xe","hd","canga","ganoi","qtc"] }
 ];
 /* KHUYẾN MÃI mặc định: mua 12 tháng TẶNG 2 (thu tiền 10) — y hệt KM_GIA_HAN của app khách.
    Có billing/info.kmGiaHan thì thay TRỌN bảng (app khách đọc cùng nguồn nên hai bên luôn khớp). */
@@ -835,7 +837,7 @@ function emailCua(uid){
 function tt(l){
   if(!l) return { ma:"chua", ten:"Chưa cấp", lop:"" };
   if(l.active === false) return { ma:"khoa", ten:"Đang khoá", lop:"xau" };
-  if(l.mienPhi === true && l.vinhVien === true) return { ma:"mien", ten:"Miễn phí", lop:"ok" };   /* [5.5.3] Gà Nòi QTC dùng MIỄN PHÍ không thời hạn — không phải khách trả tiền / vĩnh viễn */
+  if(l.mienPhi === true && l.vinhVien === true) return { ma:"het", ten:"Miễn phí cũ · đã ngưng", lop:"xau", mienCu:true };   /* [5.6.1] giấy phép MIỄN PHÍ đời Gà Nòi QTC 19-20 — QTC nay tính phí: app QTC21 chặn (phải mua gói), Việc cần làm có nút thu hồi */
   const h = hanRules(l.paidUntil);
   if(l.vinhVien === true) return { ma:"vv", ten:"Vĩnh viễn", lop:"ok", lai: h != null };
   if(h == null){
@@ -847,7 +849,7 @@ function tt(l){
   if(l.trial === true) return { ma:"thu", ten: con === 0 ? "Dùng thử, hết hôm nay" : `Dùng thử, còn ${con} ngày`, lop:"canh", con, han:d };
   return { ma:"tra", ten: con === 0 ? "Hết hạn hôm nay" : `Còn ${con} ngày`, lop: con <= 7 ? "canh" : "ok", con, han:d };
 }
-const conHan = l => ["vv","tra","thu","mien"].includes(tt(l).ma);   /* [5.5.3] + "mien": Gà Nòi QTC miễn phí vẫn là đang dùng được */
+const conHan = l => ["vv","tra","thu"].includes(tt(l).ma);
 const suatCua = l => laCN(l && l.app) ? Math.max(1, Math.floor(num(l.qty)) || 1) : 1;
 
 /* ─────────── GOM THEO KHÁCH ─────────── */
@@ -868,7 +870,6 @@ function khach(){
     k.T = T;
     k.dangTra = T.filter(x => x.t.ma === "tra").length;
     k.vv      = T.filter(x => x.t.ma === "vv").length;
-    k.mien    = T.filter(x => x.t.ma === "mien").length;   /* [5.5.3] Gà Nòi QTC miễn phí */
     k.thu     = T.filter(x => x.t.ma === "thu").length;
     k.het     = T.filter(x => x.t.ma === "het").length;
     k.khoa    = T.filter(x => x.t.ma === "khoa").length;
@@ -883,7 +884,6 @@ function tomTat(k){
   const p = [];
   if(k.dangTra) p.push(`${k.dangTra} gói đang trả`);
   if(k.vv) p.push(`${k.vv} vĩnh viễn`);
-  if(k.mien) p.push(`${k.mien} miễn phí`);   /* [5.5.3] */
   if(k.thu) p.push(`${k.thu} dùng thử`);
   if(k.het) p.push(`${k.het} hết hạn`);
   if(k.khoa) p.push(`${k.khoa} bị khoá`);
@@ -1050,7 +1050,7 @@ function radar(){
   them("vua","dai","Hạn dài bất thường (trên 13 tháng)","Thường do gõ nhầm năm khi đặt hạn tay.",
     dai.map(l => ({ uid:l.uid, t:emailCua(l.uid)||l.uid, d:`${tenApp(l.app)} · tới ${ngayVN(l.paidUntil)}` })));
 
-  const la = LIC.filter(l => !CFG.apps.includes(l.app) && l.app !== "qtc");   /* [5.5.3] qtc = Gà Nòi QTC miễn phí — có thật, không bán */
+  const la = LIC.filter(l => !CFG.apps.includes(l.app));
   them("vua","la","Giấy phép mã lạ","Không thuộc sản phẩm nào đang bán.", la.map(l => ({ uid:l.uid, t:emailCua(l.uid)||l.uid, d:`Mã: ${l.app}` })));
 
   const khongSo = LIC.filter(l => tt(l).ma === "tra" && !PAY.some(p => p.uid === l.uid && p.app === l.app)
@@ -2057,7 +2057,7 @@ async function napShopHoSo(t){
   if(TAM.includes(t)) veHoSo(t);
 }
 function hoGiayPhep(S, k){
-  const coKhac = k.lic.some(l => ["cafe","tro","xe","hd","canga","ganoi"].includes(l.app));
+  const coKhac = k.lic.some(l => ["cafe","tro","xe","hd","canga","ganoi","qtc"].includes(l.app));
   const gr = CFG.apps.filter(a => giaRieng(S.uid, a));
   return `<div class="nhom">` + dongHtml({ the:"button", act:"mo-gia-rieng", data:`data-uid="${esc(S.uid)}"`, ic:"tien", lop: gr.length ? "dong-c" : "",
       t:"Giá riêng cho khách này", d: gr.length ? esc(gr.map(a => `${tenApp(a)} ${tienD(giaRieng(S.uid, a))}`).join(" · ")) : "Chưa đặt — đang dùng bảng giá chung", mui:true }) + `</div>`
@@ -2066,6 +2066,7 @@ function hoGiayPhep(S, k){
       const l = licCua(S.uid, a), x = tt(l);
       const d = !l ? `Chưa cấp · ${tienD(giaCua(S.uid, a))}/tháng${giaRieng(S.uid, a) ? " (giá riêng)" : ""}`
         : x.ma === "vv" ? "Không thời hạn" + (x.lai ? " · còn ghi ngày " + ngayVN(l.paidUntil) : "")
+        : x.mienCu ? "Bản miễn phí cũ đã ngưng (Gà Nòi QTC nay tính phí) — khách mở app thấy màn mua gói"   /* [5.6.1] */
         : x.han ? `Hạn ${ngayVN(x.han)}${l.trial ? " · dùng thử" : ""}` : (x.ma === "sai" ? `Hạn lưu sai kiểu: ${esc(String(l.paidUntil))}` : "Chưa có ngày hết hạn");
       return dongHtml({ the:"button", act:"cap", data:`data-uid="${esc(S.uid)}" data-app="${a}"`,
         t: esc(tenApp(a)) + (laCN(a) && l ? ` · ${suatCua(l)} suất` : ""), d: esc(d),
@@ -2391,7 +2392,7 @@ function goiTuND(sau){
   const s = String(sau || "").slice(0, 18);
   const bang = [["sonocnfnb","sono_cn_fnb"],["sonocnfs","sono_cn_fs"],["sonocnrm","sono_cn_rm"],["sonocnkg","sono_cn_kg"],
     ["cnfnb","sono_cn_fnb"],["cnfs","sono_cn_fs"],["cnrm","sono_cn_rm"],["cnkg","sono_cn_kg"],
-    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["canga","canga"],["ganoi","ganoi"]];
+    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["canga","canga"],["ganoi","ganoi"],["qtc","qtc"]];
   for(const [k,a] of bang) if(s.indexOf(k) === 0) return a;
   if(/^(sono)?cn\d/.test(s)) return "sono_cn";
   return "";
@@ -2613,10 +2614,10 @@ function dsNhan(loc){
   return uids.filter(u => {
     const ls = licsCua(u), ma = ls.map(l => tt(l).ma);
     if(loc === "tat") return true;
-    if(loc === "con") return ma.some(m => ["vv","tra","thu","mien"].includes(m));   /* [5.5.3] + mien */
+    if(loc === "con") return ma.some(m => ["vv","tra","thu"].includes(m));
     if(loc === "tra") return ma.some(m => m === "tra" || m === "vv");
     if(loc === "thu") return ma.includes("thu");
-    if(loc === "het") return !ma.some(m => ["vv","tra","thu","mien"].includes(m));   /* [5.5.3] + mien */
+    if(loc === "het") return !ma.some(m => ["vv","tra","thu"].includes(m));
     return false;
   });
 }
@@ -4593,7 +4594,6 @@ function tomTatUid(u){
   const T = LIC.filter(l => l.uid === u).map(l => tt(l).ma), dem = m => T.filter(x => x === m).length, p = [];
   if(dem("tra")) p.push(`${dem("tra")} gói đang trả`);
   if(dem("vv")) p.push(`${dem("vv")} vĩnh viễn`);
-  if(dem("mien")) p.push(`${dem("mien")} miễn phí`);   /* [5.5.3] */
   if(dem("thu")) p.push(`${dem("thu")} dùng thử`);
   if(dem("het")) p.push(`${dem("het")} hết hạn`);
   if(dem("khoa")) p.push(`${dem("khoa")} bị khoá`);
@@ -5078,7 +5078,7 @@ function v4VeMuc(t){
 /* ─────────── 5. PHỄU KHÁCH MỚI 30 NGÀY (màn Hôm nay) ─────────── */
 function v4Pheu(){
   try{
-    const ks = khach().filter(k => k.tao && (Date.now() - k.tao) < 30 * 864e5 && !v4LaToi(k.uid) && !q11ChiQtc(k.uid));   /* [5.5.3] bỏ tài khoản chỉ dùng Gà Nòi QTC miễn phí */
+    const ks = khach().filter(k => k.tao && (Date.now() - k.tao) < 30 * 864e5 && !v4LaToi(k.uid));
     if(!ks.length) return "";
     const daTra = k => k.pay.some(p => pTien(p) > 0);
     const tra = ks.filter(daTra).length, thu = ks.filter(k => !daTra(k) && (k.thu > 0 || k.vv > 0)).length, roi = ks.length - tra - thu;
@@ -7380,7 +7380,7 @@ function q6MoHopThu(loc){
 }
 function q6TrangThaiKhach(uid, tieuDe){   /* [5.3] cuộc hỏi gửi từ app Cân Gà Pro (tiêu đề "[Cân Gà Pro] …") ⇒ xét gói canga · [5.4] "[Gà Nòi QT] …" ⇒ gói ganoi */
   try{ const ap = q9AppTieuDe(tieuDe); const ls = licsCua(uid).filter(l => ap === "sono" ? String(l.app).indexOf("sono") === 0 : l.app === ap);   /* [5.5.1] đủ 7 app */ if(!ls.length) return "";
-    const m = ls.map(l => tt(l).ma); return m.includes("tra") || m.includes("vv") ? "đang trả tiền" : m.includes("thu") ? "đang dùng thử" : m.includes("mien") ? "dùng miễn phí" : ap === "qtc" && m.includes("khoa") ? "đang khoá" : "hết hạn"; }catch(e){ return ""; }   /* [5.5.3] Gà Nòi QTC */
+    const m = ls.map(l => tt(l).ma); return m.includes("tra") || m.includes("vv") ? "đang trả tiền" : m.includes("thu") ? "đang dùng thử" : "hết hạn"; }catch(e){ return ""; }
 }
 function q6DongCuoc(x){
   const chua = x.moiKhach === true && x.tt !== "xong";
@@ -8654,7 +8654,6 @@ function q8TinhMoi(now){
   new Set([...Object.keys(ACC), ...Object.keys(SGN)]).forEach(u => {
     const d = ngay((ACC[u] || {}).createdAt) || ngay((SGN[u] || {}).createdAt); if(!d) return;
     if(String(emailCua(u) || "").toLowerCase() === admin) return;
-    if(q11ChiQtc(u)) return;   /* [5.5.3] tài khoản chỉ dùng Gà Nòi QTC miễn phí: không tính vào chuyển đổi trả tiền */
     T.dk.push({ u, t: d.getTime(), tra: traDau.get(u) || null });
   });
   const chin = T.dk.filter(x => x.t >= now - 120 * Q8.NGAY && x.t < now - 30 * Q8.NGAY);
@@ -10020,10 +10019,10 @@ try{
       const ls = licsCua(u).filter(l => q9HopApp(l, a)); if(!ls.length) return false;
       const ma = ls.map(l => tt(l).ma);
       if(loc === "tat") return true;
-      if(loc === "con") return ma.some(m => ["vv","tra","thu","mien"].includes(m));   /* [5.5.3] + mien */
+      if(loc === "con") return ma.some(m => ["vv","tra","thu"].includes(m));
       if(loc === "tra") return ma.some(m => m === "tra" || m === "vv");
       if(loc === "thu") return ma.includes("thu");
-      if(loc === "het") return !ma.some(m => ["vv","tra","thu","mien"].includes(m));   /* [5.5.3] + mien */
+      if(loc === "het") return !ma.some(m => ["vv","tra","thu"].includes(m));
       return false;
     });
   };
@@ -10397,192 +10396,6 @@ Object.assign(ACT, {
   }
 });
 /* ══════════════════════════ HẾT [5.5.2] ══════════════════════════ */
-/* ══════════════════════════ [5.5.3] GÀ NÒI QTC (kho MINH-TRI) — QUẢN LÝ 100%, KHÔNG THU PHÍ (Rules Z13) ══════════════════════════
-   Gà Nòi QTC bản 2026-11-27-QTC19 có cổng tài khoản y Gà Nòi QT nhưng MIỄN PHÍ: tài khoản mới tự mở giấy phép
-   accounts/{uid}/lic/qtc { active:true, vinhVien:true, mienPhi:true } ⇒ tt() = "Miễn phí" (không phải khách trả tiền / vĩnh viễn).
-   Quản trị:
-     • Hồ sơ khách → Giấy phép: nhóm "Gà Nòi QTC · miễn phí" — Mở dùng miễn phí · Khoá · Mở khoá · Chặn (không giá, không gia hạn,
-       không ghi sổ thu). "Khoá tất cả" của hồ sơ khoá cả Gà Nòi QTC.
-     • Khách: lọc "Miễn phí (QTC)" · tóm tắt "1 miễn phí" · KHÔNG tính vào khách trả tiền, giữ chân, phễu khách mới, chuyển đổi.
-     • Tin vào app · thanh "Có bản mới" · buộc đăng xuất · hộp thư "[Gà Nòi QTC] …" · máy báo về (may_app/{uid}__qtc) · lỗi app=qtc ·
-       Thông báo toàn hệ (lọc "Gà Nòi QTC") · Trạm phát hành + Khám tổng quát (trang /MINH-TRI/) — y như các app kia.
-     • Công tắc billing/config.choQtc (MẶC ĐỊNH BẬT): tắt ⇒ tài khoản mới chờ bạn mở; Việc cần làm báo số người chờ + mở cả nhóm 1 lần.
-   Tiền tố q11. Móc bằng bọc hàm (hoGiayPhep · locKhach · viecCanLam · q5Kham · q8Hoi) + ACT.cap (giấy phép qtc KHÔNG mở màn gia hạn). */
-let _q11 = { k:"", s:null };
-/* tài khoản CHỈ dùng Gà Nòi QTC (miễn phí): không giấy phép app nào khác, chưa trả đồng nào — nhớ theo lần nạp số liệu */
-function q11DsChiQtc(){
-  const k = LUC_NAP + "|" + LIC.length + "|" + PAY.length + "|" + Object.keys(SGN).length;
-  if(_q11.k === k && _q11.s) return _q11.s;
-  const khac = new Set(), co = new Set(), tra = new Set();
-  LIC.forEach(l => (l.app === "qtc" ? co : khac).add(l.uid));
-  PAY.forEach(p => { if(p.uid && pTien(p) > 0) tra.add(p.uid); });
-  Object.keys(SGN).forEach(u => { if(String((SGN[u] || {}).app || "") === "qtc") co.add(u); });
-  const s = new Set([...co].filter(u => !khac.has(u) && !tra.has(u)));
-  _q11 = { k, s }; return s;
-}
-function q11ChiQtc(uid){ try{ return q11DsChiQtc().has(uid); }catch(e){ return false; } }
-/* người CHỜ MỞ Gà Nòi QTC: đăng ký trong QTC (signups.app = qtc) hoặc máy QTC đã báo về, mà chưa có giấy phép qtc.
-   Công tắc tự mở đang BẬT ⇒ chỉ kể người chờ quá 10 phút (tài khoản vừa tạo mất vài giây để tự mở). */
-function q11Cho(){
-  const co = new Set(LIC.filter(l => l.app === "qtc").map(l => l.uid)), ds = new Map();
-  Object.keys(SGN).forEach(u => { const s = SGN[u] || {}; if(String(s.app || "") === "qtc" && !co.has(u)) ds.set(u, ngay(s.createdAt)); });
-  try{ ((Q10 && Q10.ds) || []).forEach(r => { if(r && r.app === "qtc" && r.uid && !co.has(r.uid) && !ds.has(r.uid)) ds.set(r.uid, r.atMs ? new Date(r.atMs) : null); }); }catch(e){}
-  const tuMo = CFGDB.choQtc !== false, now = Date.now();
-  return [...ds.entries()].filter(([u, d]) => !v4LaToi(u) && !(tuMo && d && now - d < 10 * 60e3))
-    .map(([uid, d]) => ({ uid, d, email: emailCua(uid) || uid })).sort((a, b) => ((b.d || 0) - (a.d || 0)));
-}
-const q11Lic = khoa => sach({ app:"qtc", vinhVien:true, mienPhi:true, active: !khoa, trial:false, paidUntil:null,
-  capNhat:new Date(), updatedAt:new Date(), lichSu: arrayUnion(buoc(khoa ? "chan_qtc" : "mo_mien_phi")) });
-async function datMienPhi(uid, khoa){
-  await setDoc(doc(fdb,"accounts",uid,"lic","qtc"), q11Lic(!!khoa), { merge:true });
-}
-try{ Object.assign(TEN_VIEC, { mo_mien_phi:"Mở dùng miễn phí", chan_qtc:"Chặn Gà Nòi QTC" }); }catch(e){}
-/* ── Hồ sơ khách → Giấy phép: nhóm "Gà Nòi QTC · miễn phí" ── */
-function q11Khoi(S){
-  const l = licCua(S.uid, "qtc"), x = tt(l), sg = SGN[S.uid] || {}, U = `data-uid="${esc(S.uid)}"`;
-  let d, nut;
-  if(!l){
-    d = String(sg.app || "") === "qtc" ? `Chưa mở — tạo tài khoản trong Gà Nòi QTC${ngay(sg.createdAt) ? " " + lauRoi(sg.createdAt) : ""}${CFGDB.choQtc === false ? " · đang chờ bạn mở (công tắc tự mở đang TẮT)" : ""}` : "Chưa mở";
-    nut = `<button class="nut chinh" data-act="q11-mo" ${U}>${ic("mo")}Mở dùng miễn phí</button><button class="nut nguy" data-act="q11-chan" ${U}>${ic("khoa")}Chặn</button>`;
-  } else if(x.ma === "khoa"){
-    d = "Đang khoá — khách mở app thấy màn khoá, vẫn nhắn / gọi được cho bạn. Dữ liệu đàn gà còn nguyên.";
-    nut = `<button class="nut chinh" data-act="q11-khoa" data-mo="1" ${U}>${ic("mo")}Mở khoá</button>`;
-  } else if(x.ma === "mien"){
-    d = `Miễn phí · không thời hạn${ngay(l.startedAt) ? " · mở từ " + ngayVN(l.startedAt) : ""}`;
-    nut = `<button class="nut nguy" data-act="q11-khoa" data-mo="0" ${U}>${ic("khoa")}Khoá</button>`;
-  } else {
-    d = `${x.ten} — chưa đúng kiểu miễn phí (bấm Mở dùng miễn phí để sửa)`;
-    nut = `<button class="nut chinh" data-act="q11-mo" ${U}>${ic("mo")}Mở dùng miễn phí</button><button class="nut nguy" data-act="q11-khoa" data-mo="0" ${U}>${ic("khoa")}Khoá</button>`;
-  }
-  return mucHtml("Gà Nòi QTC · miễn phí") + `<div class="nhom">` + dongHtml({ ic:"qua", lop: x.ma === "khoa" ? "do-c" : x.ma === "mien" ? "la-c" : "dong-c",
-      t:"Gà Nòi QTC", d: esc(d), ph: l ? chip(x.ten, x.lop) : chip("Chưa mở", "") }) + `</div><div class="hang-nut" style="margin-top:8px">${nut}</div>`;
-}
-try{
-  const _q11HoGP = hoGiayPhep;
-  hoGiayPhep = function(S, k){
-    let h = _q11HoGP.apply(this, arguments);
-    try{
-      if(!(licCua(S.uid, "qtc") || String((SGN[S.uid] || {}).app || "") === "qtc" || S.hienKhac)) return h;
-      const khoi = q11Khoi(S);
-      for(const moc of ['<button class="nut rong" style="margin-top:10px" data-act="ho-hien-khac">', '<div class="hang-nut" style="margin-top:14px">', '<button class="nut nguy rong" style="margin-top:8px" data-act="khoa-thu"']){
-        const i = h.indexOf(moc); if(i >= 0) return h.slice(0, i) + khoi + h.slice(i);
-      }
-      return h + khoi;
-    }catch(e){ console.warn("[5.5.3] hồ sơ — Gà Nòi QTC:", e); return h; }
-  };
-}catch(e){ console.warn("[5.5.3] móc hồ sơ — Gà Nòi QTC:", e); }
-/* ── Khách: bộ lọc "Miễn phí (QTC)" ── */
-try{ LOC_DS.push(["mien", "Miễn phí (QTC)"]); }catch(e){}
-try{
-  const _q11Loc = locKhach;
-  locKhach = function(k, loc){ if(loc === "mien") return !!k && (k.mien || 0) > 0; return _q11Loc.apply(this, arguments); };
-}catch(e){ console.warn("[5.5.3] lọc khách:", e); }
-/* ── Tài khoản chờ mở: tấm danh sách + mở cả nhóm ── */
-function q11MoCho(){
-  const t = moTam({ tieuDe:"Gà Nòi QTC · tài khoản chờ mở", lamMoi: () => q11VeCho(t) });
-  t.S = { q11cho:true }; q11VeCho(t); return t;
-}
-function q11VeCho(t){
-  const ds = q11Cho(), tat = CFGDB.choQtc === false;
-  t.than.innerHTML = (tat
-      ? `<div class="bao canh" style="margin-top:0">Công tắc <b>Gà Nòi QTC: tài khoản mới tự dùng</b> đang TẮT — tài khoản mới chờ bạn mở. Bật lại ở Cài đặt → Công tắc thu tiền.</div>`
-      : `<div class="bao ngoc" style="margin-top:0">Công tắc tự mở đang BẬT mà có người chưa được mở quá 10 phút ⇒ khách chưa mở lại app từ lúc bạn bật công tắc, hoặc máy chủ chưa Publish Firestore Rules Z13 (app khách báo “Máy chủ chưa mở Gà Nòi QTC”). Mở tay ngay dưới cho chắc.</div>`)
-    + (ds.length ? `<div class="nhom">${ds.slice(0, 200).map(x => dongHtml({ the:"button", act:"mo-khach", data:`data-uid="${esc(x.uid)}"`, ic:"khach", lop:"dong-c",
-        t: esc(x.email), d: esc(x.d ? "tạo tài khoản " + lauRoi(x.d) : "chưa rõ ngày tạo"), mui:true })).join("")}</div>` : `<div class="nhom">${trong("Không có ai chờ", "Mọi tài khoản Gà Nòi QTC đã được mở.")}</div>`);
-  t.chan.innerHTML = ds.length ? `<button class="nut chinh" data-act="q11-mo-het">${ic("mo")}Mở miễn phí cho ${ds.length} người</button>` : "";
-}
-Object.assign(ACT, {
-  "q11-mo": async b => {
-    const uid = b.dataset.uid, l = licCua(uid, "qtc");
-    if(!(await hoi({ tieuDe:"Mở Gà Nòi QTC miễn phí", noiDung:`Cho ${emailCua(uid) || uid} dùng Gà Nòi QTC MIỄN PHÍ, không thời hạn?\n\nKhông thu tiền, không ghi sổ thu. Khách đang mở app thì tự vào ngay.${l && tt(l).ma === "khoa" ? "\n\nTài khoản này đang bị khoá — mở xong là hết khoá." : ""}`, nutOk:"Mở miễn phí" }))) return;
-    await chay(b, async () => { await datMienPhi(uid, false); await ghiChung("mo_mien_phi", { ghi:"Gà Nòi QTC" }, uid, "qtc"); bao("Đã mở Gà Nòi QTC miễn phí"); await taiLai(true); });
-  },
-  "q11-chan": async b => {
-    const uid = b.dataset.uid;
-    if(!(await hoi({ tieuDe:"Chặn Gà Nòi QTC", noiDung:`Không cho ${emailCua(uid) || uid} dùng Gà Nòi QTC?\n\nKhách mở app thấy màn khoá, vẫn nhắn / gọi được cho bạn. Muốn cho dùng lại thì bấm Mở khoá.`, nutOk:"Chặn", nguy:true }))) return;
-    await chay(b, async () => { await datMienPhi(uid, true); await ghiChung("chan_qtc", { ghi:"Gà Nòi QTC" }, uid, "qtc"); bao("Đã chặn Gà Nòi QTC"); await taiLai(true); });
-  },
-  "q11-khoa": async b => {
-    const uid = b.dataset.uid, mo = b.dataset.mo === "1", ai = emailCua(uid) || uid;
-    if(!(await hoi({ tieuDe: mo ? "Mở khoá Gà Nòi QTC" : "Khoá Gà Nòi QTC",
-        noiDung: mo ? `Mở khoá Gà Nòi QTC cho ${ai}? Khách đang mở app thì tự vào lại ngay.`
-                    : `Khoá Gà Nòi QTC của ${ai}?\n\nApp của khách che lại NGAY (kể cả đang mở), thông báo nhắc lịch dừng. Dữ liệu đàn gà vẫn còn nguyên; khách nhắn / gọi được cho bạn.`,
-        nutOk: mo ? "Mở khoá" : "Khoá", nguy: !mo }))) return;
-    await chay(b, async () => { await doiKhoa(uid, "qtc", mo); await ghiChung(mo ? "mo_khoa" : "khoa", { ghi:"Gà Nòi QTC" }, uid, "qtc"); bao(mo ? "Đã mở khoá Gà Nòi QTC" : "Đã khoá Gà Nòi QTC"); await taiLai(true); });
-  },
-  "q11-cho": () => q11MoCho(),
-  "q11-mo-het": async b => {
-    const ds = q11Cho(); if(!ds.length) return bao("Không có ai chờ");
-    if(!(await hoi({ tieuDe:"Mở Gà Nòi QTC cả nhóm", noiDung:`Mở Gà Nòi QTC MIỄN PHÍ, không thời hạn cho ${ds.length} tài khoản đang chờ?\n\nKhách đang mở app thì tự vào ngay.`, nutOk:`Mở ${ds.length} người` }))) return;
-    await chay(b, async () => {
-      for(let i = 0; i < ds.length; i += 400){ const bt = writeBatch(fdb); ds.slice(i, i + 400).forEach(x => bt.set(doc(fdb,"accounts",x.uid,"lic","qtc"), q11Lic(false), { merge:true })); await bt.commit(); }
-      await ghiChung("mo_mien_phi", { ghi:`Gà Nòi QTC · ${ds.length} tài khoản` }, "", "qtc");
-      bao(`Đã mở Gà Nòi QTC cho ${ds.length} tài khoản`); const t = tamCua(b); if(t) dongTam(t); await taiLai(true);
-    }, "Đang mở…");
-  }
-});
-/* giấy phép qtc KHÔNG mở màn gia hạn / ghi sổ thu (QTC không thu tiền) ⇒ đưa về hồ sơ khách, tab Giấy phép */
-try{ const _q11Cap = ACT.cap; ACT.cap = b => (b && b.dataset && b.dataset.app === "qtc") ? moHoSo(b.dataset.uid, "gp") : _q11Cap(b); }catch(e){ console.warn("[5.5.3] móc cấp giấy phép:", e); }
-/* ── Việc cần làm: tài khoản Gà Nòi QTC chờ mở ── */
-try{
-  const _q11Viec = viecCanLam;
-  viecCanLam = function(){
-    const v = _q11Viec.apply(this, arguments);
-    try{
-      if(!Array.isArray(v)) return v;
-      const ds = q11Cho(); if(!ds.length) return v;
-      const tat = CFGDB.choQtc === false;
-      v.push({ ic:"khach", lop: tat ? "dong-c" : "do-c", t: esc(`${ds.length} tài khoản Gà Nòi QTC chờ mở`),
-        d: tat ? "Công tắc tự mở đang TẮT — mở miễn phí cho từng người hoặc cả nhóm" : "Công tắc tự mở đang BẬT mà chưa mở được — khách chưa mở lại app, hoặc máy chủ chưa Publish Rules Z13",
-        ph:`<button class="nut nho chinh" data-act="q11-cho">Xem</button>` });
-    }catch(e){ console.warn("[5.5.3] việc cần làm:", e); }
-    return v;
-  };
-}catch(e){ console.warn("[5.5.3] móc việc cần làm:", e); }
-/* ── Khám tổng quát: nhóm "Gà Nòi QTC (miễn phí)" ── */
-try{
-  const _q11Kham = q5Kham;
-  q5Kham = async function(){
-    const r = await _q11Kham.apply(this, arguments);
-    try{
-      const them = (ten, tt_, chi, nut) => r.K.push({ nhom:"Gà Nòi QTC (miễn phí)", ten, tt: tt_, chi: String(chi || ""), nut: nut || null });
-      const L = LIC.filter(l => l.app === "qtc"), mien = L.filter(l => tt(l).ma === "mien").length, khoa = L.filter(l => tt(l).ma === "khoa").length, cho = q11Cho();
-      them("Công tắc tự mở tài khoản mới (choQtc)", CFGDB.choQtc === false ? "canh" : "ok", CFGDB.choQtc === false ? "đang TẮT — tài khoản mới chờ bạn mở" : "đang bật — tài khoản mới tự dùng miễn phí",
-        CFGDB.choQtc === false ? { act:"nav", data:'data-v="caidat"', chu:"Mở công tắc" } : null);
-      them("Người dùng", L.length ? "ok" : "bo", L.length ? `${mien} đang dùng miễn phí · ${khoa} đang khoá${L.length - mien - khoa > 0 ? ` · ${L.length - mien - khoa} giấy phép kiểu khác` : ""}` : "chưa có ai dùng");
-      them("Tài khoản chờ mở", cho.length ? "canh" : "ok", cho.length ? `${cho.length} tài khoản${CFGDB.choQtc === false ? "" : " — công tắc đang BẬT mà chưa tự mở được (Rules Z13?)"}` : "không có", cho.length ? { act:"q11-cho", chu:"Xem" } : null);
-    }catch(e){ console.warn("[5.5.3] khám:", e); }
-    return r;
-  };
-}catch(e){ console.warn("[5.5.3] móc khám:", e); }
-/* ── Trợ lý giám đốc: "Gà Nòi QTC có bao nhiêu người dùng?" ── */
-function q11TraLoi(goc){
-  const L = LIC.filter(l => l.app === "qtc"), mien = L.filter(l => tt(l).ma === "mien"), khoa = L.filter(l => tt(l).ma === "khoa").length, cho = q11Cho();
-  const moi7 = mien.filter(l => { const d = ngay(l.startedAt) || ngay(l.capNhat); return d && Date.now() - d < 7 * 864e5; }).length;
-  const x = QUET.ban && QUET.ban.apps && QUET.ban.apps.qtc;
-  const ds = (cho.length ? cho.slice(0, 8).map(c => q8DongKhach(c.uid, "chờ mở" + (c.d ? " · tạo " + lauRoi(c.d) : "")))
-    : mien.slice().sort((a, b) => ((ngay(b.startedAt) || 0) - (ngay(a.startedAt) || 0))).slice(0, 8).map(l => q8DongKhach(l.uid, "dùng miễn phí" + (ngay(l.startedAt) ? " từ " + ngayVN(l.startedAt) : ""))));
-  return { q: goc, t: `Gà Nòi QTC (miễn phí, không thu tiền): ${mien.length} người đang dùng · ${khoa} đang khoá · ${cho.length} tài khoản chờ mở · ${moi7} người mới 7 ngày qua`
-      + (x ? ` · ${x.rows.length} máy báo về (bản mới nhất ${x.moiNhat || "—"}${x.cu.length ? `, ${x.cu.length} máy bản cũ` : ""})` : "")
-      + `.\nCông tắc tự mở tài khoản mới: ${CFGDB.choQtc === false ? "TẮT (tài khoản mới chờ bạn mở)" : "BẬT"}.`,
-    ds, nut: cho.length ? [{ act:"q11-cho", chu:"Tài khoản chờ mở" }] : [] };
-}
-try{
-  const _q11Hoi = q8Hoi;
-  q8Hoi = function(cau){
-    try{
-      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
-      if(goc && /\bga noi qtc\b|\bqtc\b/.test(n) && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))
-        && !/\bban cu\b|\bphien ban\b|\bban moi nhat\b|\bchua cap nhat\b|\bchua len ban\b|\bdang chay ban\b|\bcap nhat app\b|\blau khong mo\b|\bkhong mo app\b|\bchua mo app\b|\blau khong vao\b|\bkhong vao app\b|\bim lang\b|\bloi\b/.test(n))
-        return q11TraLoi(goc);
-    }catch(e){ console.warn("[5.5.3] trợ lý:", e); }
-    return _q11Hoi.apply(this, arguments);
-  };
-}catch(e){ console.warn("[5.5.3] móc trợ lý:", e); }
-try{ Q8_MAU_HOI.push("Gà Nòi QTC có bao nhiêu người dùng?"); }catch(e){}
-/* ── Cài đặt → Công tắc: billing/config.choQtc (Rules Z13 — MẶC ĐỊNH BẬT; ghi false là tài khoản mới không tự mở được) ── */
-try{ CONG_TAC.push(["choQtc", "Gà Nòi QTC: tài khoản mới tự dùng (miễn phí)", "Bật (mặc định): ai tạo tài khoản trong Gà Nòi QTC là dùng được ngay — miễn phí, không thời hạn, không thu tiền. Tắt: tài khoản MỚI phải chờ bạn mở (Hồ sơ khách → Giấy phép → Gà Nòi QTC → Mở dùng miễn phí; Việc cần làm báo số người chờ). Người đang dùng không bị ảnh hưởng.", v => v !== false, false]); }catch(e){ console.warn("[5.5.3] công tắc Gà Nòi QTC:", e); }
-/* ══════════════════════════ HẾT [5.5.3] ══════════════════════════ */
 /* ══════════════════════════ [5.6.0] 📝 NHẬT KÝ DÙNG APP + 🎬 GHI MÀN HÌNH MÁY KHÁCH (Rules Z14 · kho nk · ghi · ghi_phien · qt_ghi) ══════════════════════════
    8 app (Sổ Nợ SN36 · Cafe CF26 · TrọSafe TS29 · NhàXe NX26 · Xe HĐ HD105 · Cân Gà Pro CGP8 · Gà Nòi QT GNP13 · Gà Nòi QTC QTC20) có khối [GTT]:
      • TẦNG 1 — NHẬT KÝ DÙNG APP (luôn chạy với tài khoản khách): mở app · bấm nút nào · đổi ô chọn · nhập ô nào (không ghi chữ khách gõ)
@@ -11299,6 +11112,128 @@ try{
   CONG_TAC.push(["choGhiMH", "Nhận ghi màn hình từ máy khách", "Bật (mặc định): khi bạn bật ghi cho 1 khách / tất cả shop, máy chủ nhận bản ghi. Tắt: máy chủ chối MỌI bản ghi màn hình ngay lập tức (kể cả đang ghi dở) — dùng khi khẩn cấp.", v => v !== false, false]);
 }catch(e){ console.warn("[5.6.0] công tắc:", e); }
 /* ══════════════════════════ HẾT [5.6.0] ══════════════════════════ */
+/* ══════════════════════════ [5.6.1] GÀ NÒI QTC TÍNH PHÍ NHƯ GÀ NÒI QT (bản 2026-12-03-QTC21 · Firestore Rules Z15) ══════════════════════════
+   Từ 03/12 tối: Gà Nòi QTC (kho MINH-TRI) KHÔNG còn miễn phí — tính phí y như Gà Nòi QT bản bán:
+     • qtc có trong CFG.apps + oGia (ô giá priceQtc — TRỐNG = CHƯA BÁN: khách chỉ thấy "liên hệ chủ phần mềm", không có mã QR)
+       ⇒ Bảng giá · giá riêng · đơn gia hạn · Duyệt / Đặt hạn & ghi sổ · vĩnh viễn · khoá · nhắc hạn… y như mọi app.
+     • Dùng thử Gà Nòi QTC: công tắc billing/config.thuQtc — MẶC ĐỊNH TẮT (Rules Z15: tắt là máy chủ chối mọi giấy phép thử qtc).
+     • Giấy phép MIỄN PHÍ đời QTC19-20 { mienPhi, vinhVien }: tt() = "Miễn phí cũ · đã ngưng" (tính như hết hạn), app QTC21 chặn ⇒
+       khách phải mua gói. Việc cần làm + Khám tổng quát báo số còn lại · nút thu hồi (xoá giấy phép đó — khách về như tài khoản mới).
+       Đặt vĩnh viễn cho người đang giữ giấy phép miễn phí cũ ⇒ xoá luôn cờ mienPhi (không thì vẫn bị coi là miễn phí cũ).
+     • Bỏ hết phần "miễn phí" của 5.5.3 (nút Mở dùng miễn phí / Chặn, lọc Miễn phí (QTC), chờ mở, công tắc choQtc).
+     • Máy chủ quản trị (quantri-4) KHÔNG tự duyệt tiền Gà Nòi QTC (bản máy chủ chưa có giá qtc) ⇒ đơn QTC luôn chờ bạn duyệt tay.
+   Tiền tố q13. Móc bằng bọc hàm (viecCanLam · q5Kham · q8Hoi · datVinhVien) — lỗi gì cũng trả kết quả cũ. */
+const q13MienCu = () => LIC.filter(l => l && l.app === "qtc" && l.mienPhi === true && l.vinhVien === true);
+try{ Object.assign(TEN_VIEC, { thu_hoi_mien_phi_qtc:"Thu hồi Gà Nòi QTC miễn phí cũ" }); }catch(e){}
+/* ── Giấy phép miễn phí cũ: tấm danh sách + thu hồi ── */
+function q13MoMienCu(){
+  const t = moTam({ tieuDe:"Gà Nòi QTC · giấy phép miễn phí cũ", lamMoi: () => q13VeMienCu(t) });
+  t.S = { q13mien:true }; q13VeMienCu(t); return t;
+}
+function q13VeMienCu(t){
+  const ds = q13MienCu();
+  t.than.innerHTML = `<div class="bao canh" style="margin-top:0">Gà Nòi QTC nay <b>tính phí</b> như Gà Nòi QT. Các giấy phép dưới đây tạo hồi QTC còn miễn phí — app QTC21 đã <b>chặn</b> (khách mở app thấy màn mua gói), nhưng giấy phép vẫn nằm trên máy chủ. <b>Thu hồi</b> = xoá giấy phép đó: khách về như tài khoản mới chưa mua, dữ liệu đàn gà của khách KHÔNG mất. Muốn cho ai dùng tiếp thì mở hồ sơ → Giấy phép → Gà Nòi QTC → đặt hạn / vĩnh viễn như app khác.</div>`
+    + (ds.length ? `<div class="nhom">${ds.slice(0, 300).map(l => dongHtml({ the:"button", act:"mo-khach", data:`data-uid="${esc(l.uid)}"`, ic:"khach", lop:"dong-c",
+        t: esc(emailCua(l.uid) || l.uid), d: esc("mở miễn phí" + (ngay(l.startedAt) ? " " + lauRoi(l.startedAt) : "")), mui:true })).join("")}</div>`
+      : `<div class="nhom">${trong("Không còn giấy phép miễn phí cũ", "Mọi giấy phép Gà Nòi QTC đều theo kiểu tính phí.")}</div>`);
+  t.chan.innerHTML = ds.length ? `<button class="nut nguy" data-act="q13-thu-hoi">${ic("khoa")}Thu hồi ${ds.length} giấy phép</button>` : "";
+}
+Object.assign(ACT, {
+  "q13-mien-cu": () => q13MoMienCu(),
+  "q13-thu-hoi": async b => {
+    const ds = q13MienCu(); if(!ds.length) return bao("Không còn giấy phép miễn phí cũ");
+    if(!(await hoi({ tieuDe:"Thu hồi Gà Nòi QTC miễn phí cũ", noiDung:`Xoá ${ds.length} giấy phép Gà Nòi QTC miễn phí cũ?\n\nCác tài khoản này về như tài khoản mới chưa mua gói (app QTC21 đã chặn sẵn). Dữ liệu đàn gà của khách không mất. Muốn cho ai dùng tiếp thì đặt hạn / vĩnh viễn trong hồ sơ khách.`,
+        nutOk:`Thu hồi ${ds.length}`, nguy:true }))) return;
+    await chay(b, async () => {
+      for(let i = 0; i < ds.length; i += 400){ const bt = writeBatch(fdb); ds.slice(i, i + 400).forEach(l => bt.delete(doc(fdb,"accounts",l.uid,"lic","qtc"))); await bt.commit(); }
+      await ghiChung("thu_hoi_mien_phi_qtc", { ghi:`Gà Nòi QTC · ${ds.length} giấy phép: ${ds.slice(0, 20).map(l => emailCua(l.uid) || l.uid).join(", ")}${ds.length > 20 ? "…" : ""}` }, "", "qtc");
+      bao(`Đã thu hồi ${ds.length} giấy phép Gà Nòi QTC miễn phí cũ`); const t = tamCua(b); if(t) dongTam(t); await taiLai(true);
+    }, "Đang thu hồi…");
+  }
+});
+/* ── Đặt vĩnh viễn Gà Nòi QTC cho người đang giữ giấy phép miễn phí cũ ⇒ xoá cờ mienPhi (không thì tt() / app QTC21 vẫn coi là miễn phí cũ) ── */
+try{
+  const _q13VV = datVinhVien;
+  datVinhVien = async function(uid, app){
+    const r = await _q13VV.apply(this, arguments);
+    try{
+      const l = app === "qtc" ? licCua(uid, "qtc") : null;
+      if(l && l.mienPhi === true) await setDoc(doc(fdb,"accounts",uid,"lic","qtc"), { mienPhi: deleteField() }, { merge:true });
+    }catch(e){ console.warn("[5.6.1] vĩnh viễn — xoá cờ miễn phí cũ:", e); bao("Đã đặt vĩnh viễn nhưng chưa xoá được cờ miễn phí cũ — bấm đặt vĩnh viễn lại", 1); }
+    return r;
+  };
+}catch(e){ console.warn("[5.6.1] móc vĩnh viễn:", e); }
+/* ── Việc cần làm: còn giấy phép miễn phí cũ ── */
+try{
+  const _q13Viec = viecCanLam;
+  viecCanLam = function(){
+    const v = _q13Viec.apply(this, arguments);
+    try{
+      if(!Array.isArray(v)) return v;
+      const n = q13MienCu().length; if(!n) return v;
+      v.push({ ic:"khach", lop:"dong-c", t: esc(`${n} giấy phép Gà Nòi QTC miễn phí cũ`),
+        d:"QTC nay tính phí — app đã chặn sẵn; thu hồi cho sạch (khách về như tài khoản mới chưa mua)",
+        ph:`<button class="nut nho chinh" data-act="q13-mien-cu">Xem</button>` });
+    }catch(e){ console.warn("[5.6.1] việc cần làm:", e); }
+    return v;
+  };
+}catch(e){ console.warn("[5.6.1] móc việc cần làm:", e); }
+/* ── Khám tổng quát: nhóm "Gà Nòi QTC (tính phí)" ── */
+try{
+  const _q13Kham = q5Kham;
+  q5Kham = async function(){
+    const r = await _q13Kham.apply(this, arguments);
+    try{
+      const them = (ten, tt_, chi, nut) => r.K.push({ nhom:"Gà Nòi QTC (tính phí)", ten, tt: tt_, chi: String(chi || ""), nut: nut || null });
+      const gia = giaApp("qtc"), mc = q13MienCu().length, thu = CFGDB.thuQtc === true;
+      them("Giá Gà Nòi QTC (ô priceQtc)", gia > 0 ? "ok" : "bo", gia > 0 ? `${tienD(gia)}/tháng — khách mua được (quét QR, bạn duyệt)` : "để trống = CHƯA BÁN: khách chỉ thấy “liên hệ chủ phần mềm”, không có mã QR",
+        { act:"mo-bang-gia", chu:"Bảng giá" });
+      them("Dùng thử Gà Nòi QTC (thuQtc)", thu ? "canh" : "ok", thu ? "đang BẬT — tài khoản mới tự được dùng thử như các app khác" : "đang tắt (mặc định) — không ai dùng thử Gà Nòi QTC được",
+        { act:"nav", data:'data-v="caidat"', chu:"Công tắc" });
+      them("Giấy phép miễn phí cũ (đời QTC19-20)", mc ? "canh" : "ok", mc ? `${mc} giấy phép — app QTC21 đã chặn, nên thu hồi cho sạch` : "không còn", mc ? { act:"q13-mien-cu", chu:"Xem" } : null);
+    }catch(e){ console.warn("[5.6.1] khám:", e); }
+    return r;
+  };
+}catch(e){ console.warn("[5.6.1] móc khám:", e); }
+/* ── Trợ lý giám đốc: hỏi Gà Nòi QTC tính phí / dùng thử / giá / miễn phí cũ / tình hình ⇒ số liệu + cách làm + nút mở thẳng ── */
+function q13TraLoi(goc){
+  const L = LIC.filter(l => l && l.app === "qtc"), x = l => tt(l);
+  const dem = ma => L.filter(l => x(l).ma === ma && !x(l).mienCu).length;
+  const mc = q13MienCu(), gia = giaApp("qtc"), thu = CFGDB.thuQtc === true;
+  let cho = []; try{ cho = donCho().filter(o => o && o.app === "qtc"); }catch(e){}
+  const v = QUET.ban && QUET.ban.apps && QUET.ban.apps.qtc;
+  const ds = cho.length ? cho.slice(0, 8).map(o => q8DongKhach(o.uid, "đơn chờ duyệt" + (o.khai ? " · " + tienD(o.khai) : "")))
+    : mc.length ? mc.slice(0, 8).map(l => q8DongKhach(l.uid, "giấy phép miễn phí cũ — đã ngưng"))
+    : L.filter(l => ["tra", "vv", "thu"].includes(x(l).ma)).slice(0, 8).map(l => q8DongKhach(l.uid, x(l).ten));
+  const nut = [{ act:"mo-bang-gia", chu:"Bảng giá" }, { act:"nav", data:'data-v="caidat"', chu:"Công tắc dùng thử" }];
+  if(cho.length) nut.unshift({ act:"cuon", data:'data-den="dsDon"', chu:"Đơn chờ duyệt" });
+  if(mc.length) nut.push({ act:"q13-mien-cu", chu:"Thu hồi miễn phí cũ" });
+  return { q: goc, t: `Gà Nòi QTC tính phí như Gà Nòi QT: ${dem("tra")} đang trả tiền · ${dem("vv")} vĩnh viễn · ${dem("thu")} dùng thử · ${dem("het")} hết hạn · ${dem("khoa")} đang khoá`
+      + (mc.length ? ` · ${mc.length} giấy phép miễn phí cũ (đã ngưng)` : "") + ` · ${cho.length} đơn chờ duyệt`
+      + (v ? ` · ${v.rows.length} máy báo về (bản mới nhất ${v.moiNhat || "—"}${v.cu.length ? `, ${v.cu.length} máy bản cũ` : ""})` : "") + ".\n"
+      + `Giá: ${gia > 0 ? tienD(gia) + "/tháng" : "để TRỐNG = chưa bán (khách chỉ thấy “liên hệ chủ phần mềm”, không có mã QR)"} — đặt ở Cài đặt → Bảng giá. `
+      + `Dùng thử: ${thu ? "BẬT (tài khoản mới tự được dùng thử)" : "TẮT (mặc định — không ai dùng thử được)"} — công tắc “Gà Nòi QTC: cho dùng thử”.\n`
+      + "Khách mua: quét QR trong app → bấm “Tôi đã chuyển khoản” ⇒ đơn hiện ở Đơn chờ duyệt; máy chủ quản trị KHÔNG tự duyệt tiền Gà Nòi QTC — bạn không duyệt là khách không dùng được. "
+      + "Cho ai dùng không lấy tiền: hồ sơ khách → Giấy phép → Gà Nòi QTC → đặt hạn 0đ hoặc vĩnh viễn. Bạn đăng nhập bằng tài khoản chủ phần mềm thì luôn vào thẳng.",
+    ds, nut };
+}
+try{
+  const _q13Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && /\bga noi qtc\b|\bqtc\b/.test(n) && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))
+        && /\btinh phi\b|\bthu phi\b|\bmien phi\b|\bdung thu\b|\bgia\b|\bchua ban\b|\bthu hoi\b|\bban\b|\bmua\b|\bduyet\b|\bthe nao\b|\bra sao\b|\bnguoi dung\b|\bbao nhieu nguoi\b|\btinh hinh\b|\btrang thai\b/.test(n)
+        && !/\bdoanh thu\b|\bthu bao nhieu\b|\bbao nhieu tien\b|\bban cu\b|\bphien ban\b|\bban moi nhat\b|\bchua cap nhat\b|\bchua len ban\b|\bdang chay ban\b|\bcap nhat app\b|\blau khong mo\b|\bkhong mo app\b|\bchua mo app\b|\blau khong vao\b|\bkhong vao app\b|\bim lang\b|\bloi\b/.test(n))
+        return q13TraLoi(goc);
+    }catch(e){ console.warn("[5.6.1] trợ lý:", e); }
+    return _q13Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.1] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Gà Nòi QTC tính phí thế nào?"); }catch(e){}
+/* ── Cài đặt → Công tắc: billing/config.thuQtc (Rules Z15 — MẶC ĐỊNH TẮT; chỉ ghi rõ true mới cho dùng thử Gà Nòi QTC) ── */
+try{ CONG_TAC.push(["thuQtc", "Gà Nòi QTC: cho dùng thử", "Tắt (mặc định): Gà Nòi QTC KHÔNG có dùng thử — ai muốn dùng phải mua gói và chờ bạn duyệt (giá để trống = chưa bán, khách không có mã QR). Bật: tài khoản mới tự được dùng thử như các app khác (số ngày theo Bảng giá; theo các công tắc dùng thử ở trên: mỗi hộp thư / mỗi máy 1 lần, chặn email bí danh, xác minh email). Cần Firestore Rules Z15.", v => v === true, false]); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.1] ══════════════════════════ */
 Object.assign(ACT, {
 });
 </script>
@@ -11306,7 +11241,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.6.0";
+const APP_ID = "admin", APP_VERSION = "5.6.1";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
