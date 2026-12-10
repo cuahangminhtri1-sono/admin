@@ -472,7 +472,7 @@ const CFG = {
          /* [5.6.1] Gà Nòi QTC (kho MINH-TRI): app khách CHỈ đọc priceQtc (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          qtc:["priceQtc","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.2"
+  ver:"5.6.3"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -10588,7 +10588,7 @@ function q12HoHtml(S){
     ${mucHtml("📝 Nhật ký dùng app")}
     ${q12NgayChon(S)}
     <div id="q12HoNk">${trong("Đang tải nhật ký…")}</div>
-    <p class="nho" style="margin:12px 2px 0;color:var(--muc2);font-size:12.5px;line-height:1.5">Nhật ký chỉ ghi thao tác (bấm nút nào, ô nào) — không ghi chữ khách gõ, không ghi mật khẩu / mã PIN. App phải lên bản có khối [GTT] (Sổ Nợ SN36, Cafe CF26, TrọSafe TS29, NhàXe NX26, Xe HĐ HD105, Cân Gà Pro CGP8, Gà Nòi QT GNP13, Gà Nòi QTC QTC20 trở lên). Ghi màn hình giữ ${Q12_GIU_GHI} ngày, nhật ký ${Q12_GIU_NK} ngày.</p>
+    <p class="nho" style="margin:12px 2px 0;color:var(--muc2);font-size:12.5px;line-height:1.5">Nhật ký chỉ ghi thao tác (bấm nút nào, ô nào) — không ghi chữ khách gõ, không ghi mật khẩu / mã PIN. App phải lên bản có khối [GTT] (Sổ Nợ SN36, Cafe CF26, TrọSafe TS29, NhàXe NX26, Xe HĐ HD105, Cân Gà Pro CGP8, Gà Nòi QT GNP13, Gà Nòi QTC QTC20 trở lên). Ghi màn hình giữ ${Q12_GIU_GHI} ngày, nhật ký ${Q12_GIU_NK} ngày. App khách gom nhật ký <b>2 giờ</b> mới gửi 1 lần (gặp lỗi, đóng app hoặc đang ghi màn hình thì gửi ngay) — cần xem tức thì thì bật Ghi màn hình.</p>
   </div>`;
 }
 function q12VeHo(t){
@@ -10686,7 +10686,7 @@ function q12TheHtml(){
     ${Q12.z14 === false || B === undefined ? "" : q12ChonHtml("_tatca", B)}
     ${dongHtml({ the:"button", act:"q12-gan-day", ic:"lich", t:"Phiên ghi màn hình gần đây", d:"Mọi shop — bấm ▶ xem lại như video", mui:true })}
     ${dongHtml({ the:"button", act:"q12-shop-vua", ic:"khach", t:"Shop vừa dùng app", d:"Nhật ký thao tác mới nhất của mọi shop · 8 app", mui:true })}
-    ${dongHtml({ the:"button", act:"q12-don", ic:"taive", t:"Dọn bản ghi cũ", d: esc(`Ghi màn hình quá ${Q12_GIU_GHI} ngày, nhật ký quá ${Q12_GIU_NK} ngày (tự dọn mỗi 12 giờ)${dn ? ` · lần cuối ${lauRoi(dn.luc)}: ${dn.phien} phiên, ${dn.nk} khúc nhật ký${dn.loi ? " — lỗi " + dn.loi : ""}` : ""}`), mui:true })}
+    ${dongHtml({ the:"button", act:"q12-don", ic:"taive", t:"Dọn bản ghi cũ", d: esc(`Ghi màn hình quá ${Q12_GIU_GHI} ngày, nhật ký quá ${Q12_GIU_NK} ngày (tự dọn mỗi 12 giờ · bật TTL thì máy chủ tự xoá nhật ký)${dn ? ` · lần cuối ${lauRoi(dn.luc)}: ${dn.phien} phiên, ${dn.nk} khúc nhật ký${dn.loi ? " — lỗi " + dn.loi : ""}` : ""}`), mui:true })}
   </div>`;
 }
 function q12VeThe(){ try{ const el = $("#q12GhiTT"); if(el) el.innerHTML = q12TheHtml(); }catch(e){} }
@@ -11064,6 +11064,12 @@ try{
           const apps = new Set(moi.map(x => x.app)), shop = new Set(moi.map(x => x.uid));
           them("Máy khách gửi nhật ký 24 giờ qua", moi.length ? "ok" : "canh", moi.length ? `${shop.size} shop · ${[...apps].map(q12TenApp).join(", ")}` : "chưa máy nào gửi — khách chưa lên bản có khối [GTT]?");
         }catch(e){ them("Máy khách gửi nhật ký 24 giờ qua", "canh", "chưa đọc được: " + maLoi(e)); }
+        try{   /* [5.6.3] máy chủ đã tự xoá nhật ký cũ (TTL) chưa: khúc cũ nhất quá 32 ngày ⇒ chưa bật (TTL xoá trễ tối đa ~1 ngày) */
+          const s2 = await getDocs(query(collection(fdb, "nk"), orderBy("at", "asc"), limit(1)));
+          const cu = s2.docs.length ? q12Ms((s2.docs[0].data() || {}).at) : 0, ngay = cu ? Math.floor((Date.now() - cu) / 864e5) : 0;
+          them("Tự xoá nhật ký cũ quá 30 ngày (TTL)", !cu || ngay <= 32 ? "ok" : "canh",
+            !cu ? "chưa có nhật ký nào" : ngay <= 32 ? `khúc cũ nhất ${ngay} ngày — kho đang được dọn đúng hạn` : `khúc cũ nhất đã ${ngay} ngày — chưa bật TTL: Google Cloud → Firestore → Time-to-live → Create policy · nhóm nk · trường at · Expiration offset 30 ngày`);
+        }catch(e){}
       }
     }catch(e){ console.warn("[5.6.0] khám:", e); }
     return r;
@@ -11092,10 +11098,10 @@ function q12TraLoi(goc){
   const tt = B === undefined ? "" : q12Con(B) ? `\nĐang ghi TẤT CẢ shop — tự tắt ${gioVN(q12Ms(B.den))}${B.che === true ? " · đang che dữ liệu khách" : ""}. Xem xong nhớ tắt (Sức khoẻ → khối Ghi màn hình).` : "\nHiện không ghi tất cả shop.";
   return { q: goc, ds: [], nut: [{ act:"q12-gan-day", chu:"🎬 Phiên ghi gần đây" }, { act:"q12-shop-vua", chu:"📝 Shop vừa dùng app" }],
     t: "Nhật ký dùng app + ghi màn hình (8 app khách bản mới: Sổ Nợ SN36, Cafe CF26, TrọSafe TS29, NhàXe NX26, Xe HĐ HD105, Cân Gà Pro CGP8, Gà Nòi QT GNP13, Gà Nòi QTC QTC20):\n"
-      + "• Nhật ký chữ — luôn có, không cần bật: mỗi lần khách mở app ghi lại bấm nút nào, chọn ô nào, ẩn / mở lại / đóng app, lỗi. KHÔNG ghi chữ khách gõ, mật khẩu, mã PIN. Xem 1 khách: Khách → mở hồ sơ → tab Dùng app → chọn ngày. Mọi shop: Sức khoẻ → Shop vừa dùng app.\n"
+      + "• Nhật ký chữ — luôn có, không cần bật: mỗi lần khách mở app ghi lại bấm nút nào, chọn ô nào, ẩn / mở lại / đóng app, lỗi. KHÔNG ghi chữ khách gõ, mật khẩu, mã PIN. App khách gom 2 giờ mới gửi 1 lần (gặp lỗi, đóng app hoặc đang ghi màn hình thì gửi ngay) nên nhật ký hôm nay có thể trễ tới 2 giờ. Xem 1 khách: Khách → mở hồ sơ → tab Dùng app → chọn ngày. Mọi shop: Sức khoẻ → Shop vừa dùng app.\n"
       + "• Ghi màn hình (xem lại như video) — chỉ ghi khi bạn bật: hồ sơ khách → tab Dùng app → Bật 1 giờ / 24 giờ / 7 ngày (tuỳ chọn Che dữ liệu khách, Xem trực tiếp). Mọi shop: Sức khoẻ → khối Ghi màn hình. Khách đang mở app là bắt đầu ghi ngay, chưa mở thì ghi khi mở; bấm Tắt là dừng.\n"
       + "• Xem lại: bấm ▶ Xem ở phiên ghi — tua, ±10 giây, tốc độ 1× tới 8×, Bỏ đoạn chờ; bấm 1 dòng trong danh sách thao tác là nhảy tới lúc đó.\n"
-      + "• Ghi màn hình giữ 7 ngày, nhật ký 30 ngày (Quản Trị tự dọn 12 giờ/lần). Hình camera, hình vẽ, video, trang nhúng chỉ hiện ô trống."
+      + "• Ghi màn hình giữ 7 ngày, nhật ký 30 ngày (bật TTL thì máy chủ tự xoá nhật ký cũ; Quản Trị dọn thêm 12 giờ/lần). Hình camera, hình vẽ, video, trang nhúng chỉ hiện ô trống."
       + tt };
 }
 try{
@@ -11243,7 +11249,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.6.2";
+const APP_ID = "admin", APP_VERSION = "5.6.3";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
