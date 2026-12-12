@@ -472,7 +472,7 @@ const CFG = {
          /* [5.6.1] Gà Nòi QTC (kho MINH-TRI): app khách CHỈ đọc priceQtc (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          qtc:["priceQtc","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.3"
+  ver:"5.6.4"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -1185,8 +1185,12 @@ async function quetThuong(){
   PAY.forEach(p => { const m = p.dieuChinh ? /^Điều chỉnh dòng ([^\s:]+):/.exec(String(p.ghiChu || "")) : null; if(m) bu[m[1]] = (bu[m[1]] || 0) + pTien(p); });
   PAY.forEach(p => { if(p.dieuChinh || pThang(p) < GOI_TOI_THIEU || !p.uid || !p.app || !(pTien(p) + (bu[p.id] || 0) > 0)) return;
     const rd = REF[p.uid]; if(rd && rd.referredByUid && rd.appJoined === p.app) ds.add(p.uid); });
+  /* [5.6.4] Người đã được tính thưởng (máy chủ báo "ok" / "already") thì lần mở sau KHÔNG chạy lại giao dịch
+     — mỗi lần chạy tốn 2–3 lượt đọc, cứ mở app là chạy cho TẤT CẢ người được giới thiệu. thuong() vẫn tự chống thưởng trùng. */
+  let xong = {}; try{ xong = JSON.parse(localStorage.getItem("qt_thuong_xong") || "{}") || {}; }catch(e){ xong = {}; }
   let co = 0;
-  for(const u of ds){ const kq = await thuong(u); if(kq === "ok") co++; }
+  for(const u of ds){ if(xong[u]) continue; const kq = await thuong(u); if(kq === "ok") co++; if(kq === "ok" || kq === "already") xong[u] = 1; }
+  try{ localStorage.setItem("qt_thuong_xong", JSON.stringify(xong)); }catch(e){}
   return co;
 }
 
@@ -11249,7 +11253,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.6.3";
+const APP_ID = "admin", APP_VERSION = "5.6.4";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
