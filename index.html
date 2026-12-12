@@ -472,7 +472,7 @@ const CFG = {
          /* [5.6.1] Gà Nòi QTC (kho MINH-TRI): app khách CHỈ đọc priceQtc (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          qtc:["priceQtc","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.4"
+  ver:"5.6.5"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -11246,6 +11246,36 @@ try{ Q8_MAU_HOI.push("Gà Nòi QTC tính phí thế nào?"); }catch(e){}
 /* ── Cài đặt → Công tắc: billing/config.thuQtc (Rules Z15 — MẶC ĐỊNH TẮT; chỉ ghi rõ true mới cho dùng thử Gà Nòi QTC) ── */
 try{ CONG_TAC.push(["thuQtc", "Gà Nòi QTC: cho dùng thử", "Tắt (mặc định): Gà Nòi QTC KHÔNG có dùng thử — ai muốn dùng phải mua gói và chờ bạn duyệt (giá để trống = chưa bán, khách không có mã QR). Bật: tài khoản mới tự được dùng thử như các app khác (số ngày theo Bảng giá; theo các công tắc dùng thử ở trên: mỗi hộp thư / mỗi máy 1 lần, chặn email bí danh, xác minh email). Cần Firestore Rules Z15.", v => v === true, false]); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.1] ══════════════════════════ */
+/* ══════ [5.6.5] Trợ lý giám đốc biết bản sửa lỗi 12/12: TrọSafe TS34 · NhàXe NX30 · Cafe CF30 · Xe HĐ HD109 ══════ */
+function q14TraLoi(goc){
+  return { q: goc, ds: [], nut: [{ act:"quet-ban", chu:"Máy nào chạy bản cũ" }],
+    t: "Bản sửa lỗi 12/12 (TrọSafe TS34 · NhàXe NX30 · Cafe CF30 · Xe HĐ HD109) — sửa sai số liệu, không đổi giá hay cách dùng:\n"
+      + "• TrọSafe TS34: nợ cũ không còn bị cộng hai lần. Lập hoá đơn kỳ mới có nợ cũ thì các hoá đơn cũ còn nợ hiện nhãn “Đã chuyển nợ” (tiền nợ đã dồn sang hoá đơn mới) và không sửa được nữa; xoá hoá đơn mới thì hoá đơn cũ trở lại như trước. Hoá đơn đã lập dư ở bản cũ không tự đổi — cần kiểm và sửa tay.\n"
+      + "• NhàXe NX30: hai máy bán ghế cùng chuyến không còn xoá vé của nhau. Sửa vé (giá, đại lý, đã thu) trừ phần cũ trước rồi mới cộng phần mới ⇒ nợ đại lý, tiền và điểm khách không còn nhân đôi. Hai máy bán CÙNG MỘT ghế cùng lúc thì máy lưu sau thắng.\n"
+      + "• Cafe CF30: thay đổi chưa kịp gửi không còn bị mất khi máy khác (VD máy bếp) ghi cùng lúc; app chỉ gửi những trường vừa đổi nên bếp báo xong món không bị thu ngân ghi đè.\n"
+      + "• Xe HĐ HD109: các máy tự thấy thay đổi của nhau (chỉ đọc bản ghi đổi từ lúc mở app, không đọc lại hết), và chỉ gửi trường vừa sửa nên máy mở lâu không xoá sửa của máy khác.\n"
+      + "• Máy khách lên bản mới khi mở lại app lúc có mạng. Máy còn bản cũ vẫn có thể ghi đè tới khi cập nhật — bấm nút dưới để xem máy nào.\n"
+      + "• Khách báo “không lưu được” sau bản này: kiểm Firestore Rules có cho cập nhật từng trường không (Xe HĐ ghi thêm trường _t là giờ sửa)." };
+}
+try{
+  const _q14Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))
+        && !/\bban cu\b|\bphien ban\b|\bban moi nhat\b|\bchua cap nhat\b|\bchua len ban\b|\bdang chay ban\b|\bcap nhat app\b/.test(n)){
+        const ma  = /\b(ts34|nx30|cf30|hd109)\b/.test(n);
+        const app = /\b(tro ?safe|nha tro|nha ?xe|xe dich vu|cafe|tra sua|xe hd|xe hop dong|hop dong)\b/.test(n);
+        const sua = /\bsua (loi|gi)\b|\bban sua\b|\bloi gi\b|\bco gi moi\b|\bdoi gi\b|\bthay doi gi\b|\bmoi sua\b|\bvua sua\b/.test(n);
+        const vd  = /\bda chuyen no\b|\bchuyen no\b|\bno cu\b.*\b(hai lan|2 lan|gap doi|bi cong|cong don)\b|\bnhan doi no\b|\bno (dai ly )?(bi )?(nhan doi|gap doi)\b|\b(ban|trung) (trung )?ghe\b|\bmat ve\b|\bghi de\b|\bmat (don|thay doi)\b/.test(n);
+        if(ma || (sua && (app || /\b12\/12\b/.test(n))) || (vd && (app || /\bsao\b|\btai sao\b|\bla gi\b|\bnhan\b|\bloi\b|\bsua\b/.test(n)))) return q14TraLoi(goc);
+      }
+    }catch(e){ console.warn("[5.6.5] trợ lý:", e); }
+    return _q14Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.5] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Bản sửa lỗi 12/12 có gì?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.5] ══════════════════════════ */
 Object.assign(ACT, {
 });
 </script>
@@ -11253,7 +11283,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.6.4";
+const APP_ID = "admin", APP_VERSION = "5.6.5";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
