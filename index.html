@@ -449,9 +449,9 @@ const CFG = {
   ten:{ sono:"Sổ Nợ", sono_pos:"Bán hàng (POS)", sono_cn:"Chi nhánh thêm", sono_cn_fnb:"Chi nhánh · F&B",
         sono_cn_fs:"Chi nhánh · Thời trang", sono_cn_rm:"Chi nhánh · Karaoke/Spa", sono_cn_kg:"Chi nhánh · Cân ký",
         sono_fnb:"Gói F&B", sono_fs:"Gói Thời trang", sono_rm:"Gói Karaoke/Spa", sono_kg:"Gói Cân ký",
-        sono_qr:"Gói Bán online", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC" },   /* [5.6.1] Gà Nòi QTC (kho MINH-TRI) tính phí như Gà Nòi QT — có trong apps + oGia (bỏ kiểu miễn phí của 5.5.3) */
+        sono_qr:"Gói Bán online", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC", smt:"Siêu Máy Tính" },   /* [5.6.1] Gà Nòi QTC (kho MINH-TRI) tính phí như Gà Nòi QT — có trong apps + oGia (bỏ kiểu miễn phí của 5.5.3) */
   apps:["sono","sono_pos","sono_cn","sono_cn_fnb","sono_cn_fs","sono_cn_rm","sono_cn_kg",
-        "sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr","cafe","tro","xe","hd","canga","ganoi","qtc"],
+        "sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr","cafe","tro","xe","hd","canga","ganoi","qtc","smt"],
   /* Tên ô giá và giá mặc định — chép đúng priceFor() của các app khách.
      Sai tên ô là app khách đọc ra 0đ, khách quét QR ra số tiền 0.
      [3.1] 4 gói ngành + Đơn QR: app khách CHỈ đọc đúng ô của gói, KHÔNG lùi về giá Sổ Nợ.
@@ -470,15 +470,17 @@ const CFG = {
          /* [5.4] Gà Nòi QT bản bán (kho GA-NOI): app khách CHỈ đọc priceGanoi (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          ganoi:["priceGanoi","",0],
          /* [5.6.1] Gà Nòi QTC (kho MINH-TRI): app khách CHỈ đọc priceQtc (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
-         qtc:["priceQtc","",0] },
+         qtc:["priceQtc","",0],
+         /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
+         smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.6"
+  ver:"5.6.8"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
   { ten:"Chi nhánh thêm (bán theo suất)", apps:["sono_cn","sono_cn_fnb","sono_cn_fs","sono_cn_rm","sono_cn_kg"] },
   { ten:"Gói ngành & Bán online", apps:["sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr"] },
-  { ten:"App khác", apps:["cafe","tro","xe","hd","canga","ganoi","qtc"] }
+  { ten:"App khác", apps:["cafe","tro","xe","hd","canga","ganoi","qtc","smt"] }
 ];
 /* KHUYẾN MÃI mặc định: mua 12 tháng TẶNG 2 (thu tiền 10) — y hệt KM_GIA_HAN của app khách.
    Có billing/info.kmGiaHan thì thay TRỌN bảng (app khách đọc cùng nguồn nên hai bên luôn khớp). */
@@ -996,7 +998,7 @@ function radar(){
   if(cnChungMC(CFGDB)) them("vua","cnChung","Gói chi nhánh chung đang mở cho mọi ngành","1 suất sono_cn dùng được ở cả 5 ngành. Muốn thu đủ từng ngành thì tắt công tắc này ở Cài đặt (app tự quét và cho ân hạn).",[{t:"Công tắc cnChung = bật"}],"cong-tac");
 
   /* [3.1] Gói CHƯA ĐẶT GIÁ: app khách hiện "liên hệ giá" — không mã QR, không ghi đơn ⇒ mất doanh thu âm thầm */
-  const chuaBan = CFG.apps.filter(a => (a.indexOf("sono") === 0 || a === "canga" || a === "ganoi") && giaApp(a) <= 0);
+  const chuaBan = CFG.apps.filter(a => (a.indexOf("sono") === 0 || a === "canga" || a === "ganoi" || a === "smt") && giaApp(a) <= 0);
   them(chuaBan.includes("sono_pos") ? "nang" : "vua", "chuaGia", "Gói chưa đặt giá — khách không mua được",
     "App khách hiện “liên hệ giá”: không có mã QR, không ghi đơn ⇒ khách muốn trả tiền cũng không trả được. Đặt giá ở Cài đặt → Bảng giá (cố ý chưa bán gói nào thì bỏ qua gói đó).",
     chuaBan.map(a => ({ t: tenApp(a), d: `ô ${CFG.oGia[a][0]} đang trống` })), "bang-gia");
@@ -2063,7 +2065,7 @@ async function napShopHoSo(t){
   if(TAM.includes(t)) veHoSo(t);
 }
 function hoGiayPhep(S, k){
-  const coKhac = k.lic.some(l => ["cafe","tro","xe","hd","canga","ganoi","qtc"].includes(l.app));
+  const coKhac = k.lic.some(l => ["cafe","tro","xe","hd","canga","ganoi","qtc","smt"].includes(l.app));
   const gr = CFG.apps.filter(a => giaRieng(S.uid, a));
   return `<div class="nhom">` + dongHtml({ the:"button", act:"mo-gia-rieng", data:`data-uid="${esc(S.uid)}"`, ic:"tien", lop: gr.length ? "dong-c" : "",
       t:"Giá riêng cho khách này", d: gr.length ? esc(gr.map(a => `${tenApp(a)} ${tienD(giaRieng(S.uid, a))}`).join(" · ")) : "Chưa đặt — đang dùng bảng giá chung", mui:true }) + `</div>`
@@ -2398,7 +2400,7 @@ function goiTuND(sau){
   const s = String(sau || "").slice(0, 18);
   const bang = [["sonocnfnb","sono_cn_fnb"],["sonocnfs","sono_cn_fs"],["sonocnrm","sono_cn_rm"],["sonocnkg","sono_cn_kg"],
     ["cnfnb","sono_cn_fnb"],["cnfs","sono_cn_fs"],["cnrm","sono_cn_rm"],["cnkg","sono_cn_kg"],
-    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["canga","canga"],["ganoi","ganoi"],["qtc","qtc"]];
+    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["canga","canga"],["ganoi","ganoi"],["qtc","qtc"],["smt","smt"]];
   for(const [k,a] of bang) if(s.indexOf(k) === 0) return a;
   if(/^(sono)?cn\d/.test(s)) return "sono_cn";
   return "";
@@ -8999,7 +9001,7 @@ const Q8_APP_TU = [
   [/\bban online\b|\bgoi online\b|\bdon qr\b|\bqr tai ban\b/, ["sono_qr"]], [/\bgoi nganh\b/, ["sono_fnb", "sono_fs", "sono_rm", "sono_kg"]],
   [/\bfnb\b|\bf b\b|\bquan an\b|\bnha hang\b/, ["sono_fnb"]], [/\bthoi trang\b/, ["sono_fs"]], [/\bkaraoke\b|\bspa\b/, ["sono_rm"]], [/\bcan ky\b|\bcan ki\b/, ["sono_kg"]],
   [/\bcafe\b|\bca phe\b|\btra sua\b/, ["cafe"]], [/\btrosafe\b|\bnha tro\b|\bphong tro\b|\btro\b(?! (?:ly|giup))/, ["tro"]],
-  [/\bnha ?xe\b|\bxe khach\b|\bxe dich vu\b/, ["xe"]], [/\bhop dong\b|\bxe hd\b/, ["hd"]], [/\bcan ga\b/, ["canga"]], [/\bga noi\b(?! qtc)/, ["ganoi"]], [/\bga noi qtc\b|\bqtc\b/, ["qtc"]]
+  [/\bnha ?xe\b|\bxe khach\b|\bxe dich vu\b/, ["xe"]], [/\bhop dong\b|\bxe hd\b/, ["hd"]], [/\bcan ga\b/, ["canga"]], [/\bga noi\b(?! qtc)/, ["ganoi"]], [/\bga noi qtc\b|\bqtc\b/, ["qtc"]], [/\bsieu may tinh\b|\bsmt\b/, ["smt"]]
 ];
 function q8AppTu(n){
   const s = new Set();
@@ -11310,6 +11312,229 @@ try{
 }catch(e){ console.warn("[5.6.6] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Bản sửa lỗi 13/12 có gì?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.6] ══════════════════════════ */
+/* ══════ [5.6.7] SIÊU MÁY TÍNH (app smt · nằm trong Cân Gà Pro bản CGP17 · 165 máy) — quản lý 100%: giấy phép, giá, máy miễn phí / tắt máy,
+   thông báo, sửa số liệu luật không cần sửa app, lượt dùng từng máy · Trợ lý giám đốc biết Siêu Máy Tính ══════
+   Bảng máy và bảng luật gốc dưới đây CHÉP từ app (smt-ds…smt-ds5 / smt-core bản SMT2) — đổi danh mục trong app thì chép lại ở đây. */
+const SMQ_MAY = [["bieuthuc", "Máy tính thường", "coban"], ["khoahoc", "Máy tính khoa học", "coban"], ["phantram", "Phần trăm", "coban"], ["phanso", "Phân số", "coban"], ["donvi", "Đổi đơn vị", "coban"], ["dvvn", "Đơn vị Việt (sào, công, chỉ vàng)", "coban"], ["ngay", "Tính ngày, tuổi, thứ", "coban"], ["ngaylv", "Ngày làm việc (trừ nghỉ, lễ)", "coban"], ["amlich", "Âm lịch ↔ Dương lịch", "coban"], ["coso", "Đổi hệ cơ số (2, 8, 10, 16)", "coban"], ["tygia", "Đổi ngoại tệ (tỷ giá tự nhập)", "coban"], ["grossnet", "Lương Gross → Net", "luong"], ["netgross", "Lương Net → Gross", "luong"], ["tncn", "Thuế thu nhập cá nhân (tiền lương)", "luong"], ["bhxh", "Bảo hiểm bắt buộc (BHXH, BHYT, BHTN)", "luong"], ["tangca", "Tiền làm thêm giờ (tăng ca)", "luong"], ["ngaycong", "Lương theo ngày công", "luong"], ["vaygiam", "Vay trả góp: dư nợ giảm dần", "tien"], ["vaydeu", "Vay trả góp: trả đều hằng tháng", "tien"], ["tietkiem", "Gửi tiết kiệm có kỳ hạn", "tien"], ["laikep", "Lãi kép", "tien"], ["guigop", "Gửi góp mỗi tháng", "tien"], ["hui", "Hụi (họ, phường)", "tien"], ["vat", "Thuế GTGT (VAT)", "tien"], ["dien", "Tiền điện sinh hoạt", "tien"], ["chiatien", "Chia tiền nhóm", "tien"], ["sogia", "So giá (rẻ hơn theo đơn vị)", "tien"], ["pt1", "Phương trình bậc nhất", "hoc"], ["pt2", "Phương trình bậc hai", "hoc"], ["he2", "Hệ hai phương trình hai ẩn", "hoc"], ["ucln", "ƯCLN – BCNN", "hoc"], ["hinhphang", "Chu vi, diện tích hình phẳng", "hoc"], ["hinhkhoi", "Thể tích, diện tích hình khối", "hoc"], ["gpa", "Điểm GPA đại học (hệ 4)", "hoc"], ["dtb", "Điểm trung bình môn (THCS, THPT)", "hoc"], ["thongke", "Thống kê (trung bình, trung vị, độ lệch chuẩn)", "hoc"], ["gach", "Số gạch xây tường", "xay"], ["betong", "Khối lượng bê tông", "xay"], ["son", "Lượng sơn cần mua", "xay"], ["dat", "Diện tích đất tứ giác (4 cạnh + 1 đường chéo)", "xay"], ["giamchong", "Giảm giá chồng, chiết khấu nhiều tầng", "coban"], ["tienthoi", "Tiền thối lại", "coban"], ["doctien", "Đọc số tiền bằng chữ", "coban"], ["lama", "Số La Mã", "coban"], ["tamsuat", "Quy tắc tam suất (tỉ lệ thuận, nghịch)", "coban"], ["muigio", "Đổi giờ giữa các nước", "coban"], ["congio", "Cộng giờ phút, giờ công", "coban"], ["datinh", "Đặt tính rồi tính (cộng trừ nhân chia)", "toan"], ["cuuchuong", "Bảng cửu chương", "toan"], ["tonghieu", "Tìm hai số biết tổng–hiệu, tổng–tỉ, hiệu–tỉ", "toan"], ["chuyendong", "Toán chuyển động", "toan"], ["uocboi", "Ước, bội, số nguyên tố", "toan"], ["pytago", "Tam giác vuông (Pythagore)", "toan"], ["tamgiac", "Giải tam giác (3 cạnh, hoặc 2 cạnh + góc xen giữa)", "toan"], ["luonggiac", "Giá trị lượng giác, đổi độ ↔ radian", "toan"], ["duongtron", "Đường tròn: chu vi, cung, quạt, dây", "toan"], ["pt3", "Phương trình bậc 3", "toan"], ["he3", "Hệ 3 phương trình 3 ẩn", "toan"], ["bpt2", "Bất phương trình bậc 2, dấu tam thức", "toan"], ["vecto", "Vectơ (độ dài, tích vô hướng, góc, tích có hướng)", "toan"], ["capso", "Cấp số cộng, cấp số nhân", "toan"], ["tohop", "Tổ hợp, chỉnh hợp, hoán vị", "toan"], ["xacsuat", "Xác suất (Bernoulli, nhị thức)", "toan"], ["mulog", "Phương trình mũ, logarit", "toan"], ["sophuc", "Số phức", "toan"], ["oxyz", "Tọa độ Oxyz (điểm, mặt phẳng)", "toan"], ["oxy", "Đường thẳng trong mặt phẳng Oxy", "toan"], ["ghepnhom", "Thống kê mẫu số liệu ghép nhóm", "toan"], ["cdbd", "Chuyển động thẳng biến đổi đều", "khtn"], ["roitudo", "Rơi tự do", "khtn"], ["klrieng", "Khối lượng riêng, trọng lượng riêng", "khtn"], ["apsuat", "Áp suất (chất rắn, chất lỏng)", "khtn"], ["congsuat", "Công, công suất, hiệu suất", "khtn"], ["ohm", "Định luật Ôm, công suất điện", "khtn"], ["dientro", "Điện trở dây dẫn, mắc nối tiếp, song song", "khtn"], ["nhietluong", "Nhiệt lượng Q = m·c·Δt", "khtn"], ["daodong", "Con lắc lò xo, con lắc đơn", "khtn"], ["song", "Sóng: bước sóng, tần số, tốc độ", "khtn"], ["rlc", "Mạch điện xoay chiều RLC", "khtn"], ["phongxa", "Phóng xạ, chu kỳ bán rã", "khtn"], ["thaukinh", "Thấu kính, gương (công thức 1/f)", "khtn"], ["mol", "Khối lượng mol, số mol, thể tích khí", "khtn"], ["nongdo", "Nồng độ dung dịch (C%, CM)", "khtn"], ["canbang", "Cân bằng phương trình hóa học", "khtn"], ["ph", "Độ pH", "khtn"], ["hieusuat", "Hiệu suất phản ứng", "khtn"], ["mendel", "Lai Mendel (kiểu gen, kiểu hình)", "khtn"], ["adn", "Cấu trúc ADN, gen", "khtn"], ["thongkelop", "Thống kê điểm của lớp", "hoc"], ["matrande", "Ma trận đề kiểm tra", "hoc"], ["xettn", "Điểm xét tốt nghiệp THPT", "hoc"], ["xettuyen", "Điểm xét tuyển đại học (có ưu tiên)", "hoc"], ["hocphi", "Học phí theo tín chỉ", "hoc"], ["luonggv", "Lương giáo viên, viên chức (hệ số)", "hoc"], ["hoiquy", "Hồi quy tuyến tính, hệ số tương quan", "dhoc"], ["khoangtin", "Khoảng tin cậy cho trung bình (Student t)", "dhoc"], ["matran", "Ma trận: định thức, nghịch đảo, nhân, hạng", "dhoc"], ["dothi", "Vẽ đồ thị hàm số", "dhoc"], ["daoham", "Đạo hàm tại một điểm, tiếp tuyến", "dhoc"], ["tichphan", "Tích phân xác định, diện tích hình phẳng", "dhoc"], ["nghiem", "Tìm nghiệm f(x) = 0 trên khoảng", "dhoc"], ["thoiviec", "Trợ cấp thôi việc, mất việc làm", "luong"], ["thatnghiep", "Trợ cấp thất nghiệp", "luong"], ["thaisan", "Chế độ thai sản khi sinh con", "luong"], ["luonghuu", "Lương hưu hằng tháng", "luong"], ["bhxh1lan", "Bảo hiểm xã hội một lần", "luong"], ["tuoihuu", "Tuổi nghỉ hưu, ngày nghỉ hưu", "luong"], ["phepnam", "Ngày phép năm", "luong"], ["luongsp", "Lương sản phẩm, lương khoán", "luong"], ["hkd", "Thuế hộ kinh doanh (từ 2026)", "ketoan"], ["tndn", "Thuế thu nhập doanh nghiệp", "ketoan"], ["khauhao", "Khấu hao tài sản cố định", "ketoan"], ["giavon", "Giá vốn hàng xuất kho (FIFO, bình quân)", "ketoan"], ["loinhuan", "Lợi nhuận, biên lợi nhuận", "ketoan"], ["chiphinv", "Chi phí thật của 1 nhân viên cho công ty", "quantri"], ["hoavon", "Điểm hòa vốn", "quantri"], ["npv", "Đánh giá dự án: NPV, IRR, thời gian hoàn vốn", "quantri"], ["eoq", "Lượng đặt hàng tối ưu (EOQ), điểm đặt lại", "quantri"], ["vongquay", "Vòng quay hàng tồn kho, công nợ", "quantri"], ["oee", "Hiệu suất thiết bị tổng thể (OEE)", "quantri"], ["quydoithung", "Quy đổi thùng, hộp, đơn vị lẻ", "quantri"], ["hoahong", "Hoa hồng bán hàng bậc thang", "quantri"], ["nhanluc", "Số công nhân cần, năng suất lao động", "quantri"], ["photron", "Phối trộn theo tỉ lệ (thức ăn, vữa, hóa chất)", "quantri"], ["sosanhvay", "So sánh 2 khoản vay", "tien"], ["tratruoc", "Trả nợ trước hạn có lợi không", "tien"], ["lamphat", "Lạm phát, sức mua của đồng tiền", "tien"], ["thetd", "Trả nợ thẻ tín dụng mất bao lâu", "tien"], ["cotuc", "Cổ tức tiền mặt, cổ phiếu", "tien"], ["congtacphi", "Công tác phí", "nhanuoc"], ["truocba", "Lệ phí trước bạ (nhà đất, xe)", "nhanuoc"], ["thep", "Trọng lượng thép tròn", "xay"], ["ngoi", "Mái dốc: diện tích, số ngói, tôn", "xay"], ["copha", "Diện tích ván khuôn (cốp pha)", "xay"], ["dutoan", "Dự toán nhanh (khối lượng × đơn giá)", "xay"], ["mai", "Độ dốc mái, chiều dài kèo", "xay"], ["cauthang", "Cầu thang: số bậc, chiều cao, mặt bậc", "xay"], ["dodoc", "Độ dốc (đường, ống thoát, ram dốc)", "xay"], ["datxy", "Diện tích thửa đất theo tọa độ các góc", "xay"], ["bvtv", "Pha thuốc bảo vệ thực vật theo diện tích", "nong"], ["thuocthuy", "Liều thuốc thú y theo cân nặng", "nong"], ["fcr", "Hệ số chuyển hóa thức ăn (FCR)", "nong"], ["matdo", "Mật độ trồng, số cây cần", "nong"], ["pearson", "Phối thức ăn 2 nguyên liệu (hình vuông Pearson)", "nong"], ["npk", "Tính phân bón đơn từ nhu cầu N, P, K", "nong"], ["giong", "Lượng hạt giống cần gieo", "nong"], ["nangsuat", "Ước năng suất lúa trước thu hoạch", "nong"], ["thuysan", "Lượng thức ăn cho cá, tôm mỗi ngày", "nong"], ["bmi", "Chỉ số khối cơ thể (BMI)", "yte"], ["dusinh", "Ngày dự sinh, tuổi thai", "yte"], ["bsa", "Diện tích da cơ thể (BSA)", "yte"], ["egfr", "Mức lọc cầu thận ước tính (eGFR, CKD-EPI 2021)", "yte"], ["truyendich", "Tốc độ truyền dịch (giọt/phút)", "yte"], ["dientb", "Điện năng thiết bị trong nhà", "nangluong"], ["daydien", "Dòng điện, sụt áp dây dẫn", "nangluong"], ["solar", "Điện mặt trời mái nhà: công suất, số tấm", "nangluong"], ["nuoc", "Tiền nước sinh hoạt (bậc thang tự nhập)", "nangluong"], ["xang", "Chi phí xăng dầu cho chuyến đi", "nangluong"], ["cuoc", "Cước gửi hàng theo khối lượng quy đổi", "vantai"], ["chuyen", "Số chuyến xe, chi phí vận chuyển", "vantai"], ["taitrong", "Kiểm tra chở vượt tải trọng", "vantai"], ["mau", "Đổi mã màu HEX, RGB, HSL", "so"], ["ip", "Chia mạng IP (CIDR, subnet)", "so"], ["bit", "Phép toán bit (AND, OR, XOR, dịch bit)", "so"], ["taifile", "Thời gian tải, dung lượng mạng", "so"]];
+const SMQ_NHOM = [["coban", "Cơ bản & đời sống"], ["luong", "Lương, thuế, bảo hiểm"], ["tien", "Tiền, vay, tiết kiệm"], ["hoc", "Học tập, giáo viên"], ["toan", "Toán lớp 1–12"], ["khtn", "Lý · Hóa · Sinh"], ["dhoc", "Đại học: thống kê, ma trận, đồ thị"], ["ketoan", "Kế toán, thuế doanh nghiệp"], ["quantri", "Giám đốc, kho, sản xuất"], ["nhanuoc", "Cơ quan nhà nước"], ["xay", "Xây dựng, đất đai"], ["nong", "Nông nghiệp, chăn nuôi"], ["yte", "Y tế, sức khỏe"], ["nangluong", "Điện, nước, xăng"], ["vantai", "Vận tải, giao hàng"], ["so", "Kỹ thuật số"]];
+const SMQ_LUAT = [["ltt_1", 4960000, "2024-07-01", "2025-12-31", "NĐ 74/2024/NĐ-CP", "Lương tối thiểu vùng I (tháng)"], ["ltt_2", 4410000, "2024-07-01", "2025-12-31", "NĐ 74/2024/NĐ-CP", "Lương tối thiểu vùng II (tháng)"], ["ltt_3", 3860000, "2024-07-01", "2025-12-31", "NĐ 74/2024/NĐ-CP", "Lương tối thiểu vùng III (tháng)"], ["ltt_4", 3450000, "2024-07-01", "2025-12-31", "NĐ 74/2024/NĐ-CP", "Lương tối thiểu vùng IV (tháng)"], ["ltt_1", 5310000, "2026-01-01", "2026-12-31", "NĐ 293/2025/NĐ-CP", "Lương tối thiểu vùng I (tháng)"], ["ltt_2", 4730000, "2026-01-01", "2026-12-31", "NĐ 293/2025/NĐ-CP", "Lương tối thiểu vùng II (tháng)"], ["ltt_3", 4140000, "2026-01-01", "2026-12-31", "NĐ 293/2025/NĐ-CP", "Lương tối thiểu vùng III (tháng)"], ["ltt_4", 3700000, "2026-01-01", "2026-12-31", "NĐ 293/2025/NĐ-CP", "Lương tối thiểu vùng IV (tháng)"], ["ltt_1", 5700000, "2027-01-01", "", "NĐ 399/2026/NĐ-CP", "Lương tối thiểu vùng I (tháng)"], ["ltt_2", 5080000, "2027-01-01", "", "NĐ 399/2026/NĐ-CP", "Lương tối thiểu vùng II (tháng)"], ["ltt_3", 4450000, "2027-01-01", "", "NĐ 399/2026/NĐ-CP", "Lương tối thiểu vùng III (tháng)"], ["ltt_4", 4040000, "2027-01-01", "", "NĐ 399/2026/NĐ-CP", "Lương tối thiểu vùng IV (tháng)"], ["lcs", 1800000, "2023-07-01", "2024-06-30", "NĐ 24/2023/NĐ-CP", "Lương cơ sở"], ["lcs", 2340000, "2024-07-01", "2026-06-30", "NĐ 73/2024/NĐ-CP", "Lương cơ sở"], ["lcs", 2530000, "2026-07-01", "", "NĐ 161/2026/NĐ-CP", "Lương cơ sở"], ["tncn_bac", "5000000:5;10000000:10;18000000:15;32000000:20;52000000:25;80000000:30;:35", "2009-01-01", "2025-12-31", "Luật Thuế TNCN 04/2007/QH12 (biểu 7 bậc)", "Biểu thuế TNCN theo tháng"], ["tncn_bac", "10000000:5;30000000:10;60000000:20;100000000:30;:35", "2026-01-01", "", "Luật Thuế TNCN 109/2025/QH15, Điều 9", "Biểu thuế TNCN theo tháng"], ["gt_bt", 11000000, "2020-07-01", "2025-12-31", "NQ 954/2020/UBTVQH14", "Giảm trừ bản thân (tháng)"], ["gt_npt", 4400000, "2020-07-01", "2025-12-31", "NQ 954/2020/UBTVQH14", "Giảm trừ mỗi người phụ thuộc (tháng)"], ["gt_bt", 15500000, "2026-01-01", "", "NQ 110/2025/UBTVQH15", "Giảm trừ bản thân (tháng)"], ["gt_npt", 6200000, "2026-01-01", "", "NQ 110/2025/UBTVQH15", "Giảm trừ mỗi người phụ thuộc (tháng)"], ["bh_nld_xh", 8, "2016-01-01", "", "Luật BHXH 41/2024/QH15", "BHXH người lao động đóng (%)"], ["bh_nld_yt", 1.5, "2016-01-01", "", "Luật BHYT", "BHYT người lao động đóng (%)"], ["bh_nld_tn", 1, "2016-01-01", "", "Luật Việc làm 74/2025/QH15", "BHTN người lao động đóng (%)"], ["bh_dn_xh", 17.5, "2016-01-01", "", "Luật BHXH 41/2024/QH15 (14% hưu trí + 3% ốm đau thai sản + 0,5% TNLĐ-BNN)", "BHXH doanh nghiệp đóng (%)"], ["bh_dn_yt", 3, "2016-01-01", "", "Luật BHYT", "BHYT doanh nghiệp đóng (%)"], ["bh_dn_tn", 1, "2016-01-01", "", "Luật Việc làm 74/2025/QH15", "BHTN doanh nghiệp đóng (%)"], ["bh_tran", 20, "2016-01-01", "", "Luật BHXH 41/2024/QH15 (20 lần lương cơ sở) · BHTN: 20 lần lương tối thiểu vùng", "Trần lương đóng bảo hiểm (lần)"], ["vat_chuan", 10, "2009-01-01", "", "Luật Thuế GTGT 48/2024/QH15", "Thuế GTGT phổ thông (%)"], ["vat_giam", 8, "2025-07-01", "2026-12-31", "NQ 204/2025/QH15", "Thuế GTGT được giảm (%)"], ["dien_sh", "50:1984;100:2050;200:2380;300:2998;400:3350;:3460", "2025-05-10", "2026-10-31", "QĐ 1279/QĐ-BCT", "Giá điện sinh hoạt bậc thang (đ/kWh, chưa VAT)"], ["dien_sh", "100:1901;200:2289;400:2894;700:3456;:3844", "2026-11-01", "", "QĐ 2892/QĐ-BCT", "Giá điện sinh hoạt bậc thang (đ/kWh, chưa VAT)"], ["tangca", "150;200;300;30;20", "2021-01-01", "", "Bộ luật Lao động 45/2019/QH14, Điều 98", "Lương làm thêm giờ (% ngày thường; nghỉ tuần; lễ; ban đêm +; thêm giờ ban đêm +)"], ["gpa_xl", "3.6:Xuất sắc;3.2:Giỏi;2.5:Khá;2:Trung bình;1:Yếu;0:Kém", "2021-05-03", "", "TT 08/2021/TT-BGDĐT", "Xếp loại học lực theo thang điểm 4 (đại học)"], ["gpa_qd", "8.5:4:A;8:3.5:B+;7:3:B;6.5:2.5:C+;5.5:2:C;5:1.5:D+;4:1:D;0:0:F", "2021-05-03", "", "TT 08/2021/TT-BGDĐT (mức +: tuỳ quy chế trường)", "Quy đổi điểm 10 → chữ → điểm 4"], ["tt22", "1;2;3", "2021-09-05", "", "TT 22/2021/TT-BGDĐT", "Hệ số điểm thường xuyên; giữa kỳ; cuối kỳ"], ["le_duong", "1/1;30/4;1/5;2/9", "2021-01-01", "", "Bộ luật Lao động 45/2019/QH14, Điều 112", "Ngày lễ dương lịch nghỉ cố định"], ["le_moi", "27/7;24/11", "2027-03-01", "", "Luật sửa đổi, bổ sung Bộ luật Lao động và một số luật (Quốc hội thông qua 21/11/2026, hiệu lực 01/03/2027)", "Ngày lễ mới: 27/7 (Tổ quốc tri ân) và 24/11 (Ngày Văn hóa Việt Nam)"], ["tn_tl", 60, "2015-01-01", "2025-12-31", "Luật Việc làm 38/2013/QH13, Điều 50", "Trợ cấp thất nghiệp: % bình quân lương đóng 6 tháng gần nhất"], ["tn_tl", 60, "2026-01-01", "", "Luật Việc làm 74/2025/QH15, Điều 39", "Trợ cấp thất nghiệp: % bình quân lương đóng 6 tháng gần nhất"], ["tn_tran", 5, "2015-01-01", "2025-12-31", "Luật Việc làm 38/2013/QH13, Điều 50", "Trợ cấp thất nghiệp tối đa (lần lương tối thiểu vùng)"], ["tn_tran", 5, "2026-01-01", "", "Luật Việc làm 74/2025/QH15, Điều 39", "Trợ cấp thất nghiệp tối đa (lần lương tối thiểu vùng)"], ["tn_thang", "12;3;48;12", "2015-01-01", "2025-12-31", "Luật Việc làm 38/2013/QH13, Điều 50", "Thời gian hưởng TCTN: đủ 12 đến đủ 36 tháng → 3 tháng; từ 48 tháng cứ thêm 12 tháng +1; tối đa 12"], ["tn_thang", "12;3;36;12", "2026-01-01", "", "Luật Việc làm 74/2025/QH15, Điều 39", "Thời gian hưởng TCTN: đủ 12 đến dưới 36 tháng → 3 tháng; từ 36 tháng cứ thêm 12 tháng +1; tối đa 12"], ["ts_tl", 100, "2025-07-01", "", "Luật BHXH 41/2024/QH15, Điều 59", "Thai sản: % bình quân lương đóng BHXH 6 tháng gần nhất"], ["ts_motlan", 2, "2025-07-01", "", "Luật BHXH 41/2024/QH15, Điều 58", "Trợ cấp một lần khi sinh con (lần mức tham chiếu = lương cơ sở) mỗi con"], ["huu", "45;2;75;15;20;40;1", "2025-07-01", "", "Luật BHXH 41/2024/QH15 (Điều 66)", "Lương hưu: 45% + 2%/năm, tối đa 75%; nữ đủ 15 năm, nam đủ 20 năm; nam 15–<20 năm: 40% + 1%/năm"], ["bh1lan", "1.5;2", "2016-01-01", "", "Luật BHXH 41/2024/QH15 (Điều 70)", "BHXH một lần: tháng lương bình quân cho mỗi năm đóng trước 2014; từ 2014"], ["thoiviec", "0.5;1;2", "2021-01-01", "", "Bộ luật Lao động 45/2019/QH14, Điều 46–47", "Trợ cấp thôi việc (tháng/năm); mất việc (tháng/năm); mất việc tối thiểu (tháng)"], ["phep", "12;14;16;5", "2021-01-01", "", "Bộ luật Lao động 45/2019/QH14, Điều 113–114", "Phép năm: thường; nặng nhọc/chưa thành niên/khuyết tật; đặc biệt nặng nhọc; mỗi đủ 5 năm +1 ngày"], ["huu_tuoi", "723;3;744;664;4;720;2021", "2021-01-01", "", "Bộ luật Lao động 45/2019/QH14, Điều 169; NĐ 135/2020/NĐ-CP", "Tuổi nghỉ hưu điều kiện bình thường (tháng tuổi): nam 60t3th +3th/năm đến 62; nữ 55t4th +4th/năm đến 60, từ 2021"], ["tndn", "3000000000:15;50000000000:17;:20", "2025-10-01", "", "Luật Thuế TNDN 67/2025/QH15, Điều 10", "Thuế suất TNDN theo tổng doanh thu năm trước (không lũy tiến)"], ["tndn", ":20", "2014-01-01", "2025-09-30", "Luật Thuế TNDN 14/2008/QH12 (sửa đổi 2013)", "Thuế suất TNDN phổ thông"], ["hkd_nguong", 500000000, "2026-01-01", "2026-12-31", "Luật Thuế TNCN 109/2025/QH15; NĐ 68/2026/NĐ-CP (tài liệu Thuế TP Hải Phòng 3/2026)", "Hộ kinh doanh: doanh thu năm không phải nộp thuế GTGT, TNCN"], ["hkd_tl", "pp:1:0.5;dv:5:2;sx:3:1.5;khac:2:1;cho:5:5", "2026-01-01", "2026-12-31", "NĐ 68/2026/NĐ-CP; Thông tư 152/2025/TT-BTC (tài liệu Thuế TP Hải Phòng 3/2026)", "Hộ kinh doanh: % GTGT trên toàn doanh thu : % TNCN trên phần vượt ngưỡng (theo ngành)"], ["hkd_tnst", "3000000000:15;50000000000:17;:20", "2026-01-01", "2026-12-31", "Luật Thuế TNCN 109/2025/QH15 (tài liệu Thuế TP Hải Phòng 3/2026)", "Hộ kinh doanh tính theo thu nhập (doanh thu − chi phí): thuế suất theo doanh thu"], ["tb_nhadat", 0.5, "2022-03-01", "", "NĐ 10/2022/NĐ-CP, Điều 8 khoản 1", "Lệ phí trước bạ nhà, đất (%)"], ["tb_xe", "2;5;1;10;2", "2022-03-01", "", "NĐ 10/2022/NĐ-CP, Điều 8", "Lệ phí trước bạ (%): xe máy lần đầu; xe máy lần đầu ở thành phố, thị xã; xe máy lần sau; ô tô con dưới 10 chỗ lần đầu (tỉnh có thể tăng tới 15%); ô tô lần sau"], ["xtn", "50;50;1;2;3", "2025-01-01", "", "Quy chế thi tốt nghiệp THPT, TT 24/2024/TT-BGDĐT", "Điểm xét tốt nghiệp: % điểm thi; % điểm học bạ; hệ số lớp 10; 11; 12"], ["ut_kv", "0.75;0.5;0.25;0", "2023-01-01", "", "Quy chế tuyển sinh đại học (Bộ GD&ĐT), Phụ lục II", "Điểm ưu tiên khu vực KV1; KV2-NT; KV2; KV3 (thang 30)"], ["ut_dt", "2;1", "2023-01-01", "", "Quy chế tuyển sinh đại học (Bộ GD&ĐT), Phụ lục II", "Điểm ưu tiên đối tượng UT1; UT2 (thang 30)"], ["ut_nguong", 22.5, "2023-01-01", "", "Quy chế tuyển sinh đại học (Bộ GD&ĐT)", "Tổng điểm (thang 30) từ đó điểm ưu tiên giảm dần: ưu tiên × (30 − tổng)/7,5"], ["kh_hs", "4:1.5;6:2;:2.5", "2013-06-10", "", "TT 45/2013/TT-BTC, Phụ lục 2", "Hệ số khấu hao số dư giảm dần theo thời gian sử dụng (năm)"]];   /* [k, giá trị, hiệu lực từ, đến, văn bản, tên] */
+const SMQ = { doc:null, tai:false, loi:"", tk:null, taiTk:false, luat:null, sua:false };
+try{
+  const st = document.createElement("style");
+  st.textContent = `#v-smt .smq-may{display:grid;grid-template-columns:1fr auto auto;gap:6px 10px;align-items:center;padding:8px 12px;border-top:1px solid var(--vach)}
+#v-smt .smq-may:first-child{border-top:0}
+#v-smt .smq-may label{display:flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap}
+#v-smt .smq-may input{width:18px;height:18px}
+#v-smt textarea,#v-smt input[type=text],#v-smt input[type=date],#v-smt select{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:9px 10px;border-radius:10px;border:1px solid var(--vach);background:var(--nen,transparent);color:inherit}
+#v-smt .smq-o{display:grid;gap:8px;padding:12px}
+#v-smt .smq-o2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#v-smt .smq-l{padding:8px 12px;border-top:1px solid var(--vach);font-size:13.5px}
+#v-smt .smq-l b{word-break:break-word}
+#v-smt .smq-so{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px}
+#v-smt .smq-so div{text-align:center;border:1px solid var(--vach);border-radius:12px;padding:8px 4px}
+#v-smt .smq-so b{display:block;font-size:20px}`;
+  document.head.appendChild(st);
+}catch(e){ console.warn("[5.6.7] css:", e); }
+ICP.smt = '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8 6h8v3H8z"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>';
+TEN_VIEW.smt = "Siêu Máy Tính";
+try{
+  const mn = $("#main"), vc = $("#v-caidat");
+  if(mn && !$("#v-smt")){ const s = document.createElement("section"); s.className = "view"; s.id = "v-smt"; if(vc) mn.insertBefore(s, vc); else mn.appendChild(s); }
+}catch(e){ console.warn("[5.6.7] view:", e); }
+
+function smqNgay(d){ const x = d instanceof Date ? d : new Date(d); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
+function smqVN(s){ const p = String(s || "").split("-"); return p.length === 3 ? `${+p[2]}/${+p[1]}/${p[0]}` : String(s || ""); }
+async function smqTai(ep){
+  if(SMQ.tai) return; if(SMQ.doc && !ep) return;
+  SMQ.tai = true; SMQ.loi = "";
+  try{ const s = await getDoc(doc(fdb, "billing", "smt")); SMQ.doc = s.exists() ? (s.data() || {}) : {}; if(!SMQ.sua) SMQ.luat = null; }
+  catch(e){ SMQ.loi = maLoi(e); }
+  SMQ.tai = false; if(VIEW === "smt") smqVe();
+}
+async function smqTaiTk(){
+  if(SMQ.taiTk) return; SMQ.taiTk = true;
+  try{
+    const tu = smqNgay(new Date(Date.now() - 29 * 864e5));
+    const g = await getDocs(query(collection(fdb, "smt_tk"), where("ngay", ">=", tu)));
+    const may = {}, nguoi = new Set(), ngay = {};
+    g.docs.forEach(d => { const x = d.data() || {}; if(x.uid) nguoi.add(x.uid);
+      const n = (x.n && typeof x.n === "object") ? x.n : {}; let t = 0;
+      Object.keys(n).forEach(k => { const v = Math.max(0, Math.floor(num(n[k]))); may[k] = (may[k] || 0) + v; t += v; });
+      ngay[x.ngay] = (ngay[x.ngay] || 0) + t; });
+    SMQ.tk = { may, nguoi: nguoi.size, ngay, luc: Date.now(), tong: Object.values(may).reduce((s, v) => s + v, 0) };
+  }catch(e){ SMQ.tk = { loi: maLoi(e) }; }
+  SMQ.taiTk = false; if(VIEW === "smt") smqVe();
+}
+function smqLic(){
+  const L = LIC.filter(l => l.app === "smt"), d = { tra:0, thu:0, het:0, vv:0, khoa:0, khac:0 };
+  L.forEach(l => { const m = tt(l).ma; if(d[m] != null) d[m]++; else d.khac++; });
+  const sap = L.filter(l => { const t = tt(l); return (t.ma === "tra" || t.ma === "thu") && t.con != null && t.con <= 3; });
+  return { L, d, sap, cho: REQ.filter(r => r._app === "smt" && rCho(r)) };
+}
+function smqLuatDang(){ if(!SMQ.luat) SMQ.luat = (Array.isArray((SMQ.doc || {}).luat) ? SMQ.doc.luat : []).map(r => ({ ...r })); return SMQ.luat; }
+function smqVe(){
+  const el = $("#v-smt"); if(!el) return;
+  if(!SMQ.doc && !SMQ.loi){ el.innerHTML = `<div class="trong"><b>Đang tải cấu hình Siêu Máy Tính…</b></div>`; smqTai(); return; }
+  const C = SMQ.doc || {}, mien = Array.isArray(C.mien) ? C.mien.map(String) : ["coban"], tat = Array.isArray(C.tat) ? C.tat.map(String) : [];
+  const S = smqLic(), gia = giaApp("smt");
+  let h = SMQ.loi ? `<div class="bao xau">Chưa đọc được cấu hình (billing/smt): ${esc(SMQ.loi)}. Kiểm tra mạng / đã dán Firestore Rules VÁ Z18 chưa, rồi bấm Tải lại.</div>` : "";
+  h += `<p class="nho">Siêu Máy Tính là thẻ <b>Máy tính</b> trong Cân Gà Pro (bản CGP17) — gói <b>riêng</b> mã <b>smt</b>, dùng chung tài khoản, không ảnh hưởng gói cân. Máy miễn phí chạy cả khi khách chưa đăng nhập.</p>`;
+  h += mucHtml("Giấy phép", S.L.length) + `<div class="nhom"><div class="smq-so">
+    <div><b>${S.d.tra}</b>Đang trả tiền</div><div><b>${S.d.thu}</b>Dùng thử</div><div><b>${S.d.het}</b>Hết hạn</div>
+    <div><b>${S.d.vv}</b>Vĩnh viễn</div><div><b>${S.d.khoa}</b>Đang khoá</div><div><b>${S.cho.length}</b>Đơn chờ duyệt</div></div>`
+    + dongHtml({ the:"button", act:"nav", data:'data-v="homnay"', ic:"don", t:"Đơn gia hạn chờ duyệt", d: S.cho.length ? `${S.cho.length} đơn Siêu Máy Tính — duyệt ở Hôm nay như mọi gói` : "Không có đơn chờ", mui:true })
+    + dongHtml({ the:"button", act:"smq-gia", ic:"tien", lop: gia > 0 ? "" : "dong-c", t:"Giá gói", d: gia > 0 ? `${esc(tienD(gia))}/tháng (ô priceSmt) · khuyến mãi dùng chung bảng mua 12 tặng 2` : "CHƯA ĐẶT GIÁ — khách chưa mua được. Đặt ở Cài đặt → Bảng giá (ô priceSmt)", mui:true })
+    + (S.sap.length ? `<div class="smq-l">⏳ Sắp hết hạn (≤ 3 ngày): ${S.sap.slice(0, 8).map(l => esc(emailCua(l.uid) || l.uid)).join(" · ")}${S.sap.length > 8 ? " …" : ""}</div>` : "")
+    + `<div class="smq-l nho">Gia hạn / khoá / vĩnh viễn / giá riêng cho từng khách: mở hồ sơ khách → Giấy phép “Siêu Máy Tính” như mọi gói.</div></div>`;
+  h += mucHtml("Thông báo trong app") + `<div class="nhom"><div class="smq-o"><textarea id="smqTb" rows="2" maxlength="300" placeholder="Để trống = không hiện. VD: Đã cập nhật giá điện mới từ 1/11/2026.">${esc(C.thongBao || "")}</textarea>
+    <button class="nut chinh" data-act="smq-luu-tb">Lưu thông báo</button></div></div>`;
+  h += mucHtml("Máy miễn phí · tắt máy", `${SMQ_MAY.length} máy`) + `<div class="nhom"><div class="smq-l nho">“Miễn phí” = ai cũng dùng, không cần gói. “Tắt” = ẩn máy khỏi app (máy đang lỗi số liệu chẳng hạn). Đổi xong bấm Lưu ở cuối khối.</div>`;
+  SMQ_NHOM.forEach(([ma, ten]) => {
+    h += `<div class="smq-may" style="background:var(--mat)"><b>${esc(ten)}</b><label><input type="checkbox" data-smq-mien="${esc(ma)}" ${mien.includes(ma) ? "checked" : ""}>Cả nhóm miễn phí</label><span></span></div>`;
+    SMQ_MAY.filter(x => x[2] === ma).forEach(([id, t]) => {
+      h += `<div class="smq-may"><span>${esc(t)}</span><label><input type="checkbox" data-smq-mien="${esc(id)}" ${mien.includes(id) ? "checked" : ""}>Miễn phí</label><label><input type="checkbox" data-smq-tat="${esc(id)}" ${tat.includes(id) ? "checked" : ""}>Tắt</label></div>`;
+    });
+  });
+  h += `<div class="smq-o"><button class="nut chinh" data-act="smq-luu-may">Lưu máy miễn phí / tắt</button></div></div>`;
+  /* số liệu luật */
+  const LD = smqLuatDang(), hn = smqNgay(new Date());
+  h += mucHtml("Số liệu luật", LD.length ? `${LD.length} dòng sửa` : "") + `<div class="nhom"><div class="smq-l nho">Luật đổi (lương tối thiểu, giá điện, thuế…) thì thêm dòng ở đây — app khách nhận ngay, <b>không cần sửa app</b>. Dòng cùng mã + cùng ngày hiệu lực với số gốc sẽ thay số gốc; đánh dấu “Ẩn” để bỏ một dòng gốc sai. Luôn ghi số văn bản và ngày đã kiểm.</div>`;
+  if(LD.length) h += LD.map((r, i) => `<div class="smq-l">${r.an ? "🚫 Ẩn " : ""}<b>${esc(r.k)}</b> = <b>${esc(String(r.v))}</b> · từ ${esc(smqVN(r.tu))}${r.den ? " đến " + esc(smqVN(r.den)) : ""}<br><span class="nho">${esc(r.vb || "⚠ chưa ghi văn bản")}${r.kiem ? " · kiểm " + esc(smqVN(r.kiem)) : " · ⚠ chưa kiểm"}</span>
+      <div class="hang-nut" style="margin-top:6px"><button class="nut nho" data-act="smq-luat-sua" data-i="${i}">Sửa</button><button class="nut nho nguy" data-act="smq-luat-xoa" data-i="${i}">Xoá</button></div></div>`).join("");
+  else h += `<div class="smq-l">Chưa sửa dòng nào — app đang dùng toàn bộ số gốc (bên dưới).</div>`;
+  const f = SMQ.form || { k: SMQ_LUAT[0][0], v:"", tu: hn, den:"", vb:"", kiem: hn, ten:"", an:false };
+  h += `<div class="smq-o"><b>${SMQ.formI != null ? "Sửa dòng" : "Thêm dòng"}</b>
+    <select id="smqK">${[...new Set(SMQ_LUAT.map(x => x[0]))].map(k => `<option value="${esc(k)}" ${k === f.k ? "selected" : ""}>${esc(k)} — ${esc((SMQ_LUAT.find(x => x[0] === k) || [])[5] || "")}</option>`).join("")}</select>
+    <input type="text" id="smqV" placeholder="Giá trị: số (VD 4960000 · 10.5) hoặc chuỗi bậc giống số gốc" value="${esc(String(f.v ?? ""))}">
+    <div class="smq-o2"><label class="nho">Hiệu lực từ<input type="date" id="smqTu" value="${esc(f.tu || "")}"></label><label class="nho">Đến (trống = chưa hết)<input type="date" id="smqDen" value="${esc(f.den || "")}"></label></div>
+    <input type="text" id="smqVb" maxlength="160" placeholder="Số văn bản, VD: Nghị định 293/2025/NĐ-CP" value="${esc(f.vb || "")}">
+    <div class="smq-o2"><label class="nho">Ngày đã kiểm theo văn bản gốc<input type="date" id="smqKiem" value="${esc(f.kiem || "")}"></label><label class="nho">Tên hiện cho khách (trống = tên gốc)<input type="text" id="smqTen" maxlength="120" value="${esc(f.ten || "")}"></label></div>
+    <label class="nho" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="smqAn" ${f.an ? "checked" : ""} style="width:18px;height:18px">Ẩn dòng gốc có cùng mã + ngày hiệu lực (không thêm số mới)</label>
+    <div class="hang-nut"><button class="nut" data-act="smq-luat-them">${SMQ.formI != null ? "Cập nhật dòng" : "Thêm vào danh sách"}</button>${SMQ.formI != null ? `<button class="nut" data-act="smq-luat-huy">Thôi sửa</button>` : ""}</div>
+    <button class="nut chinh" data-act="smq-luu-luat" ${SMQ.sua ? "" : "disabled"}>${SMQ.sua ? "💾 Lưu số liệu luật lên máy chủ" : "Chưa có thay đổi"}</button></div>`;
+  h += `<details class="smq-l"><summary>Xem số gốc trong app (${SMQ_LUAT.length} dòng)</summary>${SMQ_LUAT.map(x => `<div style="padding:5px 0;border-top:1px solid var(--vach)"><b>${esc(x[0])}</b> = ${esc(String(x[1]))} · từ ${esc(smqVN(x[2]))}${x[3] ? " đến " + esc(smqVN(x[3])) : ""}<br><span class="nho">${esc(x[5])} · ${esc(x[4])}</span></div>`).join("")}</details></div>`;
+  /* lượt dùng */
+  const T = SMQ.tk;
+  h += mucHtml("Lượt dùng 30 ngày") + `<div class="nhom">`;
+  if(!T){ h += `<div class="smq-l">Đang đếm…</div>`; smqTaiTk(); }
+  else if(T.loi) h += `<div class="smq-l">Chưa đọc được lượt dùng: ${esc(T.loi)} (cần Rules VÁ Z18).</div>`;
+  else{
+    const top = Object.keys(T.may).sort((a, b) => T.may[b] - T.may[a]);
+    const ten = id => (SMQ_MAY.find(x => x[0] === id) || [id, id])[1];
+    h += `<div class="smq-l">${T.tong} lượt mở máy · ${T.nguoi} tài khoản đã đăng nhập (khách chưa đăng nhập không đếm). Không ghi số khách gõ.</div>`
+      + (top.length ? top.slice(0, 15).map((id, i) => `<div class="smq-l">${i + 1}. ${esc(ten(id))} — <b>${T.may[id]}</b></div>`).join("") : `<div class="smq-l">Chưa có lượt nào.</div>`)
+      + (SMQ_MAY.filter(x => !T.may[x[0]]).length && top.length ? `<div class="smq-l nho">Chưa ai mở: ${SMQ_MAY.filter(x => !T.may[x[0]]).map(x => esc(x[1])).join(" · ")}</div>` : "");
+  }
+  h += `<div class="smq-o"><button class="nut" data-act="smq-tai">${ic("tai")}Tải lại</button></div></div>`;
+  el.innerHTML = h;
+}
+function smqDocForm(){
+  const v = s => ($("#" + s) || {}).value || "";
+  return { k: v("smqK"), v: v("smqV").trim(), tu: v("smqTu"), den: v("smqDen"), vb: v("smqVb").trim().slice(0, 160), kiem: v("smqKiem"), ten: v("smqTen").trim().slice(0, 120), an: !!($("#smqAn") || {}).checked };
+}
+async function smqGhi(du, viec, ct){
+  await setDoc(doc(fdb, "billing", "smt"), { ...du, capNhat: new Date(), boi: toiLa() }, { merge:true });
+  SMQ.doc = { ...(SMQ.doc || {}), ...du };
+  try{ await ghiChung(viec, ct, "", "smt"); }catch(e){}
+}
+try{
+  const goc = veView;
+  veView = function(v){ if(v === "smt"){ try{ smqVe(); }catch(e){ console.warn("[5.6.7] màn:", e); } return; } return goc.apply(this, arguments); };
+}catch(e){ console.warn("[5.6.7] móc veView:", e); }
+try{
+  const goc = veCaiDat;
+  veCaiDat = function(){
+    const r = goc.apply(this, arguments);
+    try{
+      if(!$('#v-caidat [data-act="nav"][data-v="smt"]')){
+        const S = smqLic();
+        const moc = $('#v-caidat [data-act="nav"][data-v="tapdoan"]') || $('#v-caidat [data-act="nav"][data-v="suckhoe"]') || $('#v-caidat [data-act="v4-ban-do"]');
+        const hh = dongHtml({ the:"button", act:"nav", data:'data-v="smt"', ic:"smt", t:"Siêu Máy Tính (trong Cân Gà Pro)",
+          d: `${S.L.length} giấy phép · ${S.cho.length} đơn chờ · máy miễn phí, tắt máy, thông báo, số liệu luật, lượt dùng`, mui:true });
+        if(moc) moc.insertAdjacentHTML("beforebegin", hh);
+        else{ const n = $("#v-caidat .nhom"); if(n) n.insertAdjacentHTML("afterbegin", hh); }
+      }
+    }catch(e){ console.warn("[5.6.7] cài đặt:", e); }
+    return r;
+  };
+}catch(e){ console.warn("[5.6.7] móc cài đặt:", e); }
+
+/* ── Trợ lý giám đốc: hỏi về Siêu Máy Tính ── */
+function q16TraLoi(goc){
+  const S = smqLic(), gia = giaApp("smt"), C = SMQ.doc;
+  const mien = C && Array.isArray(C.mien) ? C.mien : ["coban"], tat = C && Array.isArray(C.tat) ? C.tat : [];
+  const T = SMQ.tk && !SMQ.tk.loi ? SMQ.tk : null;
+  const top = T ? Object.keys(T.may).sort((a, b) => T.may[b] - T.may[a]).slice(0, 3).map(id => (SMQ_MAY.find(x => x[0] === id) || [id, id])[1] + " " + T.may[id]) : [];
+  if(!SMQ.doc) smqTai(); if(!SMQ.tk) smqTaiTk();
+  return { q: goc, ds: [], nut: [{ act:"nav", chu:"Mở Siêu Máy Tính", data:'data-v="smt"' }],
+    t: "Siêu Máy Tính — thẻ “Máy tính” trong Cân Gà Pro bản CGP17, gói riêng mã smt (dùng chung tài khoản, không đụng gói cân):\n"
+      + `• Giấy phép: ${S.d.tra} đang trả tiền · ${S.d.thu} dùng thử · ${S.d.het} hết hạn · ${S.d.vv} vĩnh viễn · ${S.d.khoa} khoá · ${S.cho.length} đơn chờ duyệt (duyệt ở Hôm nay như mọi gói).\n`
+      + `• Giá: ${gia > 0 ? tienD(gia) + "/tháng (ô priceSmt), khuyến mãi dùng chung bảng gia hạn" : "CHƯA ĐẶT — khách chưa mua được; đặt ở Cài đặt → Bảng giá, ô priceSmt"}. Dùng thử: khách tự bấm, số ngày theo ô ngayThu (mặc định 14), mỗi hộp thư 1 lần.\n`
+      + `• Máy: ${SMQ_MAY.length} máy trong ${SMQ_NHOM.length} nhóm (${SMQ_NHOM.map(g => g[1] + " " + SMQ_MAY.filter(m => m[2] === g[0]).length).join(" · ")}). Miễn phí: ${C ? mien.join(", ") : "đang tải"}${tat.length ? " · Đang tắt: " + tat.join(", ") : ""}.\n`
+      + (T ? `• 30 ngày: ${T.tong} lượt mở máy, ${T.nguoi} tài khoản${top.length ? "; dùng nhiều: " + top.join(" · ") : ""}.\n` : "")
+      + "• Luật đổi (lương tối thiểu vùng, lương cơ sở, thuế TNCN, giảm trừ, bảo hiểm, thất nghiệp, thai sản, lương hưu, thuế TNDN, thuế hộ kinh doanh, lệ phí trước bạ, VAT, giá điện, ngày nghỉ lễ…): vào Cài đặt → Siêu Máy Tính → Số liệu luật, thêm dòng có số văn bản + ngày hiệu lực ⇒ app khách nhận ngay, không cần sửa app.\n"
+      + "• Mỗi máy có 2 trợ lý chạy trong máy khách, không gọi AI bên ngoài: 🔎 tìm máy theo câu gõ (tự điền số) và 👆 chỉ tận tay từng ô.\n"
+      + "• Máy chủ cần dán Firestore Rules VÁ Z18 (thêm gói smt, đơn __smt, smt_cfg, smt_tk) — chưa dán thì khách không dùng thử / không gửi đơn được." };
+}
+try{
+  const _q16Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))
+        && /\bsieu may tinh\b|\bsmt\b|\bthe may tinh\b|\bgoi may tinh\b|\bapp may tinh\b/.test(n)) return q16TraLoi(goc);
+    }catch(e){ console.warn("[5.6.7] trợ lý:", e); }
+    return _q16Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.7] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Siêu Máy Tính thế nào?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.7] ══════════════════════════ */
+Object.assign(ACT, {
+  "smq-tai": async () => { SMQ.tk = null; SMQ.luat = null; SMQ.sua = false; SMQ.form = null; SMQ.formI = null; await smqTai(true); },
+  "smq-gia": b => { const f = ACT["mo-bang-gia"]; if(f) return f(b, null); chuyenView("caidat"); },
+  "smq-luu-tb": async () => {
+    const t = String(($("#smqTb") || {}).value || "").replace(/\s+/g, " ").trim().slice(0, 300);
+    await smqGhi({ thongBao: t }, "smt_thong_bao", { t });
+    bao(t ? "Đã lưu thông báo — app khách thấy ngay" : "Đã tắt thông báo"); smqVe();
+  },
+  "smq-luu-may": async () => {
+    const mien = [...$$("#v-smt [data-smq-mien]")].filter(x => x.checked).map(x => x.dataset.smqMien);
+    const tat = [...$$("#v-smt [data-smq-tat]")].filter(x => x.checked).map(x => x.dataset.smqTat);
+    await smqGhi({ mien, tat }, "smt_may", { mien: mien.join(","), tat: tat.join(",") });
+    bao(`Đã lưu: ${mien.length} mục miễn phí · ${tat.length} máy tắt`); smqVe();
+  },
+  "smq-luat-them": () => {
+    const f = smqDocForm();
+    if(!/^[a-z0-9_]{2,30}$/.test(f.k)) return bao("Chọn mã số liệu", 1);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(f.tu)) return bao("Chưa chọn ngày hiệu lực", 1);
+    if(f.den && f.den < f.tu) return bao("Ngày hết hiệu lực phải sau ngày bắt đầu", 1);
+    let v = f.v;
+    if(!f.an){
+      if(!v) return bao("Chưa nhập giá trị", 1);
+      if(!f.vb) return bao("Ghi số văn bản để khách biết căn cứ", 1);
+      const s = v.replace(/\s/g, "");
+      if(/^-?\d{1,3}(\.\d{3})+$/.test(s)) v = Number(s.replace(/\./g, ""));
+      else if(/^-?\d+([.,]\d+)?$/.test(s)) v = Number(s.replace(",", "."));
+      const goc = SMQ_LUAT.find(x => x[0] === f.k);
+      if(goc && typeof goc[1] === "number" && typeof v !== "number") return bao("Mã này cần giá trị là SỐ (như số gốc " + goc[1] + ")", 1);
+      if(goc && typeof goc[1] === "string" && typeof v === "number") v = String(v);
+    } else if(!v){ const g = SMQ_LUAT.find(x => x[0] === f.k && x[2] === f.tu); if(!g) return bao("Không có dòng gốc nào của mã này bắt đầu đúng ngày đó để ẩn", 1); v = g[1]; }
+    const r = { k: f.k, v, tu: f.tu, den: f.den || "", vb: f.vb, kiem: /^\d{4}-\d{2}-\d{2}$/.test(f.kiem) ? f.kiem : "", ten: f.ten, ...(f.an ? { an:true } : {}) };
+    const L = smqLuatDang();
+    if(SMQ.formI != null) L.splice(SMQ.formI, 1, r);
+    else{ const i = L.findIndex(x => x.k === r.k && x.tu === r.tu); if(i >= 0) L.splice(i, 1, r); else L.push(r); }
+    if(L.length > 200) return bao("Tối đa 200 dòng", 1);
+    SMQ.sua = true; SMQ.form = null; SMQ.formI = null; smqVe(); bao("Đã thêm vào danh sách — bấm Lưu để gửi lên máy chủ");
+  },
+  "smq-luat-sua": b => { const i = Number(b.dataset.i), r = smqLuatDang()[i]; if(!r) return; SMQ.form = { ...r }; SMQ.formI = i; smqVe(); try{ $("#smqK").scrollIntoView({ block:"center" }); }catch(e){} },
+  "smq-luat-huy": () => { SMQ.form = null; SMQ.formI = null; smqVe(); },
+  "smq-luat-xoa": b => { const L = smqLuatDang(), i = Number(b.dataset.i); if(!L[i]) return; L.splice(i, 1); SMQ.sua = true; if(SMQ.formI === i){ SMQ.form = null; SMQ.formI = null; } smqVe(); },
+  "smq-luu-luat": async () => {
+    const L = smqLuatDang().map(r => sach({ k:r.k, v:r.v, tu:r.tu, den:r.den || "", vb:r.vb || "", kiem:r.kiem || "", ten:r.ten || "", ...(r.an ? { an:true } : {}) }));
+    await smqGhi({ luat: L }, "smt_luat", { n: L.length, ds: L.map(r => r.k + "@" + r.tu).join(",").slice(0, 400) });
+    SMQ.sua = false; SMQ.luat = null; bao(`Đã lưu ${L.length} dòng số liệu luật — app khách nhận ngay`); smqVe();
+  }
+});
 Object.assign(ACT, {
 });
 </script>
@@ -11317,7 +11542,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.6.6";
+const APP_ID = "admin", APP_VERSION = "5.6.8";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
