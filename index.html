@@ -472,7 +472,7 @@ const CFG = {
          /* [5.6.1] Gà Nòi QTC (kho MINH-TRI): app khách CHỈ đọc priceQtc (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          qtc:["priceQtc","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.5"
+  ver:"5.6.6"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -11276,6 +11276,40 @@ try{
 }catch(e){ console.warn("[5.6.5] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Bản sửa lỗi 12/12 có gì?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.5] ══════════════════════════ */
+/* ══════ [5.6.6] Trợ lý giám đốc biết bản sửa lỗi 13/12: Cafe CF31 · TrọSafe TS35 (gói vĩnh viễn + huỷ đơn cần PIN duyệt) ══════ */
+function q15TraLoi(goc){
+  return { q: goc, ds: [], nut: [{ act:"quet-ban", chu:"Máy nào chạy bản cũ" }],
+    t: "Bản sửa lỗi 13/12 (Cafe CF31 · TrọSafe TS35) — không đổi giá, không cần đổi Firestore Rules:\n"
+      + "• Gói vĩnh viễn: nút “Vĩnh viễn” trong bảng 👑 của app Cafe / TrọSafe trước đây ghi giấy phép KHÔNG HẠN mà thiếu cờ vĩnh viễn ⇒ máy chủ chặn, khách mua vĩnh viễn bị khoá. Nay ghi đủ cờ như app Quản Trị (app Quản Trị vốn ghi đúng). Bảng 👑 trong app vẫn chỉ để xem; cấp vĩnh viễn làm ở app Quản Trị.\n"
+      + "• Bảng 👑 trong app hiện đúng: có cờ vĩnh viễn ⇒ “Đang dùng (vĩnh viễn)”; không hạn mà thiếu cờ ⇒ “⚠️ Chưa có hạn — máy chủ đang chặn” (trước đây hiện nhầm là vĩnh viễn).\n"
+      + "• Khách vĩnh viễn bị khoá oan từ trước: trong app Quản Trị, giấy phép Cafe / TrọSafe hiện “Chưa đặt hạn” là dấu hiệu ⇒ cấp lại Vĩnh viễn cho khách đó.\n"
+      + "• Cafe — huỷ đơn đã thu tiền: Chủ quán / Quản lý huỷ như cũ. Thu ngân bấm huỷ thì Chủ quán hoặc Quản lý phải nhập PIN của họ ngay tại máy; sai 5 lần liền khoá duyệt 5 phút; PIN mặc định 1234 không dùng để duyệt được (chủ quán đổi PIN trong mục Nhân viên). Lý do huỷ ghi tên người huỷ và người duyệt.\n"
+      + "• Cafe — màn hình nhập PIN chỉ hiện PIN mặc định (Chủ quán 1234 · Thu ngân 1111) khi quán còn dùng PIN đó.\n"
+      + "• Máy còn bản cũ (Cafe CF30) thì thu ngân vẫn tự huỷ được tới khi cập nhật — bấm nút dưới để xem máy nào. Việc chặn nằm trong app (máy chủ không biết vai PIN), nên đây là chặn thao tác thường, không chặn người cố ý sửa code.\n"
+      + "• Bản trước đó: hỏi “Bản sửa lỗi 12/12 có gì?”." };
+}
+try{
+  const _q15Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))
+        && !/\bban cu\b|\bphien ban\b|\bban moi nhat\b|\bchua cap nhat\b|\bchua len ban\b|\bdang chay ban\b|\bcap nhat app\b|\b12\/12\b/.test(n)){
+        const ma   = /\b(cf31|ts35)\b/.test(n);
+        const app  = /\b(tro ?safe|nha tro|cafe|tra sua)\b/.test(n);
+        const sua  = /\bsua (loi|gi)\b|\bban sua\b|\bloi gi\b|\bco gi moi\b|\bdoi gi\b|\bthay doi gi\b|\bmoi sua\b|\bvua sua\b/.test(n);
+        const vv   = /\bvinh vien\b/.test(n) && /\b(khoa|bi khoa|chan|bi chan|loi|sua|chua co han|chua dat han|oan|nham)\b/.test(n);
+        const huy  = /\b(duyet huy|pin duyet|huy sau thanh toan|thu ngan (tu )?huy|huy don (da )?(thu tien|thanh toan))\b/.test(n)
+                     || (/\bhuy don\b/.test(n) && /\b(cafe|tra sua|thu ngan|pin|duyet)\b/.test(n));
+        const pin  = /\b(pin|ma pin) (mac dinh|1234|1111)\b|\b(an|hien) (ma )?pin\b/.test(n) && /\b(cafe|tra sua|man hinh|dang nhap)\b/.test(n);
+        if(ma || (sua && (app || /\b13\/12\b/.test(n))) || (vv && (app || /\bkhach\b/.test(n))) || huy || pin) return q15TraLoi(goc);
+      }
+    }catch(e){ console.warn("[5.6.6] trợ lý:", e); }
+    return _q15Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.6] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Bản sửa lỗi 13/12 có gì?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.6] ══════════════════════════ */
 Object.assign(ACT, {
 });
 </script>
@@ -11283,7 +11317,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.6.5";
+const APP_ID = "admin", APP_VERSION = "5.6.6";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
