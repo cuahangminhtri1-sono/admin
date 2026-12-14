@@ -474,7 +474,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.10"
+  ver:"5.6.11"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -751,6 +751,87 @@ async function qmChoNap(){
   QM.dongY = true;
 }
 
+/* ══════ [5.6.11] BỚT LƯỢT ĐỌC: sổ nhật ký audit (3000 dòng mới nhất + các dòng đối chiếu) giữ bằng bộ lắng nghe trong phiên ══════
+   Trước: MỖI lần tải số liệu (mở app, quay lại app, có mạng lại, sau ~45 thao tác duyệt/khoá/nhắn…) đọc lại trọn sổ audit ≈ 3.000+ lượt đọc.
+   Nay: lần đầu đọc y như cũ (bộ lắng nghe trên ĐÚNG câu truy vấn cũ, chờ số máy chủ). Các lần sau dùng lại số bộ lắng nghe đang giữ,
+   nhưng TRƯỚC KHI DÙNG phải chứng minh trùng khớp máy chủ: luật chỉ cho TẠO dòng audit, không ai sửa/xoá được ⇒ đếm trên máy chủ
+   (1 lượt đọc / 1.000 dòng) số dòng cùng khoảng phải ĐÚNG BẰNG số dòng đang giữ, và dòng mới nhất phải trùng. Lệch, lỗi, đang chờ ghi,
+   bộ lắng nghe lỗi ⇒ bỏ, đọc lại đầy đủ như cũ.
+   KHÔNG đổi cách đọc giấy phép · hồ sơ · đơn · sổ thu · đăng ký · giới thiệu · nhật ký lỗi (vẫn đọc thẳng máy chủ mỗi lần như cũ). */
+const NK = { k:{}, CHO:12000 };
+const nkQ = {
+  aud: () => query(collection(fdb,"audit"), orderBy("at","desc"), limit(3000)),
+  dc:  () => query(collection(fdb,"audit"), where("viec","in",DC_VIEC))
+};
+function nkTat(k){
+  const ks = k ? [k] : Object.keys(NK.k);
+  ks.forEach(x => { const L = NK.k[x]; if(!L) return; delete NK.k[x]; clearTimeout(L.het);
+    try{ if(L.huy) L.huy(); }catch(e){}
+    if(L.cho){ const c = L.cho; L.cho = null; try{ c.loi(new Error("ngắt")); }catch(e){} } });
+}
+/* Mở bộ lắng nghe, chờ ảnh chụp ĐẦU TIÊN từ máy chủ (y như getDocs chờ máy chủ) */
+function nkMo(k){
+  nkTat(k);
+  const L = NK.k[k] = { huy:null, snap:null, loi:null, cho:null, het:0 };
+  const p = new Promise((ok, loi) => { L.cho = { ok, loi }; });
+  L.het = setTimeout(() => { if(NK.k[k] === L && L.cho) nkTat(k); }, NK.CHO);
+  try{
+    L.huy = onSnapshot(nkQ[k](), { includeMetadataChanges: true }, s => {
+      if(NK.k[k] !== L) return;
+      L.snap = s;
+      if(L.cho && s && s.metadata && s.metadata.fromCache === false){ const c = L.cho; L.cho = null; clearTimeout(L.het); c.ok(s); }
+    }, err => {
+      if(NK.k[k] !== L) return;
+      L.loi = err || new Error("lỗi");
+      nkTat(k);
+    });
+  }catch(e){ nkTat(k); }
+  return p;
+}
+async function nkDem(q){
+  const m = await import("https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js");
+  const s = await m.getCountFromServer(q);
+  return Number(s.data().count);
+}
+/* Số bộ lắng nghe đang giữ có còn y hệt máy chủ không: sổ chỉ thêm ⇒ đếm cùng khoảng bằng nhau + dòng mới nhất trùng là đủ */
+async function nkKhop(k, s){
+  if(!s || !s.metadata || s.metadata.fromCache !== false || s.metadata.hasPendingWrites) return false;
+  const n = s.size;
+  if(k === "dc") return (await nkDem(nkQ.dc())) === n;
+  if(k === "aud"){
+    let c;
+    if(n < 3000) c = await nkDem(collection(fdb,"audit"));
+    else { const at = s.docs[n - 1].get("at"); if(!at || typeof at.toMillis !== "function") return false;
+           c = await nkDem(query(collection(fdb,"audit"), where("at",">=",at))); }
+    if(c !== n) return false;
+    if(!n) return true;
+    const t = await getDocs(query(collection(fdb,"audit"), orderBy("at","desc"), limit(1)));
+    return !!(t && t.metadata && t.metadata.fromCache === false && t.size === 1 && t.docs[0].id === s.docs[0].id);
+  }
+  return false;
+}
+/* Lấy 1 sổ: còn giữ + chứng minh khớp ⇒ dùng lại; còn lại ⇒ đọc lại đầy đủ (mở lại bộ lắng nghe, chờ máy chủ) */
+async function nkLay(k){
+  for(let lan = 0; lan < 2; lan++){
+    const L = NK.k[k];
+    if(!(L && L.huy && L.snap && !L.loi && !L.cho)) break;
+    if(lan) await new Promise(r => setTimeout(r, 1500));   /* vừa ghi / máy chủ chưa kịp đẩy về ⇒ đợi 1,5 giây xét lại 1 lần */
+    if(NK.k[k] !== L || L.loi) break;
+    const s = L.snap; let ok = false;
+    try{ ok = await nkKhop(k, s); }catch(e){ ok = false; }
+    if(ok && NK.k[k] === L && !L.loi && L.snap === s) return s;
+  }
+  return nkMo(k);
+}
+/* Gọi từ napDuLieu: trả đúng như 2 lệnh getDocs cũ (kể cả đường lùi khi lỗi) */
+function nkHaiSo(){
+  return [
+    nkLay("aud").catch(() => { nkTat("aud"); return getDocs(query(collection(fdb,"audit"), orderBy("at","desc"), limit(3000))).catch(() => getDocs(collection(fdb,"audit")).catch(()=>null)); }),
+    nkLay("dc").catch(() => { nkTat("dc"); return getDocs(query(collection(fdb,"audit"), where("viec","in",DC_VIEC))).catch(()=>null); })
+  ];
+}
+/* ══════════════════════════ HẾT [5.6.11] bớt lượt đọc nhật ký ══════════════════════════ */
+
 async function napDuLieu(){
   if(_dangNap) return _dangNap;
   _dangNap = (async () => {
@@ -758,6 +839,7 @@ async function napDuLieu(){
     if(!navigator.onLine) throw new Error("Không có mạng");
     datDongBo("dang");
     await qmChoNap();   /* [3.8.1] hệ đã quá lớn ⇒ đếm + hỏi trước; còn nhỏ thì đi thẳng như cũ */
+    const [nkAud, nkDc] = nkHaiSo();   /* [5.6.11] sổ audit: dùng lại khi chứng minh khớp máy chủ, không thì đọc đầy đủ như cũ */
     const [gl, ga, gr, gp, cf, gg, gd, ge, gs, gf, gdc] = await Promise.all([
       getDocs(collectionGroup(fdb,"lic")),
       getDocs(collection(fdb,"accounts")),
@@ -765,11 +847,11 @@ async function napDuLieu(){
       getDocs(collection(fdb,"payments")),
       getDoc(doc(fdb,"billing","config")),
       getDoc(doc(fdb,"billing","info")),
-      getDocs(query(collection(fdb,"audit"), orderBy("at","desc"), limit(3000))).catch(() => getDocs(collection(fdb,"audit")).catch(()=>null)),
+      nkAud,
       getDocs(query(collection(fdb,"error_logs"), orderBy("tsClient","desc"), limit(1500))).catch(()=>null),
       getDocs(collection(fdb,"signups")).catch(()=>null),
       getDocs(collection(fdb,"referrals")).catch(()=>null),
-      getDocs(query(collection(fdb,"audit"), where("viec","in",DC_VIEC))).catch(()=>null)   /* [3.6] */
+      nkDc   /* [3.6] */
     ]);
     if([gl,ga,gr,gp].some(x => x && x.metadata && x.metadata.fromCache))
       throw new Error("Mạng chập chờn — chưa lấy được số thật, hãy tải lại");
@@ -3624,7 +3706,7 @@ document.addEventListener("visibilitychange", async () => {
   if(moi.length) bao(`🔔 Có ${moi.length} đơn mới chờ duyệt`);
 });
 const veMang = () => $("#matMang").classList.toggle("on", !navigator.onLine);
-addEventListener("online", () => { veMang(); if(DA_NAP) taiLai(true); if(DA_NAP && !_ngheReq) ngheDon(); });
+addEventListener("online", () => { veMang(); if(DA_NAP && Date.now() - LUC_NAP >= 180000) taiLai(true); if(DA_NAP && !_ngheReq) ngheDon(); });   /* [5.6.11] vừa tải < 3 phút thì không tải lại (như khi quay lại app) */
 addEventListener("offline", veMang);
 veMang();
 khoiNav();
@@ -7381,7 +7463,7 @@ const Q6_MAU = ["Mình đã nhận, đang kiểm tra — có kết quả mình b
   "Mình đã gia hạn xong cho bạn. Bạn tắt app mở lại là dùng được ngay.",
   "Bạn chụp màn hình chỗ bị lỗi gửi mình qua Zalo giúp nhé."];
 function q6MoHopThu(loc){
-  const t = moTam({ tieuDe:"💬 Hộp thư hỗ trợ", lamMoi: () => { q6NgheHT(); q6VeHopThu(t); } });
+  const t = moTam({ tieuDe:"💬 Hộp thư hỗ trợ", lamMoi: () => { if(!Q6H.huy) q6NgheHT(); q6VeHopThu(t); } });   /* [5.6.11] bộ nghe còn sống thì giữ (dựng lại = đọc lại 40 cuộc) */
   t.S = { q6ht:true, loc: loc || "cho" };
   if(!Q6H.huy && auth.currentUser) q6NgheHT();
   q6VeHopThu(t);
@@ -11490,6 +11572,35 @@ try{
 }catch(e){ console.warn("[5.6.7] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Siêu Máy Tính thế nào?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.7] ══════════════════════════ */
+/* ══════ [5.6.11] Trợ lý giám đốc biết bản BỚT LƯỢT ĐỌC 14/12: Quản Trị 5.6.11 · Cafe CF32 · NhàXe NX31 · Xe HĐ HD110 ══════ */
+function q17TraLoi(goc){
+  return { q: goc, ds: [], nut: [{ act:"quet-ban", chu:"Máy nào chạy bản cũ" }],
+    t: "Bản bớt lượt đọc 14/12 (Quản Trị 5.6.11 · Cafe CF32 · NhàXe NX31 · Xe HĐ HD110) — số liệu hiển thị không đổi, không cần đổi Firestore Rules hay chỉ mục:\n"
+      + "• Quản Trị: sổ nhật ký (audit) không đọc lại 3.000 dòng mỗi lần làm mới nữa — giữ một bộ lắng nghe trong phiên, mỗi lần làm mới chỉ đếm trên máy chủ để chắc chắn đủ; lệch hay lỗi là đọc lại đầy đủ như cũ. Mất mạng rồi có lại chỉ nạp lại khi đã quá 3 phút kể từ lần nạp trước. Hộp thư “Làm mới” không mở lại bộ lắng nghe đang chạy tốt. Nhật ký lỗi (error_logs) vẫn đọc như cũ.\n"
+      + "• Cafe: tab Kho → Lịch sử trước đây mỗi lần vẽ lại (kể cả khi máy khác bán) đọc lại 200 dòng; nay sau lần đầu chỉ đếm (≈1 lượt), thiếu mới đọc lại.\n"
+      + "• NhàXe (màn GPS) và Xe HĐ (bảng vị trí xe): ẩn app thì tạm ngừng nghe vị trí, mở lại app là nghe lại ngay. Phần tài xế GỬI vị trí giữ nguyên.\n"
+      + "• Đã thử: so cách mới với cách cũ ở hàng nghìn kịch bản ngẫu nhiên (mất mạng, nhiều máy cùng ghi, máy khác xoá), không lệch số nào.\n"
+      + "• Chưa làm vì chưa chứng minh được an toàn: Sổ Nợ (báo cáo công nợ, mở lại Bán hàng), Cân Gà (gửi số cân trực tiếp), TrọSafe (đọc đủ 12 kho mỗi lần mở), Cafe khi chọn kỳ báo cáo dài (vẫn tải cả dòng kho cũ vì huỷ đơn lúc mất mạng cần).\n"
+      + "• Máy khách còn bản cũ thì vẫn đọc như trước tới khi cập nhật — bấm nút dưới để xem máy nào.\n"
+      + "• Bản trước đó: hỏi “Bản sửa lỗi 13/12 có gì?”." };
+}
+try{
+  const _q17Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        const ma  = /\b(cf32|nx31|hd110|5\.6\.11)\b/.test(n);
+        const doc = /\bluot doc\b|\bbot doc\b|\bgiam doc firebase\b|\bdoc firebase\b|\bhan muc doc\b|\btiet kiem (luot )?doc\b/.test(n);
+        const ngay = /\b14\/12\b/.test(n) && /\bsua (loi|gi)\b|\bban sua\b|\bco gi\b|\bdoi gi\b|\bthay doi\b|\bcap nhat\b/.test(n);
+        if(ma || doc || ngay) return q17TraLoi(goc);
+      }
+    }catch(e){ console.warn("[5.6.11] trợ lý:", e); }
+    return _q17Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.11] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Bản bớt lượt đọc 14/12 có gì?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.11] trợ lý ══════════════════════════ */
 Object.assign(ACT, {
   "smq-tai": async () => { SMQ.tk = null; SMQ.luat = null; SMQ.sua = false; SMQ.form = null; SMQ.formI = null; await smqTai(true); },
   "smq-gia": b => { const f = ACT["mo-bang-gia"]; if(f) return f(b, null); chuyenView("caidat"); },
@@ -11543,7 +11654,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.6.10";
+const APP_ID = "admin", APP_VERSION = "5.6.11";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
