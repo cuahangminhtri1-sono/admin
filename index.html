@@ -474,7 +474,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.14"
+  ver:"5.6.15"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -11630,6 +11630,35 @@ try{
 }catch(e){ console.warn("[5.6.14] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Bản sửa ghi đè tiền 15/12 có gì?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.14] trợ lý ══════════════════════════ */
+/* ══════ [5.6.15] Trợ lý giám đốc biết bản sửa NGÀY GIỜ VN 16/12: TrọSafe TS37 · Xe HĐ HD111 · Cafe CF34 · Sổ Nợ SN51 · sw.js Quản Trị ══════ */
+function q19TraLoi(goc){
+  return { q: goc, ds: [], nut: [{ act:"quet-ban", chu:"Máy nào chạy bản cũ" }],
+    t: "Bản sửa ngày giờ 16/12 (TrọSafe TS37 · Xe HĐ HD111 · Cafe CF34 · Sổ Nợ SN51) — không đổi giá, không đổi tiền, không cần đổi Firestore Rules hay chỉ mục:\n"
+      + "• Lỗi chung: app lấy ngày theo giờ quốc tế (chậm hơn VN 7 tiếng) ⇒ từ 0h đến 7h sáng ra ngày hôm qua, và phép cộng tháng/ngày bị hụt 1.\n"
+      + "• TrọSafe: nút ‹ › chuyển kỳ ở Hoá đơn và Chỉ số điện nước trước đây lùi 1 tháng hoặc đứng yên — nay đúng. Hợp đồng mới điền sẵn đủ 12 tháng (trước 11). Biểu đồ 6 tháng ở Báo cáo có tháng hiện tại. Ngày thu, ngày chi, ngày ghi chỉ số, ngày lập hoá đơn, ngày in trên phiếu và ngày “Dùng thử tới” không còn lùi 1 ngày lúc sáng sớm. Xoá trống ô tháng rồi bấm ‹ › không còn báo lỗi.\n"
+      + "• Xe HĐ: mục “Hôm nay” trước 7h sáng không còn hiện chuyến hôm qua. Link chia sẻ chọn 3 ngày nay đủ 3 ngày (trước còn 2). Lịch tuần bắt đầu đúng hôm nay.\n"
+      + "• Cafe: lời chúc sinh nhật khách đúng ngày; màn đăng nhập ghi đúng số bản. Sổ Nợ: nhắc gia hạn và tên file xuất đúng ngày.\n"
+      + "• Quản Trị: đưa lại file sw.js (dùng chung với Xe HĐ) ⇒ app Quản Trị mở được khi mất mạng, hết báo “thiếu file sw.js”.\n"
+      + "• Đã thử: giả lập 5h sáng, 12h trưa, 23h59 đêm 31/12 và 0h30 sáng 1/1.\n"
+      + "• Bản trước đó: hỏi “Bản sửa ghi đè tiền 15/12 có gì?”." };
+}
+try{
+  const _q19Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        const ma  = /\b(ts37|hd111|cf34|sn51|5\.6\.15)\b/.test(n);
+        const loi = /\bsai ngay\b|\blui (1 )?(ngay|thang)\b|\bmui gio\b|\bgio quoc te\b|\bsw\.?js\b/.test(n);
+        const ngay = /\b16\/12\b/.test(n) && /\bsua (loi|gi)\b|\bban sua\b|\bco gi\b|\bdoi gi\b|\bthay doi\b|\bcap nhat\b/.test(n);
+        if(ma || loi || ngay) return q19TraLoi(goc);
+      }
+    }catch(e){ console.warn("[5.6.15] trợ lý:", e); }
+    return _q19Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.15] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Bản sửa ngày giờ 16/12 có gì?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.15] trợ lý ══════════════════════════ */
 Object.assign(ACT, {
   "smq-tai": async () => { SMQ.tk = null; SMQ.luat = null; SMQ.sua = false; SMQ.form = null; SMQ.formI = null; await smqTai(true); },
   "smq-gia": b => { const f = ACT["mo-bang-gia"]; if(f) return f(b, null); chuyenView("caidat"); },
