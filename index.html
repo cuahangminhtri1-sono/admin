@@ -474,7 +474,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.13"
+  ver:"5.6.14"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -11601,6 +11601,35 @@ try{
 }catch(e){ console.warn("[5.6.11] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Bản bớt lượt đọc 14/12 có gì?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.11] trợ lý ══════════════════════════ */
+/* ══════ [5.6.14] Trợ lý giám đốc biết bản sửa GHI ĐÈ TIỀN 15/12: TrọSafe TS36 · Cafe CF33 ══════ */
+function q18TraLoi(goc){
+  return { q: goc, ds: [], nut: [{ act:"quet-ban", chu:"Máy nào chạy bản cũ" }],
+    t: "Bản sửa ghi đè tiền khi nhiều máy cùng làm 15/12 (TrọSafe TS36 · Cafe CF33) — không đổi giá, không cần đổi Firestore Rules hay chỉ mục:\n"
+      + "• TrọSafe: trước đây 2 máy cùng thu tiền một hoá đơn thì “Đã thu” của hoá đơn chỉ còn khoản của máy ghi sau (phiếu thu vẫn đủ) ⇒ hoá đơn báo còn nợ sai. Nay thu tiền chỉ ghi 4 ô tiền của hoá đơn (đã thu, còn lại, trả dư, trạng thái), và mỗi lần mở app hoặc nhận phiếu thu mới, app tự đối chiếu: tổng phiếu thu lớn hơn “Đã thu” thì nâng “Đã thu” lên cho khớp (chỉ nâng lên, không bao giờ hạ).\n"
+      + "• Cafe — mã đơn: trước đây mỗi máy tự lấy số kế ⇒ 2 máy bán cùng lúc ra cùng mã (VD HD251215-0007 hai lần). Nay mỗi máy giữ trước 30 số trên máy chủ, không máy nào trùng; máy mất mạng từ lúc mở app thì mã có thêm đuôi 3 ký tự của máy (VD HD251215-0008-K7Q). Số có thể nhảy cách quãng giữa các máy — bình thường.\n"
+      + "• Cafe — đơn đang mở: máy đang Thêm món / Thanh toán một đơn mà máy khác vừa thanh toán hoặc huỷ đơn đó ⇒ app chặn, không cho thu lần 2 (trước đây thu được 2 lần: doanh thu, sổ quỹ, kho, điểm tính đôi). Máy khác vừa sửa món ⇒ app báo, mời nạp bản mới, không xoá món của máy kia.\n"
+      + "• Đã thử: hai máy cùng thu một hoá đơn (cả lúc mất mạng, gửi lệch thứ tự), hai máy cùng tạo đơn, cùng thu một đơn.\n"
+      + "• Còn giới hạn: 2 máy cùng MẤT MẠNG sửa cùng một đơn Cafe thì máy gửi sau vẫn thắng (chỉ chặn được khi máy đã nhận dữ liệu mới). Muốn hết hẳn trùng mã thì mọi máy của quán phải lên bản CF33 — bấm nút dưới để xem máy nào còn bản cũ.\n"
+      + "• Bản trước đó: hỏi “Bản bớt lượt đọc 14/12 có gì?”." };
+}
+try{
+  const _q18Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        const ma  = /\b(ts36|cf33|5\.6\.14)\b/.test(n);
+        const loi = /\btrung ma( don)?\b|\bma don (bi )?trung\b|\bthu (2|hai) lan\b|\bmat (mot )?khoan thu\b/.test(n)
+          || (/\bghi de\b/.test(n) && /\btien\b|\bdon\b|\bhoa don\b|\bthu\b|\btrosafe\b|\bcafe\b/.test(n));
+        const ngay = /\b15\/12\b/.test(n) && /\bsua (loi|gi)\b|\bban sua\b|\bco gi\b|\bdoi gi\b|\bthay doi\b|\bcap nhat\b/.test(n);
+        if(ma || loi || ngay) return q18TraLoi(goc);
+      }
+    }catch(e){ console.warn("[5.6.14] trợ lý:", e); }
+    return _q18Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.14] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Bản sửa ghi đè tiền 15/12 có gì?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.14] trợ lý ══════════════════════════ */
 Object.assign(ACT, {
   "smq-tai": async () => { SMQ.tk = null; SMQ.luat = null; SMQ.sua = false; SMQ.form = null; SMQ.formI = null; await smqTai(true); },
   "smq-gia": b => { const f = ACT["mo-bang-gia"]; if(f) return f(b, null); chuyenView("caidat"); },
@@ -11654,7 +11683,7 @@ Object.assign(ACT, {
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
-const APP_ID = "admin", APP_VERSION = "5.6.13";
+const APP_ID = "admin", APP_VERSION = "5.6.14";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
