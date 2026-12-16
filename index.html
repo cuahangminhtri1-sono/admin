@@ -474,7 +474,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.15"
+  ver:"5.6.16"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -3528,7 +3528,7 @@ const ACT = {
     if(moi !== moi2) return bao("Hai lần nhập mật khẩu mới không khớp", 1);
     if(moi === cu) return bao("Mật khẩu mới phải khác mật khẩu cũ", 1);
     await chay(b, async () => {
-      try{ await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, cu)); }
+      try{ await q21XacThuc(cu); }   /* [5.6.16] hỏi thêm mã 2 lớp nếu đã bật */
       catch(e){ throw new Error(/wrong-password|invalid-credential|invalid-login/i.test(maLoi(e)) ? "Mật khẩu hiện tại không đúng" : maLoi(e)); }
       await updatePassword(auth.currentUser, moi); dongTam(t); bao("Đã đổi mật khẩu quản trị"); }, "Đang đổi…"); },
   "chuyen-kt": b => { const t = tamCua(b); chay(b, () => kiemTraChuyen(t), "Đang kiểm tra…"); },
@@ -4970,7 +4970,7 @@ async function v4XacNhanMK(viec){
     noiDung: `${viec}\n\nViệc này đụng tới tiền / dữ liệu của khách nên phải nhập lại mật khẩu — để người cầm được máy đang mở sẵn cũng không tự làm được.` });
   if(mk == null) return false;
   if(!mk){ bao("Chưa nhập mật khẩu", 1); return false; }
-  try{ await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, mk)); return true; }
+  try{ await q21XacThuc(mk); return true; }   /* [5.6.16] hỏi thêm mã 2 lớp nếu đã bật */
   catch(e){ bao(v4LoiMK(e), 1); return false; }
 }
 
@@ -5017,7 +5017,7 @@ function v4KhoaMan(){
   const mo = async () => {
     const mk = inp.value; if(!mk) return bao("Chưa nhập mật khẩu", 1);
     nutMo.disabled = true; nutMo.textContent = "Đang kiểm…";
-    try{ await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, mk)); v4MoMan(); bao("Đã mở khoá"); }
+    try{ await q21XacThuc(mk); v4MoMan(); bao("Đã mở khoá"); }   /* [5.6.16] hỏi thêm mã 2 lớp nếu đã bật */
     catch(e){ nutMo.disabled = false; nutMo.textContent = "Mở khoá"; inp.value = ""; try{ inp.focus(); }catch(_){} bao(v4LoiMK(e), 1); }
   };
   n.addEventListener("click", e => { const k = e.target.closest("[data-k]"); if(!k) return; e.stopPropagation();
@@ -11659,6 +11659,829 @@ try{
 }catch(e){ console.warn("[5.6.15] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Bản sửa ngày giờ 16/12 có gì?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.15] trợ lý ══════════════════════════ */
+/* ══════════════════════════ [5.6.16] CHUYỂN / SAO LƯU / NẠP FILE CÓ ĐỦ PHIẾU CÂN GÀ (Cân Gà Pro · Gà Nòi QT · QTC) + MÁY ƯA THÍCH SIÊU MÁY TÍNH ══════════════════════════
+   LỖ CŨ: khối [5.5.1] ghi "Cân Gà Pro không lưu dữ liệu trên máy chủ" — SAI từ bản CGT2: cả 3 app cân gà lưu ở
+     canga_truc/{uid}/so/{mã phiếu}  (Sổ phiếu đã lưu — mỗi phiếu 1 doc ≤ 300.000 ký tự)
+     canga_truc/{uid}/cai/{tên}      (cài đặt Cân Gà)
+     canga_truc/{uid}/phieu/{mã}     (phiếu đang cân, lưu từng ô)
+   ⇒ "Chuyển dữ liệu sang tài khoản mới" chuyển + KHOÁ giấy phép tài khoản cũ nhưng KHÔNG chép phiếu ⇒ khách sang tài khoản mới thấy Sổ trống.
+   Nay:
+     · đọc thêm 3 kho trên (bỏ canga_truc/{uid}/may — chỉ là dấu "máy đang mở", tự sinh lại) + smt_cfg/{uid} (máy ưa thích Siêu Máy Tính);
+     · đọc lỗi mạng ⇒ DỪNG như cũ (chưa ghi gì, chưa chuyển giấy phép); máy chủ chưa có luật kho đó (từ chối quyền) ⇒ coi như kho trống, ghi chú vào nhật ký;
+     · tài khoản mới ĐÃ CÓ phiếu cân gà ⇒ HỎI trước khi trộn (Huỷ = chưa ghi gì);
+     · Sổ phiếu ghi mốc t = giờ máy chủ lúc chép ⇒ máy đang mở tài khoản mới nhận ngay (app chỉ nghe phiếu có t mới hơn lần đồng bộ trước);
+     · ghi theo lô có TRẦN DUNG LƯỢNG (≤ 7 MB / lô, ≤ CDL_LO doc / lô): phiếu có thể nặng tới 300.000 ký tự, lô 150 phiếu nặng sẽ vượt
+       trần 10 MB của Firestore ⇒ lỗi giữa chừng. Áp dụng cả cho phần ghi Gà Nòi QT · QTC (q9GhiGn) — cùng lỗi tiềm ẩn đó;
+     · file sao lưu thêm apps.canga {so, cai, phieu} + apps.smt {cfg}; "Nạp file" nạp ngược được (file cũ không có phần này vẫn nạp như trước).
+   Không cần đổi Firestore Rules: admin đã toàn quyền canga_truc (VÁ Z16/Z17) và smt_cfg (VÁ Z18).
+   Tiền tố q20. Móc bằng bọc hàm (cdlLayKho · cdlDem · cdlGhiKho · cdlRaJson · cdlNapKho · moNapFile) — bọc ngoài lớp [5.5.1]. */
+const Q20_CG = ["so", "cai", "phieu"], Q20_TRAN = 7e6, Q20_ID = /^[A-Za-z0-9_-]{1,64}$/, Q20_CAI = /^[a-z]{1,10}$/;
+const q20Byte = d => { try{ return new TextEncoder().encode(JSON.stringify(q9Tron(d))).length + 200; }catch(e){ return 400000; } };
+const q20Cam = e => /permission/i.test(String((e && (e.code || e.message)) || ""));
+/* lô ghi có trần số doc + trần dung lượng */
+function q20Lo(){
+  let bt = writeBatch(fdb), so = 0, cb = 0;
+  const day = async () => { if(so){ await bt.commit(); bt = writeBatch(fdb); so = 0; cb = 0; } };
+  return { day, async set(ref, d, opt, goc){
+    const b = q20Byte(goc || d);
+    if(so && (so >= CDL_LO || cb + b > Q20_TRAN)) await day();
+    if(opt) bt.set(ref, d, opt); else bt.set(ref, d);
+    so++; cb += b;
+  } };
+}
+/* q9GhiGn y nguyên cách cũ, chỉ đổi sang lô có trần dung lượng */
+try{
+  q9GhiGn = async function(uid, gn, noi){
+    const lo = q20Lo(); let them = 0, gop = 0;
+    for(const r of (gn.kho || [])){
+      if(!r || (r.id !== "dan" && r.id !== "cai") || !r.d || typeof r.d !== "object" || Array.isArray(r.d)) continue;
+      const d = Object.assign({}, r.d);
+      const s = await getDoc(doc(fdb, "ganoi_dongbo", uid, "kho", r.id));
+      const co = s.exists() ? (s.data() || {}) : null;
+      if(co && co.s && co.s !== d.s){
+        const tron = q9GnTron(r.id, d, co);
+        if(tron !== null){ d.s = tron; gop++; }
+        else noi(`  ⚠️ ${r.id === "dan" ? "Đàn gà" : "Cài đặt"} Gà Nòi: gộp quá cỡ — lấy theo bản đem tới`);
+      }
+      const goc = Object.assign({}, d);
+      d.t = serverTimestamp();
+      await lo.set(doc(fdb, "ganoi_dongbo", uid, "kho", r.id), d, null, goc); them++;
+    }
+    for(const r of (gn.so || [])){
+      if(!r || typeof r.id !== "string" || !Q9_GN_ID.test(r.id) || !r.d || typeof r.d !== "object" || Array.isArray(r.d)) continue;
+      await lo.set(doc(fdb, "ganoi_dongbo", uid, "so", r.id), Object.assign({}, r.d, { t: serverTimestamp() }), null, r.d); them++;
+    }
+    await lo.day();
+    return { them, gop };
+  };
+}catch(e){ console.warn("[5.6.16] lô Gà Nòi:", e); }
+/* Đọc kho cân gà + máy ưa thích. Lỗi mạng ⇒ ném lỗi (Chuyển dừng). Từ chối quyền ⇒ trống + ghi chú. */
+async function q20Doc(uid, noi){
+  const cg = { so:[], cai:[], phieu:[] }; let smt = null;
+  for(const k of Q20_CG){
+    try{ const s = await getDocs(collection(fdb, "canga_truc", uid, k)); cg[k] = s.docs.map(d => ({ id:d.id, d:d.data() })); }
+    catch(e){ if(!q20Cam(e)) throw e; noi(`  ⚠️ Cân Gà (${k}): máy chủ từ chối quyền đọc — coi như trống`); }
+  }
+  try{ const s = await getDoc(doc(fdb, "smt_cfg", uid)); if(s.exists()) smt = s.data() || null; }
+  catch(e){ if(!q20Cam(e)) throw e; noi("  ⚠️ Siêu Máy Tính: máy chủ từ chối quyền đọc máy ưa thích — bỏ qua"); }
+  return { cg, smt };
+}
+const q20SoCo = cg => (cg && cg.so ? cg.so.filter(r => !(r.d && r.d.xoa === true)).length : 0);
+const q20Tong = kho => { try{ const g = kho && kho.q20cg; return (g ? Q20_CG.reduce((s, k) => s + ((g[k] || []).length), 0) : 0) + (kho && kho.q20smt ? 1 : 0); }catch(e){ return 0; } };
+/* Ghi kho cân gà + máy ưa thích vào uid (Chuyển + Nạp file) */
+async function q20Ghi(uid, cg, smt, noi){
+  const lo = q20Lo(); let n = 0;
+  for(const r of ((cg && cg.so) || [])){
+    if(!r || typeof r.id !== "string" || !Q20_ID.test(r.id) || !r.d || typeof r.d !== "object" || Array.isArray(r.d)) continue;
+    await lo.set(doc(fdb, "canga_truc", uid, "so", r.id), Object.assign({}, r.d, { t: serverTimestamp() }), null, r.d); n++;
+  }
+  for(const r of ((cg && cg.cai) || [])){
+    if(!r || typeof r.id !== "string" || !Q20_CAI.test(r.id) || !r.d || typeof r.d !== "object" || Array.isArray(r.d)) continue;
+    await lo.set(doc(fdb, "canga_truc", uid, "cai", r.id), Object.assign({}, r.d, { t: serverTimestamp() }), { merge:true }, r.d); n++;
+  }
+  for(const r of ((cg && cg.phieu) || [])){
+    if(!r || typeof r.id !== "string" || !Q20_ID.test(r.id) || !r.d || typeof r.d !== "object" || Array.isArray(r.d)) continue;
+    const d = Object.assign({}, r.d); if(d.t === undefined || d.t === null) d.t = serverTimestamp();
+    await lo.set(doc(fdb, "canga_truc", uid, "phieu", r.id), d, null, r.d); n++;
+  }
+  await lo.day();
+  if(smt && typeof smt === "object" && Array.isArray(smt.fav)){
+    try{
+      let cu = []; try{ const s = await getDoc(doc(fdb, "smt_cfg", uid)); if(s.exists() && Array.isArray((s.data() || {}).fav)) cu = s.data().fav; }catch(e){ if(!q20Cam(e)) throw e; }
+      const fav = [...new Set([...smt.fav, ...cu].map(String))].filter(x => x && x.length <= 40).slice(0, 60);
+      await setDoc(doc(fdb, "smt_cfg", uid), { fav, at: serverTimestamp() }, { merge:true }); n++;
+    }catch(e){ if(!q20Cam(e)) throw e; noi("  ⚠️ Siêu Máy Tính: máy chủ từ chối ghi máy ưa thích — bỏ qua"); }
+  }
+  return n;
+}
+try{
+  const _q20Lay = cdlLayKho, _q20Dem = cdlDem, _q20Ghi = cdlGhiKho, _q20Json = cdlRaJson, _q20Nap = cdlNapKho, _q20MoNap = moNapFile;
+  cdlLayKho = async function(uid, log){
+    const noi = m => { try{ log && log(m); }catch(e){} };
+    const kho = await _q20Lay(uid, log);
+    const r = await q20Doc(uid, noi);
+    const g = r.cg;
+    if(g.so.length || g.cai.length || g.phieu.length){
+      kho.q20cg = g;
+      noi(`  ✓ Cân Gà (Cân Gà Pro · Gà Nòi QT · QTC): ${q20SoCo(g)} phiếu trong Sổ · ${g.phieu.filter(x => x.d && x.d.mo === true).length} phiếu đang cân · ${g.cai.length} cài đặt`);
+    }
+    if(r.smt && Array.isArray(r.smt.fav) && r.smt.fav.length){ kho.q20smt = r.smt; noi(`  ✓ Siêu Máy Tính: ${r.smt.fav.length} máy ưa thích`); }
+    return kho;
+  };
+  cdlDem = function(kho){
+    const r = _q20Dem(kho);
+    try{ const n = q20Tong(kho); if(n){ r.nApp = (r.nApp || 0) + n; r.tong += n; } }catch(e){}
+    return r;
+  };
+  cdlGhiKho = async function(uidM, kho, log){
+    const noi = m => { try{ log && log(m); }catch(e){} };
+    const g = kho && kho.q20cg, smt = kho && kho.q20smt;
+    if(g){
+      let co = false;
+      for(const k of Q20_CG){ if(co) break; const s = await getDocs(query(collection(fdb, "canga_truc", uidM, k), limit(1))).catch(e => { if(q20Cam(e)) return { size:0 }; throw e; }); if(s.size) co = true; }
+      if(co && !(await hoi({ tieuDe:"Tài khoản mới đã có phiếu cân gà",
+          noiDung:"Tài khoản MỚI đang có phiếu / cài đặt Cân Gà.\n\nChép vào sẽ TRỘN: phiếu trùng mã thì lấy bản của tài khoản cũ, khác mã thì cộng thêm. Không xoá gì sẵn có.\n\nHuỷ thì chưa ghi gì, chưa chuyển giấy phép.",
+          nutOk:"Vẫn chép", nguy:true })))
+        throw new Error("Đã huỷ — tài khoản mới đang có phiếu cân gà. Chưa ghi gì, chưa chuyển giấy phép.");
+    }
+    const dem = await _q20Ghi(uidM, kho, log);
+    if(!g && !smt) return dem;
+    noi("• Ghi phiếu Cân Gà (Sổ · phiếu đang cân · cài đặt)…");
+    const n = await q20Ghi(uidM, g, smt, noi);
+    noi(`  ✓ Xong ${n} bản ghi Cân Gà${smt ? " · Siêu Máy Tính" : ""}`);
+    return dem + n;
+  };
+  cdlRaJson = function(uid, email, kho){
+    const out = _q20Json(uid, email, kho);
+    try{
+      const g = kho && kho.q20cg, smt = kho && kho.q20smt;
+      if(g || smt){
+        const bo = r => ({ id:r.id, d:q9Tron(r.d) });
+        if(!out.apps || typeof out.apps !== "object") out.apps = { v:1, users:{}, ganoi:null };
+        if(g) out.apps.canga = { so:(g.so || []).map(bo), cai:(g.cai || []).map(bo), phieu:(g.phieu || []).map(bo) };
+        if(smt) out.apps.smt = { cfg:q9Tron(smt) };
+      }
+    }catch(e){}
+    return out;
+  };
+  cdlNapKho = async function(uid, obj, log){
+    const n = await _q20Nap(uid, obj, log);
+    const A = obj && obj.apps;
+    if(!A || typeof A !== "object" || A.v !== 1) return n;
+    const C = (A.canga && typeof A.canga === "object") ? A.canga : null, M = (A.smt && typeof A.smt === "object" && A.smt.cfg && typeof A.smt.cfg === "object") ? A.smt.cfg : null;
+    if(!C && !M) return n;
+    const noi = m => { try{ log && log(m); }catch(e){} };
+    const hs = r => (r && typeof r === "object") ? { id:r.id, d:sach(q9HoiSinh(r.d)) } : null;
+    const cg = C ? { so:(Array.isArray(C.so) ? C.so : []).map(hs), cai:(Array.isArray(C.cai) ? C.cai : []).map(hs), phieu:(Array.isArray(C.phieu) ? C.phieu : []).map(hs) } : null;
+    noi("• Nạp phiếu Cân Gà…");
+    const k = await q20Ghi(uid, cg, M ? q9HoiSinh(M) : null, noi);
+    noi(`  ✓ ${k} bản ghi Cân Gà${M ? " · Siêu Máy Tính" : ""}`);
+    return n + k;
+  };
+  moNapFile = async function(uid, obj, tenF){
+    const kq = await _q20MoNap(uid, obj, tenF);
+    try{
+      const A = obj && obj.apps, C = A && A.v === 1 && A.canga && typeof A.canga === "object" ? A.canga : null;
+      if(C){
+        const t = TAM[TAM.length - 1], the = t && t.S && t.S.obj === obj ? t.than.querySelector(".the") : null;
+        const nSo = Array.isArray(C.so) ? C.so.filter(r => !(r && r.d && r.d.xoa === true)).length : 0, nPh = Array.isArray(C.phieu) ? C.phieu.length : 0;
+        if(the && (nSo || nPh)){ const el = document.createElement("div"); el.className = "kv";
+          el.innerHTML = `<span>Cân Gà</span><span>${esc(`${nSo} phiếu trong Sổ · ${nPh} phiếu đang cân`)}</span>`; the.appendChild(el); }
+      }
+    }catch(e){}
+    return kq;
+  };
+}catch(e){ console.warn("[5.6.16] móc chuyển dữ liệu Cân Gà:", e); }
+/* ══════════════════════════ HẾT [5.6.16] chuyển dữ liệu Cân Gà ══════════════════════════ */
+/* ══════════════════════════ [5.6.16] BẢO MẬT TÀI KHOẢN QUẢN TRỊ — MÃ 2 LỚP (TOTP) + GHIM ĐÚNG TÀI KHOẢN CHỦ ══════════════════════════
+   VÌ SAO: Quản Trị cấp phép, xem và sửa dữ liệu MỌI khách của MỌI app. Trước bản này chỉ cần email + mật khẩu ⇒ lộ mật khẩu là mất tất cả.
+   Nay (Cài đặt → "Bảo mật tài khoản quản trị"):
+     · Mã 2 lớp TOTP (Google Authenticator, Microsoft Authenticator…): bật / thêm điện thoại / gỡ. Bật rồi thì đăng nhập phải nhập thêm
+       mã 6 số đổi mỗi 30 giây ⇒ có mật khẩu mà không có điện thoại cũng không vào được.
+     · Màn đăng nhập hiểu bước "nhập mã 6 số" (trước đây báo nhầm "Sai email hoặc mật khẩu").
+     · Hiện mã tài khoản (UID) và đoạn Firestore Rules điền sẵn để GHIM quyền quản trị vào đúng tài khoản này (+ bắt buộc mã 2 lớp).
+       App KHÔNG tự đổi Rules — chủ phần mềm tự dán khi muốn.
+   ĐIỀU KIỆN PHÍA FIREBASE (chủ phần mềm tự làm 1 lần): nâng Authentication lên "Identity Platform" + bật TOTP cho dự án
+     (lệnh REST updateMask=mfa — xem hướng dẫn trong tấm). Chưa bật thì nút "Bật mã 2 lớp" báo rõ, không đổi gì.
+   CHỐNG TỰ KHOÁ: chép khoá thiết lập ra giấy / thêm 2 điện thoại; đoạn Rules "bắt buộc mã 2 lớp" chỉ hiện khi phiên này đã đăng nhập bằng mã.
+   Rules hiện tại vẫn chạy (đăng nhập có mã 2 lớp thì sign_in_provider vẫn là 'password').
+   Tiền tố q21. Hàm Firebase mới lấy bằng import động CÙNG địa chỉ ⇒ dùng chung đối tượng auth sẵn có. */
+const Q21_FA = () => import("https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js");
+const Q21_TEN_APP = "Quan Tri So Doanh Thu";
+Object.assign(TEN_VIEC, { bat_2_lop:"Bật mã 2 lớp quản trị", go_2_lop:"Gỡ mã 2 lớp quản trị" });
+const q21Loi = e => {
+  const m = String((e && (e.code || e.message)) || "");
+  if(/invalid-verification-code|invalid-code|code-expired/i.test(m)) return "Mã 6 số sai hoặc đã hết hạn — đợi mã mới rồi gõ lại";
+  if(/wrong-password|invalid-credential|invalid-login/i.test(m)) return "Mật khẩu không đúng";
+  if(/unverified-email/i.test(m)) return "Email quản trị chưa xác minh — bấm “Gửi thư xác minh” trước";
+  if(/operation-not-allowed|admin-restricted|not-enabled|configuration-not-found|unsupported/i.test(m)) return "Firebase của bạn chưa bật mã 2 lớp TOTP — xem mục “Bật trên Firebase” bên dưới";
+  if(/requires-recent-login/i.test(m)) return "Cần nhập lại mật khẩu";
+  if(/too-many/i.test(m)) return "Thử sai nhiều lần — đợi vài phút";
+  if(/network/i.test(m)) return "Không có mạng";
+  return maLoi(e);
+};
+/* ── Màn đăng nhập: thêm bước nhập mã 6 số ── */
+async function q21HoiMa(err){
+  let FA, rs = null, hint = null;
+  try{ FA = await Q21_FA(); rs = FA.getMultiFactorResolver(auth, err); hint = (rs.hints || []).find(h => h.factorId === FA.TotpMultiFactorGenerator.FACTOR_ID) || null; }
+  catch(e){ return veCong("Không mở được bước mã 2 lớp: " + q21Loi(e)); }
+  if(!hint) return veCong("Tài khoản này bật xác minh 2 lớp kiểu khác (không phải app xác thực) — Quản Trị chỉ hỗ trợ mã 6 số từ app xác thực.");
+  $("#congThan").innerHTML = `
+    <p class="nho" style="margin:0 2px 10px">Tài khoản quản trị đã bật mã 2 lớp. Mở app xác thực trên điện thoại${hint.displayName ? ` (<b>${esc(hint.displayName)}</b>)` : ""}, gõ mã 6 số đang hiện.</p>
+    <label class="o-nhap"><span>Mã 6 số</span><input id="cMa2" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*"></label>
+    <button class="nut chinh rong" id="cVao2">Xác nhận</button>
+    <button class="nut rong" id="cLai2" style="margin-top:8px">Quay lại</button>`;
+  const ok = async () => {
+    const b = $("#cVao2"), ma = String(($("#cMa2") || {}).value || "").replace(/\D/g, "");
+    if(ma.length !== 6) return bao("Mã gồm đúng 6 chữ số", 1);
+    b.disabled = true; b.textContent = "Đang kiểm…";
+    try{ await rs.resolveSignIn(FA.TotpMultiFactorGenerator.assertionForSignIn(hint.uid, ma)); }
+    catch(e){ b.disabled = false; b.textContent = "Xác nhận";
+      if(/missing-multi-factor-session|multi-factor-info-not-found|session-expired|expired-action/i.test(String((e && e.code) || ""))) return veCong("Quá lâu chưa nhập mã — đăng nhập lại.");
+      bao(q21Loi(e), 1); }
+  };
+  $("#cVao2").onclick = ok;
+  $("#cMa2").onkeydown = e => { if(e.key === "Enter") ok(); };
+  $("#cLai2").onclick = () => veCong();
+  setTimeout(() => { try{ $("#cMa2").focus(); }catch(e){} }, 30);
+}
+try{
+  const _q21Cong = veCong;
+  veCong = function(loi){
+    const r = _q21Cong.apply(this, arguments);
+    try{
+      const vao = async () => {
+        const b = $("#cVao"); if(!b || b.disabled) return; b.disabled = true; b.textContent = "Đang vào…";
+        try{ await signInWithEmailAndPassword(auth, $("#cEmail").value.trim(), $("#cMk").value); }
+        catch(e){
+          if(e && e.code === "auth/multi-factor-auth-required") return q21HoiMa(e);
+          b.disabled = false; b.textContent = "Vào phòng điều hành";
+          bao(/network/i.test(maLoi(e)) ? "Không có mạng" : /too-many/i.test(maLoi(e)) ? "Thử sai nhiều lần — đợi vài phút" : "Sai email hoặc mật khẩu", 1);
+        }
+      };
+      $("#cVao").onclick = vao;
+      $("#cMk").onkeydown = e => { if(e.key === "Enter") vao(); };
+    }catch(e){ console.warn("[5.6.16] cổng 2 lớp:", e); }
+    return r;
+  };
+}catch(e){ console.warn("[5.6.16] móc cổng:", e); }
+/* ── Tấm "Bảo mật tài khoản quản trị" ── */
+const q21RulesGhim = (uid, batBuoc) =>
+`    function isAdmin() {
+      return request.auth != null
+        && request.auth.uid == '${uid}'
+        && request.auth.token.email == '${CFG.admin}'
+        && request.auth.token.firebase.sign_in_provider == 'password'${batBuoc ? `
+        && request.auth.token.firebase.sign_in_second_factor == 'totp'` : ""};
+    }`;
+const Q21_LENH = `curl -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/so-no-cc57a/config?updateMask=mfa" \\
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" \\
+  -H "X-Goog-User-Project: so-no-cc57a" -H "Content-Type: application/json" \\
+  -d '{"mfa":{"providerConfigs":[{"state":"ENABLED","totpProviderConfig":{"adjacentIntervals":5}}]}}'`;
+async function q21Ve(t){
+  const u = auth.currentUser; if(!u){ dongTam(t); return; }
+  let FA = null, ds = [], lop2 = "";
+  try{ FA = await Q21_FA(); ds = FA.multiFactor(u).enrolledFactors || []; }catch(e){}
+  try{ const r = await u.getIdTokenResult(); lop2 = String((r.claims && r.claims.firebase && r.claims.firebase.sign_in_second_factor) || ""); }catch(e){}
+  const S = t.S || (t.S = {});
+  const tg = x => { try{ return gioVN(new Date(x.enrollmentTime)); }catch(e){ return ""; } };
+  const may = ds.length ? ds.map(f => dongHtml({ t: esc(f.displayName || "Điện thoại"), d: "Thêm lúc " + esc(tg(f)),
+      ph: `<button class="nut" data-act="q21-go" data-id="${esc(f.uid)}">Gỡ</button>` })).join("") : "";
+  const buocThem = S.bi ? `
+    <div class="the" style="margin-top:10px">
+      <p class="nho" style="margin:0 0 8px"><b>Bước 1.</b> Mở app xác thực (Google Authenticator / Microsoft Authenticator) → Thêm → <b>Nhập khoá thiết lập</b>, dán khoá dưới đây (loại: theo thời gian). Hoặc bấm “Mở app xác thực” nếu điện thoại đã cài.</p>
+      <div class="kv"><span>Khoá thiết lập</span><span style="font-family:monospace;word-break:break-all">${esc(S.bi.khoa.replace(/(.{4})/g, "$1 ").trim())}</span></div>
+      <div class="hang-nut" style="margin:8px 0"><button class="nut" data-act="q21-chep" data-k="khoa">Chép khoá</button><a class="nut" href="${esc(S.bi.url)}">Mở app xác thực</a></div>
+      <p class="nho" style="margin:0 0 8px"><b>Chép khoá này ra giấy, cất kỹ.</b> Mất điện thoại thì dùng khoá này thêm vào điện thoại mới — không có nó sẽ không vào được Quản Trị.</p>
+      <label class="o-nhap"><span><b>Bước 2.</b> Gõ mã 6 số app xác thực đang hiện</span><input data-in="q21Ma" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+      <label class="o-nhap"><span>Tên điện thoại (để nhận ra khi gỡ)</span><input data-in="q21Ten" value="${esc(S.bi.ten)}" maxlength="40"></label>
+      <div class="hang-nut"><button class="nut" data-act="q21-huy">Huỷ</button><button class="nut chinh" data-act="q21-xong">Bật mã 2 lớp</button></div>
+    </div>` : "";
+  t.than.innerHTML = `
+    ${mucHtml("Tài khoản")}
+    <div class="the">
+      <div class="kv"><span>Email</span><span>${esc(u.email || "")}</span></div>
+      <div class="kv"><span>Mã tài khoản (UID)</span><span style="font-family:monospace;word-break:break-all">${esc(u.uid)}</span></div>
+      <div class="kv"><span>Email đã xác minh</span><span>${u.emailVerified ? chip("đã xác minh","ok") : chip("chưa","xau")}</span></div>
+      ${u.emailVerified ? "" : `<div class="hang-nut" style="padding:6px 0"><button class="nut" data-act="q21-xm">Gửi thư xác minh</button><button class="nut" data-act="q21-da-xm">Tôi đã bấm link trong thư</button></div>
+        <p class="nho">Firebase bắt buộc email đã xác minh mới bật được mã 2 lớp.</p>`}
+    </div>
+    ${mucHtml("Mã 2 lớp (app xác thực)")}
+    <div class="the">
+      ${ds.length ? `<div class="kv"><span>Trạng thái</span><span>${chip("đang bật","ok")} ${ds.length} điện thoại</span></div>`
+        : `<div class="kv"><span>Trạng thái</span><span>${chip("chưa bật","xau")}</span></div><p class="nho">Chưa bật: ai có mật khẩu là vào được Quản Trị.</p>`}
+      ${S.bi ? "" : `<div style="padding:8px 0"><button class="nut chinh rong" data-act="q21-them">${ds.length ? "Thêm điện thoại dự phòng" : "Bật mã 2 lớp"}</button></div>`}
+    </div>
+    ${may ? `<div class="nhom" style="margin-top:8px">${may}</div>` : ""}
+    ${buocThem}
+    ${mucHtml("Khoá trên máy chủ (Firestore Rules)")}
+    <div class="the" style="margin-top:10px">
+      <p class="nho" style="margin:0 0 8px">Thay hàm <b>isAdmin()</b> trong Firestore Rules bằng đoạn dưới để chỉ ĐÚNG tài khoản này có quyền quản trị (kể cả khi ai đó tạo được tài khoản khác cùng email). App không tự đổi Rules.</p>
+      <div class="hang-nut"><button class="nut" data-act="q21-chep" data-k="ghim">Chép Rules: ghim tài khoản</button>
+        ${ds.length && lop2 === "totp" ? `<button class="nut" data-act="q21-chep" data-k="buoc">Chép Rules: ghim + bắt buộc mã 2 lớp</button>` : ""}</div>
+      <p class="nho" style="margin:8px 0 0">${ds.length && lop2 === "totp" ? "Bản “bắt buộc mã 2 lớp”: sau khi dán, đăng nhập không có mã sẽ KHÔNG đọc / ghi được gì. Chỉ dán khi đã chép khoá thiết lập ra giấy."
+        : "Bản “bắt buộc mã 2 lớp” chỉ hiện khi bạn đã bật mã 2 lớp VÀ đã đăng xuất, đăng nhập lại bằng mã — tránh tự khoá mình ngoài."}</p>
+    </div>
+    ${mucHtml("Bật trên Firebase (làm 1 lần)")}
+    <div class="the" style="margin-top:10px">
+      <p class="nho" style="margin:0">1. Firebase Console → Authentication → Settings → nâng cấp lên <b>Identity Platform</b>.<br>
+        2. Mở Google Cloud Shell (biểu tượng &gt;_ ở console.cloud.google.com, chọn dự án so-no-cc57a), dán lệnh dưới, Enter. Kết quả có "TOTP"/"ENABLED" là xong.<br>
+        3. Quay lại đây bấm “Bật mã 2 lớp”.</p>
+      <div class="hang-nut" style="margin-top:8px"><button class="nut" data-act="q21-chep" data-k="lenh">Chép lệnh bật TOTP</button></div>
+    </div>`;
+  t.chan.innerHTML = `<button class="nut" data-act="dong-tam">Đóng</button>`;
+}
+function q21Mo(){
+  const t = moTam({ tieuDe:"Bảo mật tài khoản quản trị" });
+  t.S = {};
+  q21Ve(t);
+}
+async function q21XacMinhLai(){
+  const mk = await nhap({ tieuDe:"Nhập lại mật khẩu", noiDung:"Để thay đổi mã 2 lớp, Firebase cần bạn nhập lại mật khẩu quản trị.", kieu:"password", nutOk:"Tiếp tục" });
+  if(mk == null || mk === "") return false;
+  await q21XacThuc(mk);
+  return true;
+}
+/* Nhập lại mật khẩu (khoá màn · đổi mật khẩu · việc đụng tiền): đã bật mã 2 lớp thì Firebase đòi thêm mã 6 số ⇒ hỏi mã rồi mới xong.
+   Chưa bật mã 2 lớp: y hệt cũ. Sai mật khẩu: ném nguyên lỗi cũ (các chỗ gọi vẫn báo "Mật khẩu không đúng"). */
+async function q21XacThuc(mk){
+  const u = auth.currentUser; if(!u) throw new Error("Chưa đăng nhập");
+  try{ return await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, mk)); }
+  catch(e){
+    if(!e || e.code !== "auth/multi-factor-auth-required") throw e;
+    const FA = await Q21_FA(), rs = FA.getMultiFactorResolver(auth, e);
+    const hint = (rs.hints || []).find(h => h.factorId === FA.TotpMultiFactorGenerator.FACTOR_ID);
+    if(!hint) throw new Error("Tài khoản bật xác minh 2 lớp kiểu khác — Quản Trị chỉ hỗ trợ mã 6 số từ app xác thực");
+    for(let lan = 0; lan < 3; lan++){
+      const p = nhap({ tieuDe:"Mã 2 lớp", nutOk:"Xác nhận", macDinh:"",
+        noiDung:`Mở app xác thực${hint.displayName ? " (" + hint.displayName + ")" : ""}, gõ mã 6 số đang hiện.${lan ? "\nMã vừa gõ sai hoặc đã hết hạn — gõ mã mới." : ""}` });
+      try{ const ns = document.querySelectorAll(".hop-nen"), el = ns[ns.length - 1]; if(el){ el.style.zIndex = "99";   /* nổi trên màn tự khoá (94) */
+        const ip = el.querySelector("input"); if(ip){ ip.inputMode = "numeric"; ip.autocomplete = "one-time-code"; ip.maxLength = 6; } } }catch(x){}
+      const r = await p;
+      if(r == null) throw new Error("Chưa nhập mã 6 số của mã 2 lớp");
+      const ma = String(r).replace(/\D/g, ""); if(ma.length !== 6) continue;
+      try{ return await rs.resolveSignIn(FA.TotpMultiFactorGenerator.assertionForSignIn(hint.uid, ma)); }
+      catch(e2){ if(/invalid-verification-code|code-expired|invalid-code/i.test(String((e2 && e2.code) || ""))) continue; throw new Error(q21Loi(e2)); }
+    }
+    throw new Error("Mã 6 số sai 3 lần — thử lại");
+  }
+}
+try{
+  Object.assign(ACT, {
+    "q21-mo": () => q21Mo(),
+    "q21-chep": b => {
+      const t = tamCua(b), u = auth.currentUser, k = b.dataset.k; if(!u) return;
+      if(k === "khoa" && t && t.S && t.S.bi) return copy(t.S.bi.khoa);
+      if(k === "ghim") return copy(q21RulesGhim(u.uid, false));
+      if(k === "buoc") return copy(q21RulesGhim(u.uid, true));
+      if(k === "lenh") return copy(Q21_LENH);
+    },
+    "q21-xm": b => chay(b, async () => { const FA = await Q21_FA(); await FA.sendEmailVerification(auth.currentUser); bao("Đã gửi thư — mở hộp thư " + auth.currentUser.email + ", bấm link xác minh"); }, "Đang gửi…"),
+    "q21-da-xm": b => chay(b, async () => { const t = tamCua(b); await auth.currentUser.reload(); await auth.currentUser.getIdToken(true);
+      bao(auth.currentUser.emailVerified ? "Email đã xác minh" : "Firebase chưa thấy xác minh — bấm link trong thư rồi thử lại", auth.currentUser.emailVerified ? 0 : 1); if(t) q21Ve(t); }, "Đang kiểm…"),
+    "q21-them": b => chay(b, async () => {
+      const t = tamCua(b); if(!t) return;
+      if(!auth.currentUser.emailVerified) throw new Error("Email quản trị chưa xác minh — bấm “Gửi thư xác minh” trước");
+      try{ if(!(await q21XacMinhLai())) return; }catch(e){ throw new Error(q21Loi(e)); }
+      const FA = await Q21_FA();
+      let bi;
+      try{ const ss = await FA.multiFactor(auth.currentUser).getSession(); bi = await FA.TotpMultiFactorGenerator.generateSecret(ss); }
+      catch(e){ throw new Error(q21Loi(e)); }
+      t.S.bi = { obj:bi, khoa:String(bi.secretKey || ""), url:bi.generateQrCodeUrl(auth.currentUser.email, Q21_TEN_APP),
+                 ten: (FA.multiFactor(auth.currentUser).enrolledFactors || []).length ? "Điện thoại dự phòng" : "Điện thoại chính" };
+      await q21Ve(t);
+    }, "Đang chuẩn bị…"),
+    "q21-huy": b => { const t = tamCua(b); if(t){ t.S.bi = null; q21Ve(t); } },
+    "q21-xong": b => chay(b, async () => {
+      const t = tamCua(b); if(!t || !t.S.bi) return;
+      const ma = String(($('[data-in="q21Ma"]', t.than) || {}).value || "").replace(/\D/g, "");
+      const ten = String(($('[data-in="q21Ten"]', t.than) || {}).value || "").trim().slice(0, 40) || "Điện thoại";
+      if(ma.length !== 6) throw new Error("Mã gồm đúng 6 chữ số");
+      const FA = await Q21_FA();
+      try{ await FA.multiFactor(auth.currentUser).enroll(FA.TotpMultiFactorGenerator.assertionForEnrollment(t.S.bi.obj, ma), ten); }
+      catch(e){ throw new Error(q21Loi(e)); }
+      t.S.bi = null;
+      await ghiChung("bat_2_lop", { ghi: ten });
+      bao("Đã bật mã 2 lớp — lần đăng nhập sau sẽ hỏi mã 6 số");
+      await q21Ve(t);
+    }, "Đang bật…"),
+    "q21-go": async b => {
+      const t = tamCua(b), id = b.dataset.id; if(!t || !id) return;
+      const FA = await Q21_FA(), ds = FA.multiFactor(auth.currentUser).enrolledFactors || [], f = ds.find(x => x.uid === id);
+      const cuoi = ds.length <= 1;
+      if(!(await hoi({ tieuDe:"Gỡ điện thoại khỏi mã 2 lớp", nguy:true, nutOk:"Gỡ",
+          noiDung:`Gỡ “${(f && f.displayName) || "Điện thoại"}”?${cuoi ? "\n\nĐây là điện thoại CUỐI CÙNG ⇒ mã 2 lớp sẽ TẮT, chỉ cần mật khẩu là vào được. Firebase có thể bắt bạn đăng nhập lại." : ""}` }))) return;
+      await chay(b, async () => {
+        try{ if(!(await q21XacMinhLai())) return; }catch(e){ throw new Error(q21Loi(e)); }
+        try{ await FA.multiFactor(auth.currentUser).unenroll(id); }
+        catch(e){ if(/user-token-expired/i.test(String((e && e.code) || ""))){ bao("Đã gỡ — đăng nhập lại"); return; } throw new Error(q21Loi(e)); }
+        await ghiChung("go_2_lop", { ghi: (f && f.displayName) || id });
+        bao(cuoi ? "Đã tắt mã 2 lớp" : "Đã gỡ điện thoại");
+        if(auth.currentUser) await q21Ve(t);
+      }, "Đang gỡ…");
+    }
+  });
+}catch(e){ console.warn("[5.6.16] nút bảo mật:", e); }
+try{
+  const _q21CaiDat = veCaiDat;
+  veCaiDat = function(){
+    const r = _q21CaiDat.apply(this, arguments);
+    try{
+      if(!$('#v-caidat [data-act="q21-mo"]')){
+        const moc = $('#v-caidat [data-act="doi-mk-admin"]');
+        const hh = dongHtml({ the:"button", act:"q21-mo", ic:"chia", t:"Bảo mật tài khoản quản trị", d:"Mã 2 lớp (app xác thực) · ghim quyền quản trị vào đúng tài khoản này", mui:true });
+        if(moc) moc.insertAdjacentHTML("beforebegin", hh);
+      }
+    }catch(e){ console.warn("[5.6.16] cài đặt bảo mật:", e); }
+    return r;
+  };
+}catch(e){ console.warn("[5.6.16] móc cài đặt bảo mật:", e); }
+/* ══════════════════════════ HẾT [5.6.16] bảo mật quản trị ══════════════════════════ */
+/* ══════════════════════════ [5.6.16] q22 · 🛑 CÔNG TẮC 8 APP (tắt khẩn cấp + buộc cập nhật) ══════════════════════════
+   Giống công tắc của Sổ Nợ (khối q6) nhưng cho 8 app còn lại: Cafe · TrọSafe · NhàXe · Xe Hợp Đồng · Cân Gà Pro · Gà Nòi QT · QTC · Siêu Máy Tính.
+   Máy khách hiểu nhờ khối KX1 gắn trong từng app (từ bản ghi ở Q22_KX trở lên).
+     cả hệ:       billing/config.kx.<mã app>        = { tat:{ "*"|"in"|"fn": {at, ly, boi, ds?} }, min:"số bản tối thiểu" }
+     riêng khách: accounts/{uid}.remote.kx.<mã app> (cùng khuôn — riêng khách đè lên cả hệ)
+   Khoá riêng "kx" ⇒ KHÔNG đụng công tắc Sổ Nợ (billing/config.tat · banToiThieu). Rules có sẵn đã cho admin ghi 2 doc này ⇒ không cần sửa Rules.
+   Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
+const Q22_APPS = ["cafe", "tro", "xe", "hd", "canga", "ganoi", "qtc", "smt"];
+const Q22_KX = { cafe:"2026-12-16-CF35", tro:"2026-12-16-TS38", xe:"2026-12-16-NX32", hd:"2026-12-16-HD112", canga:"2026-12-16-CGP22", ganoi:"2026-12-16-GNP25", qtc:"2026-12-16-QTC33", smt:"2026-12-16-SMR5" };
+const Q22_TN = { "*":"Cả app (màn “đang bảo trì”)", in:"Lệnh In", fn:"Nút theo tên" };
+const Q22_TN_GHI = {
+  "*":"Che cả app bằng màn “đang bảo trì”, dữ liệu khách vẫn nguyên. Tài khoản của bạn không bị che để tự thử.",
+  in:"Khách bấm In chỉ thấy “đang bảo trì”. Các phần khác vẫn dùng bình thường.",
+  fn:"Chỉ tắt đúng các nút bạn ghi tên: tên hàm trong onclick (vd luuDon), {data-act} hoặc #id."
+};
+const q22Path = ma => { const p = Q5_TRANG.find(x => x.ma === ma); return p ? p.p : ""; };
+const q22Ten = ma => { const p = Q5_TRANG.find(x => x.ma === ma); return p ? p.ten : ma; };
+const q22Goc = uid => uid ? ((ACC[uid] && ACC[uid].remote) || {}) : (CFGDB || {});
+const q22Cua = (uid, ma) => { const k = q22Goc(uid).kx; const a = k && typeof k === "object" ? k[ma] : null; return a && typeof a === "object" ? a : {}; };
+const q22Tat = (uid, ma, k) => { const t = q22Cua(uid, ma).tat; const v = t && typeof t === "object" ? t[k] : null; return q6DangTat(v) ? (v === true ? {} : v) : null; };
+const q22Min = (uid, ma) => { const m = q22Cua(uid, ma).min; return typeof m === "string" ? m : ""; };
+const q22DsTat = uid => { const r = []; Q22_APPS.forEach(ma => Object.keys(Q22_TN).forEach(k => { if(q22Tat(uid, ma, k)) r.push({ ma, k }); })); return r; };
+const q22BanGit = ma => { try{ const e = Q5NG.get(q5KhoaTrang(q22Path(ma))); return (e && e.build) || (Q6S.tram[ma] && !Q6S.tram[ma].loi && Q6S.tram[ma].build) || ""; }catch(e){ return ""; } };
+const q22DsHop = s => { const out = []; String(s || "").split(/[\s,;]+/).forEach(x => { x = x.trim(); if(/^[#{]?[\w$.\-]{1,40}\}?$/.test(x) && out.indexOf(x) < 0 && out.length < 30) out.push(x); }); return out; };
+/* sửa bản nhớ trong máy cho màn cập nhật liền (khỏi chờ tải lại) */
+function q22SuaNho(uid, ma, sua){
+  let goc;
+  if(uid){ const a = ACC[uid] = ACC[uid] || {}; goc = a.remote = Object.assign({}, a.remote); }
+  else { if(!CFGDB || typeof CFGDB !== "object") return; goc = CFGDB; }
+  const kx = goc.kx = Object.assign({}, goc.kx); const a = kx[ma] = Object.assign({}, kx[ma]); a.tat = Object.assign({}, a.tat);
+  sua(a);
+}
+async function q22DatTat(uid, ma, k, bat, ly, ds){
+  ly = String(ly || "").slice(0, 300);
+  const moi = bat ? Object.assign({ at: new Date(), ly, boi: toiLa() }, k === "fn" ? { ds: ds || [] } : {}) : null;
+  const gt = bat ? moi : deleteField();
+  const goi = { kx: { [ma]: { tat: { [k]: gt } } } };
+  if(uid) await setDoc(doc(fdb, "accounts", uid), { remote: goi }, { merge:true });
+  else await setDoc(doc(fdb, "billing", "config"), goi, { merge:true });
+  q22SuaNho(uid, ma, a => { if(bat) a.tat[k] = moi; else delete a.tat[k]; });
+  try{ await q6NhatKy("cong_tac_khan", { ghi: `${bat ? "TẮT" : "Bật lại"} ${Q22_TN[k] || k} · ${q22Ten(ma)} ${uid ? "cho 1 khách" : "cho MỌI khách"}${k === "fn" && bat ? " · nút: " + (ds || []).join(", ").slice(0, 160) : ""}${bat && ly ? " · " + ly.slice(0, 120) : ""}` }, uid || "", ma); }catch(e){}
+}
+async function q22DatMin(uid, ma, b){
+  const gt = b ? String(b).slice(0, 60) : deleteField();
+  const goi = { kx: { [ma]: { min: gt } } };
+  if(uid) await setDoc(doc(fdb, "accounts", uid), { remote: goi }, { merge:true });
+  else await setDoc(doc(fdb, "billing", "config"), goi, { merge:true });
+  q22SuaNho(uid, ma, a => { if(b) a.min = String(b).slice(0, 60); else delete a.min; });
+  try{ await q6NhatKy("ban_toi_thieu", { ghi: b ? `${q22Ten(ma)}: buộc ${uid ? "máy khách này" : "MỌI máy"} lên tối thiểu ${b}` : `${q22Ten(ma)}: gỡ buộc cập nhật ${uid ? "(1 khách)" : "(cả hệ)"}` }, uid || "", ma); }catch(e){}
+}
+function q22Mo(uid, ma){
+  const t = moTam({ tieuDe: uid ? "🛑 Công tắc 8 app — riêng khách này" : "🛑 Công tắc 8 app", lamMoi: () => q22Ve(t) });
+  const dang = q22DsTat(uid || "");
+  t.S = { q22:true, uid: uid || "", ma: (ma && Q22_APPS.includes(ma)) ? ma : (dang[0] ? dang[0].ma : Q22_APPS[0]) };
+  q22Ve(t); q22TaiGit(t);
+  return t;
+}
+function q22TaiGit(t){
+  const ma = t.S.ma; if(q22BanGit(ma)) return;
+  q5Tai(q22Path(ma)).then(() => { if(TAM.includes(t) && t.S.ma === ma) q22Ve(t); }).catch(() => {});
+}
+function q22Ve(t){
+  const uid = t.S.uid, ma = t.S.ma, ten = q22Ten(ma);
+  const dangHet = q22DsTat(uid), dangApp = dangHet.filter(x => x.ma === ma);
+  const chon = Q22_APPS.map(m => { const n = q22DsTat(uid).filter(x => x.ma === m).length + (q22Min(uid, m) ? 1 : 0);
+    return `<button class="nut nho ${m === ma ? "chinh" : ""}" data-act="q22-chon" data-ma="${m}">${esc(q22Ten(m))}${n ? " ●" : ""}</button>`; }).join("");
+  const dong = Object.keys(Q22_TN).map(k => {
+    const x = q22Tat(uid, ma, k), xc = uid && q22Tat("", ma, k);
+    const dsTxt = k === "fn" && x && Array.isArray(x.ds) && x.ds.length ? " · nút: " + x.ds.join(", ") : "";
+    return dongHtml({ ic: x ? "khoa" : "mo", lop: x ? "do-c" : "la-c",
+      t: esc(Q22_TN[k]) + (x ? " — <b>ĐANG TẮT</b>" : xc ? " — đang tắt cho mọi khách" : ""),
+      d: esc(x ? `${x.ly ? "Lý do: " + x.ly + " · " : ""}tắt ${lauRoi(x.at)}${x.boi ? " bởi " + x.boi : ""}${dsTxt}` : Q22_TN_GHI[k]),
+      ph: (x && k === "fn" ? `<button class="nut nho" data-act="q22-tat" data-k="fn" data-b="1">Sửa</button> ` : "")
+        + `<button class="nut nho ${x ? "chinh" : "nguy"}" data-act="q22-tat" data-k="${k}" data-b="${x ? 0 : 1}">${x ? "Bật lại" : "Tắt"}</button>` });
+  }).join("");
+  const banGit = q22BanGit(ma), min = q22Min(uid, ma), kxTu = Q22_KX[ma] || "";
+  const gitCoKx = banGit && kxTu && q6SoSanhBan(banGit, kxTu) !== -1;
+  t.than.innerHTML = `
+    <div class="bao ${dangHet.length ? "xau" : "ngoc"}" style="margin-top:0">${dangHet.length
+      ? `<b>Đang tắt ${dangHet.length} mục ${uid ? "cho khách này" : "cho MỌI khách"}:</b> ${esc(dangHet.map(x => q22Ten(x.ma) + " · " + Q22_TN[x.k]).join("; "))}. Sửa xong nhớ <b>Bật lại</b>.`
+      : `App nào đang lỗi trên máy khách ⇒ chọn app rồi bấm <b>Tắt</b>: khách thấy “🛠 đang bảo trì” thay vì gặp lỗi. Có hiệu lực sau vài giây, khách không cần tải lại.`}</div>
+    ${uid ? `<p class="nho">Khách: <b>${esc(emailCua(uid) || uid)}</b>. Công tắc ở đây chỉ áp cho tài khoản này.</p>` : ""}
+    <div class="hang-nut" style="flex-wrap:wrap">${chon}</div>
+    ${mucHtml(ten, `${dangApp.length} đang tắt`)}
+    <div class="nhom">${dong}</div>
+    ${mucHtml("Buộc cập nhật bản mới")}
+    <div class="the"><div class="kv"><span>Bản ${esc(ten)} trên GitHub</span><span>${esc(banGit || "đang đọc…")}</span></div>
+      <div class="kv"><span>Bản tối thiểu đang buộc</span><span>${esc(min || "không buộc")}</span></div>
+      <div class="kv"><span>Máy hiểu công tắc từ bản</span><span>${esc(kxTu || "?")}</span></div></div>
+    ${banGit && !gitCoKx ? `<div class="bao canh">Bản trên GitHub chưa có khối công tắc (cần từ ${esc(kxTu)}). Đưa bản mới lên GitHub trước thì công tắc mới có tác dụng.</div>` : ""}
+    <p class="nho">Máy chạy bản cũ hơn mức tối thiểu sẽ hiện màn “Cần cập nhật” — CHỈ lúc rảnh (15 giây không chạm, không ô nào đang gõ dở). Tải 2 lần không lên được thì cho dùng tạm 30 phút. Mất mạng thì không chặn. Máy đang chạy bản cũ hơn ${esc(kxTu)} chưa hiểu công tắc: bật thanh “Có bản mới” để kéo lên trước.</p>
+    <div class="hang-nut">${banGit && q6SoBan(banGit) ? `<button class="nut ${min === banGit ? "" : "chinh"}" data-act="q22-min" data-b="${esc(banGit)}" ${min === banGit ? "disabled" : ""}>Buộc lên ${esc(banGit)}</button>` : ""}
+      ${min ? `<button class="nut" data-act="q22-min" data-b="">Gỡ buộc cập nhật</button>` : ""}</div>`;
+}
+/* ── nút ── */
+try{
+  Object.assign(ACT, {
+    "q22-mo": b => q22Mo(b.dataset.uid || "", b.dataset.ma || ""),
+    "q22-chon": b => { const t = tamCua(b); if(!t || !t.S || !t.S.q22) return; t.S.ma = b.dataset.ma; q22Ve(t); q22TaiGit(t); },
+    "q22-tat": async b => {
+      const t = tamCua(b); if(!t || !t.S || !t.S.q22) return;
+      const uid = t.S.uid, ma = t.S.ma, k = b.dataset.k, tat = b.dataset.b === "1", ten = q22Ten(ma), ai = uid ? "Chỉ khách " + (emailCua(uid) || uid) : "MỌI khách";
+      if(!Q22_APPS.includes(ma) || !Q22_TN[k]) return;
+      let ly = "", ds = [];
+      if(tat){
+        const cu = q22Tat(uid, ma, k) || {};
+        if(k === "fn"){
+          const r = await nhap({ tieuDe:`Tắt nút nào trong ${ten}?`, noiDung:`${ai}.\nGhi tên các nút, cách nhau dấu phẩy: tên hàm trong onclick (vd luuDon), {data-act} (vd {xoa}) hoặc #id (vd #nutLuu). Tối đa 30.`, nutOk:"Tiếp", macDinh: Array.isArray(cu.ds) ? cu.ds.join(", ") : "" });
+          if(r === null) return; ds = q22DsHop(r);
+          if(!ds.length) return bao("Chưa có tên nút hợp lệ — không tắt gì", 1);
+        }
+        const r2 = await nhap({ tieuDe:`Tắt ${Q22_TN[k]} · ${ten}?`, noiDung:`${ai} — ${Q22_TN_GHI[k]}${ds.length ? "\nNút: " + ds.join(", ") : ""}\n\nLý do hiện cho khách (có thể để trống):`, nutOk:"Tắt", macDinh: cu.ly || "" });
+        if(r2 === null) return; ly = String(r2).trim();
+        if(k === "*" && !(await hoi({ tieuDe:`Chắc chắn che cả ${ten}?`, noiDung:`${ai} sẽ không dùng được ${ten} tới khi bạn bật lại (dữ liệu vẫn nguyên).`, nutOk:"Che cả app", nguy:true }))) return;
+      }
+      await chay(b, async () => { await q22DatTat(uid, ma, k, tat, ly, ds); bao(tat ? `Đã tắt ${Q22_TN[k]} · ${ten}` : `Đã bật lại ${Q22_TN[k]} · ${ten}`); if(TAM.includes(t)) q22Ve(t); }, tat ? "Đang tắt…" : "Đang bật…");
+    },
+    "q22-min": async b => {
+      const t = tamCua(b); if(!t || !t.S || !t.S.q22) return;
+      const uid = t.S.uid, ma = t.S.ma, v = b.dataset.b || "", ten = q22Ten(ma), git = q22BanGit(ma);
+      if(v && (!git || q6SoSanhBan(v, git) !== 0 && q6SoSanhBan(v, git) !== -1)) return bao("Không buộc được bản cao hơn bản đang ở GitHub", 1);
+      const ok = await hoi({ tieuDe: v ? `Buộc ${ten} lên tối thiểu ${v}?` : `Gỡ buộc cập nhật ${ten}?`, noiDung: v ? `${uid ? "Máy của khách này" : "MỌI máy"} chạy ${ten} cũ hơn ${v} sẽ hiện màn “Cần cập nhật” lúc rảnh.` : "Máy bản cũ không còn bị hỏi cập nhật.", nutOk: v ? "Buộc cập nhật" : "Gỡ" });
+      if(!ok) return;
+      await chay(b, async () => { await q22DatMin(uid, ma, v); bao(v ? "Đã buộc cập nhật lên " + v : "Đã gỡ buộc cập nhật"); if(TAM.includes(t)) q22Ve(t); });
+    }
+  });
+}catch(e){ console.warn("q22 nút:", e); }
+/* ── gắn vào Sức khoẻ → Vận hành, hồ sơ khách, Việc cần làm ── */
+try{
+  const goc = q6VanHanhHtml;
+  q6VanHanhHtml = function(){
+    const h = goc.apply(this, arguments);
+    try{
+      const d = q22DsTat("");
+      const dong = dongHtml({ the:"button", act:"q22-mo", ic:"khoa", lop: d.length ? "do-c" : "",
+        t: d.length ? `🛑 Công tắc 8 app — <b>đang tắt ${d.length} mục</b>` : "🛑 Công tắc 8 app (Cafe, Trọ, Xe, Cân Gà, Gà Nòi…)",
+        d: esc(d.length ? d.map(x => q22Ten(x.ma) + " · " + Q22_TN[x.k]).join(", ") + " — sửa xong nhớ bật lại" : "Tắt khẩn cấp 1 app hoặc 1 nút đang lỗi · buộc máy chạy bản lỗi cập nhật"), mui:true });
+      const i = h.lastIndexOf("</div>");
+      return i < 0 ? h + `<div class="nhom">${dong}</div>` : h.slice(0, i) + dong + h.slice(i);
+    }catch(e){ console.warn("q22 vận hành:", e); return h; }
+  };
+}catch(e){ console.warn("q22 móc vận hành:", e); }
+try{
+  const goc = hoHoTro;
+  hoHoTro = function(S){
+    const h = goc.apply(this, arguments);
+    try{
+      const uid = S && S.uid; if(!uid) return h;
+      const d = q22DsTat(uid), nm = Q22_APPS.filter(m => q22Min(uid, m)).length;
+      return h + `<div class="nhom">${dongHtml({ the:"button", act:"q22-mo", data:`data-uid="${esc(uid)}"`, ic:"khoa", lop: d.length ? "do-c" : "",
+        t: d.length ? `🛑 Đang tắt ${d.length} mục ở 8 app riêng khách này` : "🛑 Công tắc 8 app riêng khách này",
+        d: esc("Cafe, Trọ, Xe, Cân Gà, Gà Nòi, Siêu Máy Tính — tắt chỉ trên tài khoản này" + (nm ? ` · đang buộc cập nhật ${nm} app` : "")), mui:true })}</div>`;
+    }catch(e){ console.warn("q22 hồ sơ:", e); return h; }
+  };
+}catch(e){ console.warn("q22 móc hồ sơ:", e); }
+try{
+  const goc = viecCanLam;
+  viecCanLam = function(){
+    const v = goc.apply(this, arguments);
+    try{ const d = q22DsTat(""); if(d.length && Array.isArray(v)) v.push({ ic:"khoa", lop:"dong-c", t:`Đang tắt ${d.length} mục ở 8 app`, d: esc(d.map(x => q22Ten(x.ma) + " · " + Q22_TN[x.k]).join(", ")), ph:`<button class="nut nho" data-act="q22-mo">Xem</button>` }); }catch(e){}
+    return v;
+  };
+}catch(e){ console.warn("q22 móc việc cần làm:", e); }
+/* ══════════════════════════ HẾT [5.6.16] công tắc 8 app ══════════════════════════ */
+/* ══════════════════════════ [5.6.16] q23 · 🗂 DỮ LIỆU APP CỦA KHÁCH (tab "Dữ liệu app" trong hồ sơ khách) ══════════════════════════
+   Như tab "Sổ shop" của Sổ Nợ, nhưng cho 8 app còn lại. CHỈ XEM: tab này không có nút ghi nào lên máy chủ.
+     Cafe · TrọSafe · NhàXe · Xe Hợp Đồng: users/{uid}/<kho trong Q9_KHO>
+     Cân Gà Pro · Gà Nòi QT · QTC (cân gà):  canga_truc/{uid}/so · phieu · cai · may
+     Gà Nòi QT · QTC (đồng bộ nhiều máy):    ganoi_dongbo/{uid}/kho · so
+     Siêu Máy Tính:                          smt_cfg/{uid}
+   Chỉ đọc khi bấm (không tốn lượt đọc nền): bấm app ⇒ đếm từng kho (1 lượt đọc / 1000 bản ghi); bấm kho ⇒ đọc 50 bản ghi / lần.
+   Rules có sẵn đã cho admin đọc các kho này (chuyển dữ liệu [5.5.1] · [5.6.16] đọc y vậy) ⇒ không cần sửa Rules.
+   Móc bằng bọc veHoSo (như tab "Dùng app" [5.6.0]); không sửa dòng cũ. */
+const Q23_FS = import("https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js").catch(() => null);   /* cùng 1 module với app ⇒ dùng chung fdb */
+const Q23_TRANG = 50, Q23_TAI_MAX = 5000, Q23_XEM_MAX = 20000;
+const Q23_TEN_KHO = { config:"Cài đặt", cauhinh:"Cài đặt", categories:"Nhóm món", ingredients:"Nguyên liệu", suppliers:"Nhà cung cấp", toppings:"Topping", products:"Món / hàng",
+  combos:"Combo", areas:"Khu vực", tables:"Bàn", customers:"Khách hàng", kh:"Khách hàng", staff:"Nhân viên", orders:"Đơn hàng", stockMovements:"Nhập xuất kho", shifts:"Ca làm",
+  cashbook:"Sổ thu chi", thuchi:"Thu chi", promotions:"Khuyến mãi", buildings:"Toà nhà", rooms:"Phòng", services:"Dịch vụ", tenants:"Người thuê", contracts:"Hợp đồng",
+  hopdong:"Hợp đồng", readings:"Chỉ số điện nước", invoices:"Hoá đơn", payments:"Thanh toán", expenses:"Chi phí", chiphi:"Chi phí", deposits:"Tiền cọc", overnight:"Khách ở qua đêm",
+  meta:"Thông tin chung", routes:"Tuyến", vehicles:"Xe", xe:"Xe", drivers:"Tài xế", tx:"Tài xế", agents:"Đại lý", trips:"Chuyến", chuyen:"Chuyến", parcels:"Hàng gửi",
+  maintenance:"Bảo dưỡng", gps:"Vị trí GPS", vitri:"Vị trí GPS", so:"Sổ (phiếu đã lưu)", phieu:"Phiếu đang cân", cai:"Cài đặt", may:"Máy đang mở", kho:"Kho chung (đàn · cài đặt)" };
+function q23Apps(uid){
+  const u = k => ["users", uid, k], tu = (p, k) => (Q23_TEN_KHO[k.replace(/^[a-z]+_/, "")] || k.replace(/^[a-z]+_/, ""));
+  const tuQ9 = a => ((typeof Q9_KHO === "object" && Q9_KHO && Q9_KHO[a]) || []).map(k => ({ k, ten: tu(a, k), p: u(k) }));
+  return [
+    { a:"cafe", ten:"Quản Lý Cafe", kho: tuQ9("cafe") },
+    { a:"tro", ten:"TrọSafe", kho: tuQ9("tro") },
+    { a:"xe", ten:"NhàXe Pro", kho: tuQ9("xe") },
+    { a:"hd", ten:"Xe Hợp Đồng", kho: tuQ9("hd") },
+    { a:"canga", ten:"Cân gà (Cân Gà Pro · QT · QTC)", kho: ["so", "phieu", "cai", "may"].map(k => ({ k, ten: Q23_TEN_KHO[k], p: ["canga_truc", uid, k] })) },
+    { a:"ganoi", ten:"Gà Nòi QT · QTC", kho: ["kho", "so"].map(k => ({ k, ten: Q23_TEN_KHO[k], p: ["ganoi_dongbo", uid, k] })) },
+    { a:"smt", ten:"Siêu Máy Tính", kho: [{ k:"smt_cfg", ten:"Máy ưa thích", p: ["smt_cfg", uid], motDoc:true }] }
+  ];
+}
+const q23App = (S, a) => q23Apps(S.uid).find(x => x.a === a) || null;
+const q23Kho = (S, a, k) => { const x = q23App(S, a); return x ? x.kho.find(y => y.k === k) || null : null; };
+/* bản ghi ⇒ chữ JSON đọc được (mốc giờ ⇒ giờ VN) */
+function q23Gon(v, sau){
+  if(sau > 8) return "…";
+  if(v === null || v === undefined || typeof v !== "object") return v;
+  if(typeof v.toMillis === "function"){ try{ return "⏱ " + gioVN(new Date(v.toMillis())); }catch(e){ return "⏱ " + v.toMillis(); } }
+  if(v instanceof Date) return "⏱ " + gioVN(v);
+  if(typeof v.latitude === "number" && typeof v.longitude === "number" && Object.keys(v).length <= 3) return `📍 ${v.latitude}, ${v.longitude}`;
+  if(typeof v.path === "string" && typeof v.id === "string" && v.firestore) return "→ " + v.path;
+  if(Array.isArray(v)) return v.map(x => q23Gon(x, sau + 1));
+  const o = {}; for(const k in v) o[k] = q23Gon(v[k], sau + 1); return o;
+}
+const Q23_KHOA_TOM = ["name", "ten", "title", "tieuDe", "hoTen", "fullName", "phone", "sdt", "plate", "bienSo", "roomName", "soPhong", "total", "tongTien", "amount", "soTien", "status", "trangThai", "date", "ngay", "createdAt", "t"];
+function q23Tom(d){
+  const r = [], la = v => v !== null && v !== undefined && (typeof v !== "object" || typeof v.toMillis === "function" || v instanceof Date);
+  const bay = v => typeof v === "object" ? q23Gon(v, 0) : v;
+  Q23_KHOA_TOM.forEach(k => { if(r.length < 3 && d && la(d[k]) && String(d[k]) !== "") r.push(`${k}: ${String(bay(d[k])).slice(0, 60)}`); });
+  if(!r.length && d) for(const k in d){ if(r.length >= 3) break; if(la(d[k]) && String(d[k]) !== "") r.push(`${k}: ${String(bay(d[k])).slice(0, 60)}`); }
+  const n = d ? Object.keys(d).length : 0;
+  return (r.join(" · ") || "(trống)") + ` · ${n} ô`;
+}
+async function q23Dem(p){
+  const F = await Q23_FS;
+  if(!F || typeof F.getCountFromServer !== "function") return null;
+  const s = await F.getCountFromServer(collection(fdb, ...p));
+  return s.data().count;
+}
+async function q23DemApp(t){
+  const S = t.S, q = S.q23, app = q23App(S, q.a); if(!app) return;
+  const a = q.a; q.dem = {}; q.loiDem = {}; q.dangDem = true; q23Ve(t);
+  await Promise.all(app.kho.map(async x => {
+    try{
+      if(x.motDoc){ const s = await getDoc(doc(fdb, ...x.p)); q.dem[x.k] = s.exists() ? 1 : 0; }
+      else q.dem[x.k] = await q23Dem(x.p);
+    }catch(e){ q.loiDem[x.k] = maLoi(e); }
+  }));
+  if(S.q23.a === a){ q.dangDem = false; q23Ve(t); }
+}
+async function q23DocTrang(t, them){
+  const S = t.S, q = S.q23, x = q23Kho(S, q.a, q.kho); if(!x) return;
+  const key = q.a + "/" + q.kho;
+  if(!them){ q.ds = []; q.cuoi = null; q.het = false; q.mo = {}; }
+  q.dang = true; q.loi = ""; q23Ve(t);
+  try{
+    if(x.motDoc){
+      const s = await getDoc(doc(fdb, ...x.p)); q.ds = s.exists() ? [{ id: s.id, d: s.data() || {} }] : []; q.het = true;
+    } else {
+      const parts = [collection(fdb, ...x.p)]; if(q.cuoi) parts.push(startAfter(q.cuoi)); parts.push(limit(Q23_TRANG + 1));
+      const s = await getDocs(query(...parts));
+      const docs = s.docs.slice(0, Q23_TRANG);
+      if(S.q23.a + "/" + S.q23.kho !== key) return;
+      docs.forEach(d => q.ds.push({ id: d.id, d: d.data() || {} }));
+      q.cuoi = docs.length ? docs[docs.length - 1] : q.cuoi; q.het = s.docs.length <= Q23_TRANG;
+    }
+  }catch(e){ if(S.q23.a + "/" + S.q23.kho === key) q.loi = maLoi(e); }
+  finally{ if(S.q23.a + "/" + S.q23.kho === key){ q.dang = false; if(TAM.includes(t) && S.tab === "dl") q23Ve(t); } }
+}
+async function q23TaiKho(S, a, k){
+  const x = q23Kho(S, a, k); if(!x) throw new Error("kho lạ");
+  let ds = [];
+  if(x.motDoc){ const s = await getDoc(doc(fdb, ...x.p)); if(s.exists()) ds.push({ id: s.id, d: q9Tron(s.data() || {}) }); }
+  else {
+    let cuoi = null;
+    while(ds.length < Q23_TAI_MAX){
+      const parts = [collection(fdb, ...x.p)]; if(cuoi) parts.push(startAfter(cuoi)); parts.push(limit(500));
+      const s = await getDocs(query(...parts)); if(!s.size) break;
+      s.docs.forEach(d => ds.push({ id: d.id, d: q9Tron(d.data() || {}) })); cuoi = s.docs[s.docs.length - 1];
+      if(s.size < 500) break;
+    }
+  }
+  return { v:1, loai:"du-lieu-app", app:a, kho:k, duongDan: x.p.join("/"), uid: S.uid, email: emailCua(S.uid) || "", luc: new Date().toISOString(), du: ds.length < Q23_TAI_MAX, so: ds.length, ds };
+}
+function q23Html(S){
+  const q = S.q23 || (S.q23 = { a:"", kho:"", dem:{}, loiDem:{}, ds:[], mo:{}, tim:"" });
+  const apps = q23Apps(S.uid), app = apps.find(x => x.a === q.a);
+  let h = `<div class="bao ngoc" style="margin-top:0">Chỉ xem — tab này không sửa được gì của khách. Đọc thẳng máy chủ lúc bấm.</div>
+    <div class="loc">${apps.map(x => `<button data-act="q23-app" data-a="${x.a}" class="${q.a === x.a ? "on" : ""}">${esc(x.ten)}</button>`).join("")}</div>`;
+  if(!app) return h + `<p class="nho">Chọn 1 app ở trên để xem dữ liệu khách đang lưu trong app đó.</p>`;
+  const tong = Object.keys(q.dem).reduce((s, k) => s + (Number(q.dem[k]) || 0), 0);
+  h += mucHtml(app.ten, q.dangDem ? "đang đếm…" : `${tong.toLocaleString("vi-VN")} bản ghi`, `<button class="lk" data-act="q23-dem">Đếm lại</button>`)
+    + `<div class="nhom">${app.kho.map(x => {
+        const n = q.dem[x.k], loi = q.loiDem[x.k];
+        return dongHtml({ the:"button", act:"q23-kho", data:`data-k="${esc(x.k)}"`, ic:"don", lop: loi ? "do-c" : n ? "" : "la-c",
+          t: esc(x.ten) + (q.kho === x.k ? " — <b>đang xem</b>" : ""),
+          d: esc(loi ? "Chưa đọc được: " + loi : n == null ? (q.dangDem ? "đang đếm…" : x.p.join("/")) : `${Number(n).toLocaleString("vi-VN")} bản ghi · ${x.p.join("/")}`), mui:true });
+      }).join("")}</div>`;
+  if(app.a === "ganoi") h += `<p class="nho">Gà Nòi QT và QTC lưu chung một chỗ. Phiếu cân gà của cả 2 app nằm ở mục "Cân gà".</p>`;
+  const x = q.kho && app.kho.find(y => y.k === q.kho);
+  if(!x) return h;
+  const tim = String(q.tim || "").trim().toLowerCase();
+  const loc = tim ? q.ds.filter(r => (r.id + " " + JSON.stringify(q23Gon(r.d, 0))).toLowerCase().indexOf(tim) >= 0) : q.ds;
+  h += mucHtml(x.ten, `${loc.length}${tim ? " khớp" : ""} / ${q.ds.length} đã đọc${q.het ? "" : "+"}`)
+    + `<div class="hang-nut" style="margin-bottom:8px"><input id="q23Tim" data-q23="tim" placeholder="Tìm trong bản ghi đã đọc…" value="${esc(q.tim || "")}" style="flex:1;min-width:140px">
+       <button class="nut nho" data-act="q23-tai">Tải cả kho (.json)</button></div>`;
+  if(q.loi) h += `<div class="bao xau">Chưa đọc được: ${esc(q.loi)}</div><button class="nut rong" data-act="q23-doc">Thử lại</button>`;
+  h += `<div class="nhom">${loc.map(r => {
+      const mo = !!q.mo[r.id]; let js = "";
+      if(mo){ try{ js = JSON.stringify(q23Gon(r.d, 0), null, 1); }catch(e){ js = "(không hiện được: " + maLoi(e) + ")"; } }
+      return `<div class="dong" style="display:block">
+        <div style="display:flex;gap:8px;align-items:flex-start"><span class="gi" style="flex:1;min-width:0"><span class="t" style="display:block;word-break:break-all">${esc(r.id)}</span>
+          <span class="d" style="display:block;word-break:break-word">${esc(q23Tom(r.d))}</span></span>
+          <span class="hang-nut" style="flex:none"><button class="nut nho" data-act="q23-mo" data-id="${esc(r.id)}">${mo ? "Ẩn" : "Xem"}</button>
+          <button class="nut nho" data-act="q23-chep" data-id="${esc(r.id)}">Chép</button></span></div>
+        ${mo ? `<pre style="white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;font-size:12px;margin:8px 0 0;padding:8px;border-radius:8px;background:rgba(127,127,127,.12)">${esc(js.length > Q23_XEM_MAX ? js.slice(0, Q23_XEM_MAX) + "\n… (bản ghi dài, bấm Chép để lấy đủ)" : js)}</pre>` : ""}</div>`;
+    }).join("") || (q.dang ? "" : `<p class="nho" style="padding:10px">${tim ? "Không có bản ghi khớp." : "Kho này trống."}</p>`)}</div>
+    ${q.dang ? `<p class="nho">Đang đọc…</p>` : !q.het ? `<button class="nut rong" data-act="q23-them">Xem thêm ${Q23_TRANG} bản ghi</button>` : ""}`;
+  return h;
+}
+function q23Ve(t){
+  try{
+    if(!TAM.includes(t) || !t.S || t.S.tab !== "dl") return;
+    const th = $("#hoThan", t.than); if(!th) return;
+    const f = document.activeElement && document.activeElement.id === "q23Tim" ? { a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd } : null;
+    th.innerHTML = q23Html(t.S);
+    const o = $("#q23Tim", th);
+    if(o){ o.addEventListener("input", () => { t.S.q23.tim = o.value; q23Ve(t); });
+      if(f){ o.focus(); try{ o.setSelectionRange(f.a, f.b); }catch(e){} } }
+  }catch(e){ console.warn("q23 vẽ:", e); }
+}
+function q23ThemTab(t){
+  try{
+    const bar = $(".tab-tam", t.than); if(!bar || bar.querySelector('[data-t="dl"]')) return;
+    const on = t.S.tab === "dl";
+    if(on) bar.querySelectorAll("button.on").forEach(b => b.classList.remove("on"));
+    const b = document.createElement("button"); b.dataset.act = "ho-tab"; b.dataset.t = "dl"; b.textContent = "Dữ liệu app"; if(on) b.className = "on";
+    const so = bar.querySelector('[data-t="so"]'); if(so && so.nextSibling) bar.insertBefore(b, so.nextSibling); else bar.appendChild(b);
+  }catch(e){}
+}
+try{
+  const _q23Ve = veHoSo;
+  veHoSo = function(t){
+    const S = t && t.S;
+    if(!S || S.tab !== "dl"){ const r = _q23Ve.apply(this, arguments); q23ThemTab(t); return r; }
+    let r; S.tab = "gp"; try{ r = _q23Ve.apply(this, arguments); } finally { S.tab = "dl"; }
+    try{ const bar = $(".tab-tam", t.than); if(bar) bar.querySelectorAll("button.on").forEach(b => b.classList.remove("on")); }catch(e){}
+    q23ThemTab(t);
+    q23Ve(t);
+    return r;
+  };
+}catch(e){ console.warn("q23 móc hồ sơ:", e); }
+try{
+  Object.assign(ACT, {
+    "q23-app": b => { const t = tamCua(b); if(!t || !t.S) return; const q = t.S.q23 || (t.S.q23 = {});
+      q.a = b.dataset.a; q.kho = ""; q.ds = []; q.mo = {}; q.tim = ""; q.loi = ""; q23DemApp(t); },
+    "q23-dem": b => { const t = tamCua(b); if(t && t.S && t.S.q23) q23DemApp(t); },
+    "q23-kho": b => { const t = tamCua(b); if(!t || !t.S || !t.S.q23) return; const q = t.S.q23; q.kho = b.dataset.k; q.tim = ""; q23DocTrang(t, false); },
+    "q23-doc": b => { const t = tamCua(b); if(t && t.S && t.S.q23) q23DocTrang(t, false); },
+    "q23-them": b => { const t = tamCua(b); if(t && t.S && t.S.q23) q23DocTrang(t, true); },
+    "q23-mo": b => { const t = tamCua(b); if(!t || !t.S || !t.S.q23) return; const q = t.S.q23, id = b.dataset.id; q.mo[id] = !q.mo[id]; q23Ve(t); },
+    "q23-chep": b => { const t = tamCua(b); if(!t || !t.S || !t.S.q23) return; const r = t.S.q23.ds.find(x => x.id === b.dataset.id); if(!r) return;
+      try{ copy(JSON.stringify({ id: r.id, ...q23Gon(r.d, 0) }, null, 1)); }catch(e){ bao("Không chép được: " + maLoi(e), 1); } },
+    "q23-tai": async b => { const t = tamCua(b); if(!t || !t.S || !t.S.q23) return; const S = t.S, q = S.q23, a = q.a, k = q.kho;
+      await chay(b, async () => {
+        const out = await q23TaiKho(S, a, k);
+        const ten = `du-lieu-${a}-${k}-${String(emailCua(S.uid) || S.uid).replace(/[^\w.-]+/g, "_")}-${new Date().toISOString().slice(0, 10)}.json`;
+        q6TaiVe(ten, JSON.stringify(out, null, 1), "application/json;charset=utf-8");
+        bao(out.du ? `Đã tải ${out.so} bản ghi` : `Đã tải ${out.so} bản ghi đầu (kho còn nhiều hơn ${Q23_TAI_MAX})`);
+      }, "Đang đọc…"); }
+  });
+}catch(e){ console.warn("q23 nút:", e); }
+/* ══════════════════════════ HẾT [5.6.16] dữ liệu app của khách ══════════════════════════ */
+/* ══════ [5.6.16] Trợ lý giám đốc biết 4 việc mới: chuyển tài khoản có phiếu Cân Gà · bảo mật quản trị (mã 2 lớp) · công tắc 8 app · tab Dữ liệu app ══════ */
+function q24TraLoi(goc, loai){
+  const T = {
+    cg: { nut: [], t: "Chuyển dữ liệu sang tài khoản mới — nay có đủ phiếu cân gà (bản 5.6.16):\n"
+      + "• Trước đây chuyển tài khoản Cân Gà Pro · Gà Nòi QT · QTC thì giấy phép sang tài khoản mới nhưng Sổ phiếu cân gà KHÔNG sang theo ⇒ khách thấy Sổ trống.\n"
+      + "• Nay chép đủ: Sổ phiếu đã lưu, phiếu đang cân, cài đặt cân gà, và máy ưa thích của Siêu Máy Tính. Máy đang mở tài khoản mới nhận phiếu ngay.\n"
+      + "• Tài khoản mới đã có phiếu cân gà thì app hỏi trước khi trộn (bấm Huỷ là chưa ghi gì). Đọc lỗi mạng thì dừng, chưa chuyển giấy phép.\n"
+      + "• File sao lưu và Nạp file cũng có phần cân gà. Không cần đổi Firestore Rules." },
+    bm: { nut: [{ act:"q21-mo", chu:"🔐 Mở Bảo mật tài khoản quản trị" }], t: "Bảo mật tài khoản quản trị (Cài đặt → 🔐 Bảo mật tài khoản quản trị):\n"
+      + "• Mã 2 lớp: đăng nhập cần thêm mã 6 số từ app xác thực trên điện thoại (Google Authenticator…). Lộ mật khẩu kẻ gian vẫn không vào được.\n"
+      + "• Việc bạn tự làm (theo thứ tự): 1) nâng cấp Firebase Authentication lên Identity Platform; 2) chạy lệnh bật mã 2 lớp trong Cloud Shell (chép ở màn Bảo mật); 3) xác minh email; 4) bấm Bật mã 2 lớp, quét mã, GHI KHOÁ CÀI ĐẶT RA GIẤY, thêm điện thoại dự phòng.\n"
+      + "• Ghim tài khoản: màn Bảo mật có sẵn đoạn Firestore Rules ghim đúng UID của bạn. Chỉ dán đoạn “bắt buộc mã 2 lớp” SAU khi đã đăng nhập bằng mã thành công — dán sớm là tự khoá mình ngoài.\n"
+      + "• Mất điện thoại mà còn khoá cài đặt trên giấy: cài lại app xác thực bằng khoá đó. Mất cả hai: phải gỡ mã 2 lớp từ Firebase Console." },
+    kx: { nut: [{ act:"q22-mo", chu:"🛑 Mở Công tắc 8 app" }], t: "Công tắc 8 app (Sức khoẻ → Vận hành → 🛑 Công tắc 8 app, hoặc hồ sơ 1 khách):\n"
+      + "• Áp cho Cafe · TrọSafe · NhàXe · Xe Hợp Đồng · Cân Gà Pro · Gà Nòi QT · QTC · Siêu Máy Tính — như công tắc của Sổ Nợ.\n"
+      + "• Tắt cả app: khách thấy màn “đang bảo trì” (dữ liệu vẫn nguyên, tài khoản bạn không bị che). Tắt In, hoặc tắt đúng vài nút theo tên.\n"
+      + "• Buộc cập nhật: máy chạy bản cũ hơn mức bạn chọn sẽ hiện “Cần cập nhật” lúc rảnh; tải 2 lần không lên thì cho dùng tạm 30 phút; mất mạng không chặn.\n"
+      + "• Máy khách phải chạy bản có công tắc (CF35 · TS38 · NX32 · HD112 · CGP22 · GNP25 · QTC33 · SMR5) mới hiểu. Không cần đổi Firestore Rules." },
+    dl: { nut: [], t: "Tab “Dữ liệu app” trong hồ sơ khách:\n"
+      + "• Xem dữ liệu khách đang lưu ở Cafe · TrọSafe · NhàXe · Xe Hợp Đồng · Cân gà (Pro · QT · QTC) · Gà Nòi QT · QTC · Siêu Máy Tính.\n"
+      + "• Chỉ xem, không sửa được gì. Chỉ đọc khi bấm: chọn app ⇒ đếm từng kho; chọn kho ⇒ đọc 50 bản ghi một lần, có ô tìm, Xem chi tiết, Chép.\n"
+      + "• “Tải cả kho (.json)” lưu về máy để đối chiếu khi khách báo mất dữ liệu." }
+  };
+  T.all = { nut: [{ act:"q22-mo", chu:"🛑 Công tắc 8 app" }, { act:"q21-mo", chu:"🔐 Bảo mật quản trị" }], t: "Bản 5.6.16 thêm 4 việc:\n"
+      + "• Chuyển tài khoản Cân Gà Pro · Gà Nòi QT · QTC nay chép đủ phiếu cân gà.\n"
+      + "• Bảo mật quản trị: mã 2 lớp + đoạn Rules ghim đúng tài khoản của bạn (Cài đặt → 🔐).\n"
+      + "• Công tắc 8 app: tắt khẩn cấp và buộc cập nhật cho 8 app ngoài Sổ Nợ (Sức khoẻ → Vận hành).\n"
+      + "• Tab “Dữ liệu app” trong hồ sơ khách: xem dữ liệu khách ở mọi app, chỉ xem." };
+  const x = T[loai] || T.kx;
+  return { q: goc, ds: [], nut: x.nut, t: x.t + "\n• Hỏi thêm: “chuyển tài khoản cân gà”, “mã 2 lớp”, “công tắc 8 app”, “dữ liệu app khách”." };
+}
+try{
+  const _q24Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        if(/\b(ma 2 lop|2 lop|hai lop|xac thuc 2|2fa|totp|authenticator|bao mat (tai khoan )?quan tri|ghim (tai khoan|uid))\b/.test(n)) return q24TraLoi(goc, "bm");
+        if(/\b(cong tac 8 app|kx1)\b/.test(n) || (/\b(tat khan cap|bao tri|buoc cap nhat|cong tac)\b/.test(n) && /\b(cafe|nha tro|tro ?safe|nha ?xe|xe hop dong|can ga|ga noi|qtc|sieu may tinh|8 app)\b/.test(n))) return q24TraLoi(goc, "kx");
+        if(/\b(du lieu app|xem du lieu|kho du lieu)\b/.test(n)) return q24TraLoi(goc, "dl");
+        if(/\b(chuyen (du lieu|tai khoan)|sao luu|nap file)\b/.test(n) && /\b(can ga|ga noi|phieu|qtc|qt)\b/.test(n)) return q24TraLoi(goc, "cg");
+        if(/\b5\.6\.16\b/.test(n) || (/\b16\/12\b/.test(n) && /\b(4 viec|bon viec|tinh nang moi)\b/.test(n))) return q24TraLoi(goc, "all");
+      }
+    }catch(e){ console.warn("[5.6.16] trợ lý:", e); }
+    return _q24Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.16] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Bật mã 2 lớp cho tài khoản quản trị thế nào?", "Công tắc 8 app dùng thế nào?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.16] trợ lý ══════════════════════════ */
 Object.assign(ACT, {
   "smq-tai": async () => { SMQ.tk = null; SMQ.luat = null; SMQ.sua = false; SMQ.form = null; SMQ.formI = null; await smqTai(true); },
   "smq-gia": b => { const f = ACT["mo-bang-gia"]; if(f) return f(b, null); chuyenView("caidat"); },
