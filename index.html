@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.23"
+  ver:"5.6.24"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -12611,7 +12611,8 @@ try{
 }catch(e){ console.warn("[5.6.17] móc chuyển dữ liệu Trại:", e); }
 /* Trợ lý giám đốc biết app Trại Gà Pro */
 function q25TraLoi(goc){
-  return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.23 · app 2026-12-17-TGP7):\n"
+  return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.24 · app 2026-12-17-TGP8):\n"
+    + "• [5.6.24 · app 2026-12-17-TGP8] CHỐT SỔ LỨA + SO SÁNH LỨA + VIỆC THỢ: (1) 🏁 Kết thúc lứa · chốt sổ: trước khi chốt app kiểm số liệu, liệt kê chỗ thiếu; chốt xong lưu số lúc chốt và mở 📋 Tổng kết (ngày nuôi, con đầu/chết/loại/bán/còn, kg bán, giá bán TB, cám, FCR, từng khoản chi, tổng chi/thu, lời lỗ thật, lời mỗi con, giá vốn/kg, độ chính xác). 🖼 Chia sẻ ảnh gửi tổng kết thành ảnh (máy không chia sẻ được thì lưu ảnh), 📤 Gửi chữ. Lứa đã chốt mà sửa số thì app hỏi lại; sửa sau khi chốt thì tổng kết ghi lời lỗ lúc chốt. (2) Kiểm lỗi mới: buổi đã ✓ thuốc lịch MT mà chưa nhập số đã pha ⇒ báo đỏ, có nút nhập từng buổi; đàn bán hết vẫn nhập được (liều theo số con ngày đó). (3) Hôm nay → 📋 Việc hôm nay x/y xong (chỉ chủ thấy): việc nào thợ chưa làm, ai làm mấy việc. (4) Đàn → 📊 So sánh các lứa (hao, FCR, cám/con, thuốc/con, lời/con, ⭐ lứa lời nhất + gợi ý lứa sau, lưu mẫu cám) và trang đàn đang nuôi so với lứa tốt nhất cùng tuổi. Chế độ thợ và chi chung trại đã có từ trước. Dữ liệu cũ giữ nguyên, thêm trường lua.chot (số lúc chốt).\n"
     + "• [5.6.23 · app 2026-12-17-TGP7] GẮN MÃ LỊCH MT NHẬN ĐƠN VỊ VIẾT TẮT: Kho → thuốc → \"Thuốc: gắn mã lịch MT\" chọn mã từ quy trình (vd MT7) giờ lưu được khi đơn vị kho viết tắt: V = viên, G / gr = g, mL = ml; kg → g và lít → ml app tự tính 1000. Trước đây đơn vị V gắn MT7 (liều tính bằng viên) bị chặn không lưu. Lưu xong app báo quy đổi vừa gắn (vd 1 V = 1 viên) để xem lại.\n"
     + "• [5.6.22 · app 2026-12-17-TGP6] CÁM GHI THEO TỪNG LẦN ĐỔ BAO + MẪU CÁM TỰ GHI: không cần ghi cám mỗi ngày nữa. Thấy gần hết thì bấm 🌾 Đổ cám ở thẻ đàn, ghi số bao (lấy trong kho thì trừ kho, mua ngoài thì ghi kg và tiền). App chia đều số kg cho các ngày tới lần đổ sau để ra cám mỗi ngày, g/con/ngày, FCR và tiền cám của đàn; lâu chưa đổ hoặc đàn ăn giảm thì cảnh báo. Thuốc dùng lúc nào ghi lúc đó như cũ. Nuôi xong một lứa có số đổ đủ, vào tab 🌾 Cám của lứa bấm 💾 Lưu làm mẫu cám; lứa sau bật Tự ghi cám theo mẫu thì app tự ghi phiếu xuất cám mỗi ngày theo số con còn sống (tắt lúc nào cũng được). KHÔNG CẦN NHẬP KHO TRƯỚC: kho được ghi số âm (hiện \"đã dùng trước, chưa nhập\", không báo hết hàng), hết đợt nhìn số âm là biết tổng đã dùng; chỉ cần mặt hàng có giá để tính tiền vào đàn.\n"
     + "• [5.6.21 · app 2026-12-17-TGP5] GHI THUỐC NGOÀI LỊCH RÕ LIỀU + ĐƠN VỊ: chọn thuốc trong 💊 Dùng thuốc ⇒ app hiện liều gợi ý cho đàn hôm nay (số con × cân hiện tại; thuốc nhiều mức như MT12 hiện từng mức NHẸ/VỪA/MẠNH), ô Đơn vị ghi rõ (vd ml, hoặc chai · 1 chai = bao nhiêu ml). Nhật ký bỏ ô chọn thuốc không có liều, thay bằng nút 💊 Ghi thuốc ngoài lịch (lưu nhật ký rồi mở Dùng thuốc).\n"
@@ -12638,7 +12639,7 @@ try{
     try{
       const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
       if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
-        if(/\b(trai ga|tgp1|tgp2|tgp3|tgp4|tgp5|tgp6|tgp7|5\.6\.17|5\.6\.18|5\.6\.19|5\.6\.20|5\.6\.21|5\.6\.22|5\.6\.23|gan ma|lieu goi y|so da pha|tu nhap thuoc|vao thang trai|tru kho thuoc|dung thuoc|do cam|mau cam|lan do cam|kho am)\b/.test(n) && !/\b(bao nhieu|doanh thu|ai|khach nao|danh sach)\b/.test(n)) return q25TraLoi(goc);
+        if(/\b(trai ga|tgp1|tgp2|tgp3|tgp4|tgp5|tgp6|tgp7|tgp8|5\.6\.17|5\.6\.18|5\.6\.19|5\.6\.20|5\.6\.21|5\.6\.22|5\.6\.23|5\.6\.24|gan ma|lieu goi y|so da pha|tu nhap thuoc|vao thang trai|tru kho thuoc|dung thuoc|do cam|mau cam|lan do cam|kho am|chot so|tong ket lua|so sanh lua)\b/.test(n) && !/\b(bao nhieu|doanh thu|ai|khach nao|danh sach)\b/.test(n)) return q25TraLoi(goc);
       }
     }catch(e){ console.warn("[5.6.17] trợ lý:", e); }
     return _q25Hoi.apply(this, arguments);
