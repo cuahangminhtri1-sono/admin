@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.25"
+  ver:"5.6.26"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -12611,7 +12611,8 @@ try{
 }catch(e){ console.warn("[5.6.17] móc chuyển dữ liệu Trại:", e); }
 /* Trợ lý giám đốc biết app Trại Gà Pro */
 function q25TraLoi(goc){
-  return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.25 · app 2026-12-18-TGP9):\n"
+  return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.26 · app 2026-12-18-TGP10):\n"
+    + "• [5.6.26 · app 2026-12-18-TGP10] NHẬT KÝ BỎ Ô CÁM (tránh tính 2 lần): trước đây vừa ghi đợt cám ở 🌾 Nhập cám vừa ghi cám từng ngày trong nhật ký thì số kg cộng 2 lần (FCR, mẫu cám sai) và nếu chọn bao cám trong kho ở nhật ký thì tiền cũng tính 2 lần. Nay phiếu 📝 Nhật ký chỉ còn chết, loại, nước, thuốc, ghi chú + nút 🌾 Nhập cám (ghi theo đợt: lưu nhật ký trước rồi mở Nhập cám). Ngày cũ đã ghi cám riêng: số cũ giữ nguyên và vẫn cộng; mở nhật ký ngày đó có ô \"Cám cũ đã ghi riêng ngày này\" chọn Xoá ⇒ bỏ số cám và trả lại kho. Kiểm lỗi lứa báo vàng khi có cám nhật ký cũ cộng thêm vào đợt cám, có nút mở từng ngày. Trợ lý làm giúp: nói số bao hoặc số kg cám ⇒ mở 🌾 Nhập cám điền sẵn (kg tự đổi ra bao), không ghi vào nhật ký. Trợ lý trong app cập nhật bài Ghi nhật ký.\n"
     + "• [5.6.25 · app 2026-12-18-TGP9] MÁY TÍNH GẮN VÀO Ô SỐ (giống Sổ Nợ): mọi ô gõ số trong Trại (tiền, con, kg, bao, lít, g, ml…) chạm 1 lần ⇒ máy tính cộng trừ nhân chia %, kết quả tự ghi vào ô; chạm ô lần nữa ⇒ bàn phím số; tiền làm tròn đồng, số con làm tròn con, kg/g/ml giữ tối đa 3 số lẻ (dấu phẩy); kết quả âm ⇒ ô để trống; nút Ô tiếp ›, 📜 băng giấy (lưu trong máy), 📋 chép, 🔊 đọc; Thêm → 🧮 Máy tính mở máy tính không gắn ô; ô mã PIN không có máy tính. (2) 🌾 ĐỔ CÁM ĐỔI THÀNH NHẬP CÁM THEO ĐỢT: mỗi lần nhập một đợt cám cho đàn (vd vài chục bao) ghi 1 lần, hết thì nhập đợt tiếp, không ghi hằng ngày; tiền cả đợt tính vào đàn ngay khi ghi; app chia đều kg của đợt tới đợt kế để biết g/con/ngày; nhắc nhập đợt mới chỉ khi đợt đang ăn đã quá số ngày nó đủ theo sức ăn đợt trước (chưa có đợt trước thì không nhắc). Dữ liệu cũ giữ nguyên. Trợ lý trong app có bài + Chỉ tận tay.\n"
     + "• [5.6.24 · app 2026-12-17-TGP8] CHỐT SỔ LỨA + SO SÁNH LỨA + VIỆC THỢ: (1) 🏁 Kết thúc lứa · chốt sổ: trước khi chốt app kiểm số liệu, liệt kê chỗ thiếu; chốt xong lưu số lúc chốt và mở 📋 Tổng kết (ngày nuôi, con đầu/chết/loại/bán/còn, kg bán, giá bán TB, cám, FCR, từng khoản chi, tổng chi/thu, lời lỗ thật, lời mỗi con, giá vốn/kg, độ chính xác). 🖼 Chia sẻ ảnh gửi tổng kết thành ảnh (máy không chia sẻ được thì lưu ảnh), 📤 Gửi chữ. Lứa đã chốt mà sửa số thì app hỏi lại; sửa sau khi chốt thì tổng kết ghi lời lỗ lúc chốt. (2) Kiểm lỗi mới: buổi đã ✓ thuốc lịch MT mà chưa nhập số đã pha ⇒ báo đỏ, có nút nhập từng buổi; đàn bán hết vẫn nhập được (liều theo số con ngày đó). (3) Hôm nay → 📋 Việc hôm nay x/y xong (chỉ chủ thấy): việc nào thợ chưa làm, ai làm mấy việc. (4) Đàn → 📊 So sánh các lứa (hao, FCR, cám/con, thuốc/con, lời/con, ⭐ lứa lời nhất + gợi ý lứa sau, lưu mẫu cám) và trang đàn đang nuôi so với lứa tốt nhất cùng tuổi. Chế độ thợ và chi chung trại đã có từ trước. Dữ liệu cũ giữ nguyên, thêm trường lua.chot (số lúc chốt).\n"
     + "• [5.6.23 · app 2026-12-17-TGP7] GẮN MÃ LỊCH MT NHẬN ĐƠN VỊ VIẾT TẮT: Kho → thuốc → \"Thuốc: gắn mã lịch MT\" chọn mã từ quy trình (vd MT7) giờ lưu được khi đơn vị kho viết tắt: V = viên, G / gr = g, mL = ml; kg → g và lít → ml app tự tính 1000. Trước đây đơn vị V gắn MT7 (liều tính bằng viên) bị chặn không lưu. Lưu xong app báo quy đổi vừa gắn (vd 1 V = 1 viên) để xem lại.\n"
@@ -12640,7 +12641,7 @@ try{
     try{
       const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
       if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
-        if(/\b(trai ga|tgp1|tgp2|tgp3|tgp4|tgp5|tgp6|tgp7|tgp8|tgp9|5\.6\.17|5\.6\.18|5\.6\.19|5\.6\.20|5\.6\.21|5\.6\.22|5\.6\.23|5\.6\.24|5\.6\.25|gan ma|lieu goi y|so da pha|tu nhap thuoc|vao thang trai|tru kho thuoc|dung thuoc|do cam|mau cam|lan do cam|kho am|chot so|tong ket lua|so sanh lua|may tinh trai|may tinh o so|nhap cam theo dot|dot cam)\b/.test(n) && !/\b(bao nhieu|doanh thu|ai|khach nao|danh sach)\b/.test(n)) return q25TraLoi(goc);
+        if(/\b(trai ga|tgp1|tgp2|tgp3|tgp4|tgp5|tgp6|tgp7|tgp8|tgp9|tgp10|5\.6\.17|5\.6\.18|5\.6\.19|5\.6\.20|5\.6\.21|5\.6\.22|5\.6\.23|5\.6\.24|5\.6\.25|5\.6\.26|gan ma|lieu goi y|so da pha|tu nhap thuoc|vao thang trai|tru kho thuoc|dung thuoc|do cam|mau cam|lan do cam|kho am|chot so|tong ket lua|so sanh lua|may tinh trai|may tinh o so|nhap cam theo dot|dot cam|cam nhat ky|o cam nhat ky)\b/.test(n) && !/\b(bao nhieu|doanh thu|ai|khach nao|danh sach)\b/.test(n)) return q25TraLoi(goc);
       }
     }catch(e){ console.warn("[5.6.17] trợ lý:", e); }
     return _q25Hoi.apply(this, arguments);
