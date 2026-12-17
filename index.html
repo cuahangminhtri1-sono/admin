@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.17"
+  ver:"5.6.18"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -12611,10 +12611,11 @@ try{
 }catch(e){ console.warn("[5.6.17] móc chuyển dữ liệu Trại:", e); }
 /* Trợ lý giám đốc biết app Trại Gà Pro */
 function q25TraLoi(goc){
-  return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.17 · app 2026-12-17-TGP1):\n"
+  return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.18 · app 2026-12-17-TGP2):\n"
     + "• App quản lý trang trại gà: mỗi lứa có lịch thuốc vắc-xin theo ngày tuổi, cám, kho cám thuốc, số con (chết · loại · bán), lời lỗ. Có trợ lý hỏi đáp và làm giúp trong app.\n"
     + "• Nối liền: phiếu cân của Cân Gà Pro (và Cân Gà trong Gà Nòi QT) tự trừ số con của lứa; danh sách đàn dùng chung với Gà Nòi QT. Khách có gói Gà Nòi QT dùng thêm được Máy tính liều trong Trại.\n"
     + "• Địa chỉ app: /GA-NOI/trai/ (thư mục mới trong kho GA-NOI, không đụng file Gà Nòi).\n"
+    + "• [5.6.18 · app 2026-12-17-TGP2] Trại là APP CHÍNH: thanh dưới Hôm nay · Đàn · ⚖️ Cân (nút vàng giữa) · Kho · Thêm. Nút Cân mở NGUYÊN BẢN Cân Gà Pro (/can-ga-pro/) ngay trong Trại nếu khách có gói Cân Gà Pro, hoặc khung cân có sẵn của Gà Nòi (QT /GA-NOI/ hoặc QTC /MINH-TRI/) nếu chỉ có Gà Nòi; có cả hai thì khách chọn, máy nhớ. Mục Thêm → Thuốc, tính liều mở Gà Nòi bên trong. Mỗi app vẫn ghi sổ của CHÍNH nó (canga_truc · ganoi_dongbo) như cũ, giấy phép từng app vẫn tự kiểm ⇒ không đổi dữ liệu, không đổi cách tính tiền; 2 app gà vẫn bán riêng được. Thẻ tiền đầu trang Hôm nay (chỉ chủ) dùng đúng phép tính “Lời lỗ cả trại”. Máy thợ: không có nút Cân, không mở Gà Nòi.\n"
     + "• Bán chung, đi kèm: khách còn hạn Gà Nòi QT, Gà Nòi QTC hoặc Cân Gà Pro (cùng email) là Trại tự mở theo hạn xa nhất, không trả thêm. Giấy phép Trại bị khoá (lic/trai) thì vẫn khoá. Không app gà nào còn hạn thì Trại cho dùng thử như thường.\n"
     + "• Ô giá “Trại Gà Pro” (priceTrai) ở Cài đặt → Bảng giá để TRỐNG = không bán riêng: màn gia hạn của Trại chỉ khách sang Gà Nòi / Cân Gà Pro. Đặt giá thì Trại bán riêng thêm được (nội dung chuyển khoản: email + “trai”).\n"
     + "• Hồ sơ khách → Sổ trại → Tổng quan ghi hạn Trại thật: đi kèm app nào, tới ngày nào.\n"
@@ -12629,7 +12630,7 @@ try{
     try{
       const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
       if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
-        if(/\b(trai ga|tgp1|5\.6\.17)\b/.test(n) && !/\b(bao nhieu|doanh thu|ai|khach nao|danh sach)\b/.test(n)) return q25TraLoi(goc);
+        if(/\b(trai ga|tgp1|tgp2|5\.6\.17|5\.6\.18)\b/.test(n) && !/\b(bao nhieu|doanh thu|ai|khach nao|danh sach)\b/.test(n)) return q25TraLoi(goc);
       }
     }catch(e){ console.warn("[5.6.17] trợ lý:", e); }
     return _q25Hoi.apply(this, arguments);
