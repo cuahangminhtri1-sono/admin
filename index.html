@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.30"
+  ver:"5.6.31"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -12361,7 +12361,8 @@ function q23Html(S){
           t: esc(x.ten) + (q.kho === x.k ? " — <b>đang xem</b>" : ""),
           d: esc(loi ? "Chưa đọc được: " + loi : n == null ? (q.dangDem ? "đang đếm…" : x.p.join("/")) : `${Number(n).toLocaleString("vi-VN")} bản ghi · ${x.p.join("/")}`), mui:true });
       }).join("")}</div>`;
-  if(app.a === "ganoi") h += `<p class="nho">Gà Nòi QT và QTC lưu chung một chỗ. Phiếu cân gà của cả 2 app nằm ở mục "Cân gà".</p>`;
+  if(app.a === "ganoi") h += `<p class="nho">Gà Nòi QT lưu ở đây (và Gà Nòi QTC trước bản tách 5.6.31). Phiếu cân gà nằm ở mục "Cân gà". Gà Nòi QTC bản mới lưu riêng ở mục "Gà Nòi QTC · kho riêng".</p>`;
+  if(app.a === "qtc_rieng") h += `<p class="nho">Từ bản 5.6.31 Gà Nòi QTC (và Trại mở từ QTC) ghi riêng ở đây, không dùng chung với Gà Nòi QT. Lần đầu mở bản mới, app QTC tự chép 1 lần dữ liệu cũ sang (kho cũ giữ nguyên).</p>`;
   const x = q.kho && app.kho.find(y => y.k === q.kho);
   if(!x) return h;
   const tim = String(q.tim || "").trim().toLowerCase();
@@ -12611,7 +12612,8 @@ try{
 }catch(e){ console.warn("[5.6.17] móc chuyển dữ liệu Trại:", e); }
 /* Trợ lý giám đốc biết app Trại Gà Pro */
 function q25TraLoi(goc){
-  return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.30 · app 2026-12-18-TGP11):\n"
+  return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.31 · app 2026-12-18-TGP11):\n"
+    + "• [5.6.31 · Gà Nòi QTC, Trại của QTC] GÀ NÒI QTC GHI RIÊNG, KHÔNG DÙNG CHUNG VỚI GÀ NÒI QT: trước đây 2 app cùng tài khoản dùng chung 1 chỗ lưu (cả trên máy lẫn máy chủ) nên sửa bên này thì bên kia đổi theo. Nay Gà Nòi QTC (kho MINH-TRI) và Trại mở từ QTC ghi riêng: trên máy dùng khoá riêng có tiền tố qtc~, trên máy chủ dùng ganoi_dongbo_qtc · canga_truc_qtc · traiga_qtc. Lần đầu mở bản mới, app QTC tự chép 1 lần y nguyên dữ liệu cũ sang chỗ riêng (chỉ chép, không xoá, không sửa chỗ cũ), có dấu qtc_tach/{uid}; chép xong mới bắt đầu đồng bộ. Gà Nòi QT và Cân Gà Pro bán riêng giữ nguyên như cũ. Cần dán Firestore Rules VÁ Z20 trước khi đưa bản app lên (chưa dán thì app QTC vẫn chạy trên máy, báo chưa nối máy chủ và tự thử lại). Quản Trị: tab Dữ liệu app có mục Gà Nòi QTC · kho riêng; Sổ trại có nút chọn Trại của QT / Trại của QTC; chuyển tài khoản, sao lưu, nạp file chép đủ kho riêng QTC (nguồn đã tách thì tài khoản nhận cũng đặt dấu đã tách). Lưu ý: Gà Nòi QTC nay không còn chung sổ cân với Cân Gà Pro bán riêng.\n"
     + "• [5.6.30 · Trại Gà Nòi QT, QTC] Ô NHẬP SỐ THUỐC KHI KHO CHƯA GẮN MÃ: trước đây bấm ✓ Thuốc sáng/chiều mà kho chưa có thuốc gắn mã (vd MT7) thì khung chỉ hiện chữ, không có ô nhập. Nay luôn có ô nhập số đã pha thật: thuốc kho tên trùng mã (vd MT7 đơn vị V) app tự nhận và tự gắn mã; không có thì chọn ➕ Thêm MT7 vào kho (kho được âm, nhập kho có giá sau vẫn tính đúng tiền) hoặc chọn thuốc có sẵn (khác đơn vị thì ghi quy đổi). Số sai thì không đổi gì.\n"
     + "• [5.6.29 · Cân Gà Pro, Gà Nòi QT, Gà Nòi QTC] CÂN GÀ BẰNG GIỌNG NÓI NHANH NHẤT (NÓI LIÊN TỤC): trước đây mỗi mã phải bấm 🎤, nói, chờ rồi bấm CỘNG MÃ nên chậm hơn bấm tay. Nay ở bàn cân bấm 🎤 MỘT lần, cứ đặt lồng lên cân và nói số kg (vd “bốn tám phẩy sáu”): mỗi số nói ra tự cộng thành một mã như bấm CỘNG MÃ, app đọc to số hoặc kêu bíp rồi nghe luôn mã sau, không cần chạm máy. Nói “xoá” / “sai” bỏ mã vừa nói (chỉ mã giọng nói vừa cộng và phải là mã cuối), “mười hai con” đổi số con, “dừng” hoặc bấm 🎤 / Dừng để thôi. Câu lẫn tiếng khác (người bên cạnh nói chuyện) thì không ghi; số con trông sai vẫn hỏi lại như bấm tay; đang đọc to số thì tạm tắt micro để không tự nghe lại; rời thẻ Cân, tắt màn hình hoặc 3 phút không nghe thấy số thì tự thôi. Cần có mạng. Muốn kiểu cũ: Cài đặt → Cách cân → bỏ dấu ô “nói liên tục”. Bài Hướng dẫn trong app cân và trợ lý Trại (bài “Cân gà bằng giọng nói”) đã cập nhật.\n"
     + "• [5.6.28 · Cân Gà Pro, Gà Nòi QT, Gà Nòi QTC] NỢ KHÁCH TRONG SỔ CÂN TÍNH ĐỦ: trước đây ô “Khách đang nợ” chỉ đọc phiếu mới nhất mỗi khách, nên khách có phiếu cũ còn nợ mà phiếu sau trả đủ nhưng không cộng vào ô Nợ cũ thì khoản nợ cũ bị mất khỏi tổng. Nay app cộng mọi phiếu còn nợ của từng khách, phiếu sau đã cộng vào Nợ cũ bao nhiêu thì trừ bấy nhiêu (không tính 2 lần), khách nào bị sót thì ghi tên + số tiền ngay dưới tổng. Gõ tên khách ở Tính tiền ⇒ app nhắc tổng nợ các phiếu trước. Phiếu đã cất vào kho lưu trữ từ bản cũ (chưa ghi số nợ cũ) vẫn tính như cũ. Trợ lý Trại có bài “Khách nợ (sổ cân)”. Dữ liệu và đồng bộ không đổi.\n"
@@ -12645,7 +12647,7 @@ try{
     try{
       const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
       if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
-        if(/\b(trai ga|tgp1|tgp2|tgp3|tgp4|tgp5|tgp6|tgp7|tgp8|tgp9|tgp10|tgp11|5\.6\.17|5\.6\.18|5\.6\.19|5\.6\.20|5\.6\.21|5\.6\.22|5\.6\.23|5\.6\.24|5\.6\.25|5\.6\.26|5\.6\.27|5\.6\.28|5\.6\.29|5\.6\.30|tgp12|chua nhap so thuoc|o nhap so thuoc|them vao kho|noi lien tuc|can bang giong|can ga bang giong|can giong noi|ns2|no khach can|khach no can|nosot|sot no|no sot|gan ma|lieu goi y|so da pha|tu nhap thuoc|vao thang trai|tru kho thuoc|dung thuoc|do cam|mau cam|lan do cam|kho am|chot so|tong ket lua|so sanh lua|may tinh trai|may tinh o so|nhap cam theo dot|dot cam|cam nhat ky|o cam nhat ky|tach can ga pro|can ga pro rieng|cai app trai|cai trai|trai man hinh chinh)\b/.test(n) && !/\b(bao nhieu|doanh thu|ai|khach nao|danh sach)\b/.test(n)) return q25TraLoi(goc);
+        if(/\b(trai ga|tgp1|tgp2|tgp3|tgp4|tgp5|tgp6|tgp7|tgp8|tgp9|tgp10|tgp11|5\.6\.17|5\.6\.18|5\.6\.19|5\.6\.20|5\.6\.21|5\.6\.22|5\.6\.23|5\.6\.24|5\.6\.25|5\.6\.26|5\.6\.27|5\.6\.28|5\.6\.29|5\.6\.30|5\.6\.31|tgp12|tgp13|tach qtc|qtc rieng|qtc ghi rieng|tach du lieu|tach rieng|du lieu rieng|qtc_tach|kho rieng qtc|chua nhap so thuoc|o nhap so thuoc|them vao kho|noi lien tuc|can bang giong|can ga bang giong|can giong noi|ns2|no khach can|khach no can|nosot|sot no|no sot|gan ma|lieu goi y|so da pha|tu nhap thuoc|vao thang trai|tru kho thuoc|dung thuoc|do cam|mau cam|lan do cam|kho am|chot so|tong ket lua|so sanh lua|may tinh trai|may tinh o so|nhap cam theo dot|dot cam|cam nhat ky|o cam nhat ky|tach can ga pro|can ga pro rieng|cai app trai|cai trai|trai man hinh chinh)\b/.test(n) && !/\b(bao nhieu|doanh thu|ai|khach nao|danh sach)\b/.test(n)) return q25TraLoi(goc);
       }
     }catch(e){ console.warn("[5.6.17] trợ lý:", e); }
     return _q25Hoi.apply(this, arguments);
@@ -13584,13 +13586,16 @@ function q26Tinh(raw, ngay){
   out.lua.sort((a, b) => (a.ketThuc ? 1 : 0) - (b.ketThuc ? 1 : 0) || String(b.hatch).localeCompare(String(a.hatch)));
   return out;
 }
-async function q26Doc(uid){
+/* [5.6.31] Sổ trại đọc Trại của Gà Nòi QT (kho cũ) hay Trại của Gà Nòi QTC (kho riêng _qtc) */
+const q26Goc = S => (S && S.q26 && S.q26.ben === "qtc") ? { tg:"traiga_qtc", gn:"ganoi_dongbo_qtc" } : { tg:"traiga", gn:"ganoi_dongbo" };
+async function q26Doc(uid, G){
+  G = G || q26Goc(null);
   const raw = { lua: [], kho: [], dan: null }, ghiChu = [];
   for(const k of ["lua", "kho"]){
-    try{ const s = await getDocs(collection(fdb, "traiga", uid, k)); raw[k] = s.docs.map(d => ({ id: d.id, d: d.data() || {} })); }
-    catch(e){ if(!q20Cam(e)) throw e; ghiChu.push(`Máy chủ từ chối đọc kho Trại (${k}) — chưa dán Firestore Rules VÁ Z19?`); }
+    try{ const s = await getDocs(collection(fdb, G.tg, uid, k)); raw[k] = s.docs.map(d => ({ id: d.id, d: d.data() || {} })); }
+    catch(e){ if(!q20Cam(e)) throw e; ghiChu.push(`Máy chủ từ chối đọc kho Trại (${k}) — chưa dán Firestore Rules ${G.tg === "traiga" ? "VÁ Z19" : "VÁ Z20"}?`); }
   }
-  try{ const s = await getDoc(doc(fdb, "ganoi_dongbo", uid, "kho", "dan")); raw.dan = s.exists() ? (s.data() || null) : null; }
+  try{ const s = await getDoc(doc(fdb, G.gn, uid, "kho", "dan")); raw.dan = s.exists() ? (s.data() || null) : null; }
   catch(e){ if(!q20Cam(e)) throw e; ghiChu.push("Máy chủ từ chối đọc danh sách đàn dùng chung."); }
   /* [BANCHUNG] giấy phép Trại + 3 app gà đi kèm ⇒ hạn Trại thật của khách (y hệt gopLic của app) */
   raw.lic = {};
@@ -13603,7 +13608,8 @@ async function q26Doc(uid){
 async function q26Nap(t){
   const S = t.S, q = S.q26 || (S.q26 = {}); q.dang = true; q.loi = ""; q26Ve(t);
   const uid = S.uid;
-  try{ const r = await q26Doc(uid); if(S.uid !== uid) return; q.raw = r.raw; q.ghiChu = r.ghiChu; q.so = q26Tinh(r.raw); q.luc = Date.now(); }
+  const ben = q.ben || "qt";
+  try{ const r = await q26Doc(uid, q26Goc(S)); if(S.uid !== uid || (q.ben || "qt") !== ben) return; q.raw = r.raw; q.ghiChu = r.ghiChu; q.so = q26Tinh(r.raw); q.luc = Date.now(); }
   catch(e){ q.loi = maLoi(e); }
   finally{ q.dang = false; q26Ve(t); }
 }
@@ -13658,6 +13664,7 @@ function q26HtmlLua(q, x){
 function q26Html(S){
   const q = S.q26 || (S.q26 = {});
   let h = `<div class="bao ngoc" style="margin-top:0">Sổ trại của khách (Trại Gà Pro) — số tính bằng đúng bộ tính của app, nên khớp với máy khách. Sửa phải nhập lại mật khẩu; app tự tải bản sao về máy trước khi ghi.</div>`;
+  h += `<div class="loc"><button data-act="q26-ben" data-b="qt" class="${(q.ben || "qt") === "qt" ? "on" : ""}">Trại của Gà Nòi QT</button><button data-act="q26-ben" data-b="qtc" class="${q.ben === "qtc" ? "on" : ""}">Trại của Gà Nòi QTC (kho riêng)</button></div>`;
   if(q.dang && !q.so) return h + `<p class="nho">Đang đọc…</p>`;
   if(q.loi) return h + `<div class="bao xau">Chưa đọc được: ${esc(q.loi)}</div><button class="nut rong" data-act="q26-nap">Thử lại</button>`;
   if(!q.so) return h + `<button class="nut chinh" data-act="q26-nap">Đọc sổ trại</button>`;
@@ -13710,7 +13717,7 @@ try{
 }catch(e){ console.warn("q26 móc hồ sơ:", e); }
 /* sửa 1 lứa: đọc bản máy chủ ⇒ hỏi mật khẩu ⇒ tải bản sao ⇒ ghi bằng giao dịch (khách vừa sửa thì dừng) ⇒ nhật ký audit */
 async function q26Sua(t, id, moTa, apDung){
-  const S = t.S, uid = S.uid, p = `traiga/${uid}/lua/${id}`, ref = doc(fdb, "traiga", uid, "lua", id);
+  const S = t.S, uid = S.uid, G = q26Goc(S), p = `${G.tg}/${uid}/lua/${id}`, ref = doc(fdb, G.tg, uid, "lua", id);
   const sn = await getDoc(ref);
   if(!sn.exists()) return bao("Lứa này không còn trên máy chủ — bấm Đọc lại", 1);
   const d0 = sn.data() || {}, L0 = q26Json(d0.s);
@@ -13740,7 +13747,7 @@ try{
     "q26-dong": b => { const t = tamCua(b); if(t && t.S && t.S.q26){ t.S.q26.xem = ""; q26Ve(t); } },
     "q26-them-ngay": b => { const t = tamCua(b); if(t && t.S && t.S.q26){ t.S.q26.nNgay = (t.S.q26.nNgay || 30) + 60; q26Ve(t); } },
     "q26-tai": b => { const t = tamCua(b); const x = q26Lua(t, b.dataset.id); if(!x) return;
-      try{ taiFile({ duong: `traiga/${t.S.uid}/lua/${x.id}`, luc: new Date().toISOString(), duLieu: q9Tron(x.d), lua: x.L }, "lua-" + x.id.replace(/[^a-zA-Z0-9._-]/g, "_") + "-" + hnay() + ".json"); }catch(e){ bao("Không tải được: " + maLoi(e), 1); } },
+      try{ taiFile({ duong: `${q26Goc(t.S).tg}/${t.S.uid}/lua/${x.id}`, luc: new Date().toISOString(), duLieu: q9Tron(x.d), lua: x.L }, "lua-" + x.id.replace(/[^a-zA-Z0-9._-]/g, "_") + "-" + hnay() + ".json"); }catch(e){ bao("Không tải được: " + maLoi(e), 1); } },
     "q26-o": async b => { const t = tamCua(b); const x = q26Lua(t, b.dataset.id); if(!x) return;
       const ds = Object.keys(Q26_O).map((k, i) => `${i + 1}. ${Q26_O[k][0]}: ${x.L[k] == null || x.L[k] === "" ? "(trống)" : x.L[k]}`).join("\n");
       const c = await nhap({ tieuDe: "Sửa 1 ô của lứa " + x.ten, noiDung: ds + "\n\nGõ số thứ tự ô muốn sửa:", nutOk: "Tiếp" }); if(c == null) return;
@@ -13800,6 +13807,151 @@ try{
 }catch(e){ console.warn("[5.6.17] móc trợ lý sổ trại:", e); }
 try{ Q8_MAU_HOI.push("Sổ trại của khách xem ở đâu?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.17] sổ trại ══════════════════════════ */
+/* ══════════════════════════ [5.6.31] q31 · GÀ NÒI QTC GHI RIÊNG [QTC-TACH] (Firestore Rules VÁ Z20) ══════════════════════════
+   Từ bản này Gà Nòi QTC (kho MINH-TRI) + Trại mở từ QTC không còn dùng chung dữ liệu với Gà Nòi QT (kho GA-NOI):
+     ganoi_dongbo_qtc/{uid}/kho · so     canga_truc_qtc/{uid}/so · phieu · cai · may     traiga_qtc/{uid}/lua · kho
+     qtc_tach/{uid} { v, xong, may, at, n, loi }  dấu "đã chép dữ liệu cũ sang kho riêng" (app QTC tự chép 1 lần mỗi tài khoản)
+   Khối dưới: tab "Dữ liệu app" có mục Gà Nòi QTC (kho riêng) · chuyển tài khoản / sao lưu / nạp file chép đủ kho riêng QTC + dấu ·
+   Sổ trại chọn Trại của QT hay của QTC · trợ lý giám đốc. Chưa dán Rules VÁ Z20 ⇒ đọc bị chối thì coi như trống và ghi chú.
+   Tiền tố q31. Móc bằng bọc hàm — không sửa dòng cũ. */
+const Q31_PHAN = [
+  { goc:"ganoi_dongbo_qtc", con:"kho", ten:"Đàn gà · cài đặt (Gà Nòi QTC)", hop: id => id === "dan" || id === "cai" },
+  { goc:"ganoi_dongbo_qtc", con:"so", ten:"Phiếu cân Gà Nòi QTC (đồng bộ)", hop: id => Q25_ID.test(id) },
+  { goc:"canga_truc_qtc", con:"so", ten:"Sổ phiếu cân gà QTC", hop: id => Q25_ID.test(id) },
+  { goc:"canga_truc_qtc", con:"phieu", ten:"Phiếu đang cân QTC", hop: id => Q25_ID.test(id) },
+  { goc:"canga_truc_qtc", con:"cai", ten:"Cài đặt cân QTC", hop: id => /^[a-z]{1,10}$/.test(id) },
+  { goc:"traiga_qtc", con:"lua", ten:"Lứa gà (Trại của QTC)", hop: id => Q25_ID.test(id) },
+  { goc:"traiga_qtc", con:"kho", ten:"Kho cám thuốc · cài đặt (Trại của QTC)", hop: id => id === "kho" || id === "cai" }
+];
+const q31Ma = p => p.goc + "/" + p.con;
+try{
+  const _q31Apps = q23Apps;
+  q23Apps = function(uid){
+    const ds = _q31Apps.apply(this, arguments);
+    try{
+      ds.push({ a:"qtc_rieng", ten:"Gà Nòi QTC · kho riêng", kho: Q31_PHAN.map(p => ({ k: p.goc.replace(/_qtc$/, "") + "_" + p.con, ten: p.ten, p: [p.goc, uid, p.con] }))
+        .concat([{ k:"canga_truc_may", ten:"Máy cân QTC đang mở", p: ["canga_truc_qtc", uid, "may"] }]) });
+    }catch(e){}
+    return ds;
+  };
+}catch(e){ console.warn("[5.6.31] dữ liệu app:", e); }
+/* Đọc kho riêng QTC + dấu chép. Lỗi mạng ⇒ ném lỗi (Chuyển dừng). Bị chối quyền (chưa dán Rules Z20) ⇒ trống + ghi chú. */
+async function q31Doc(uid, noi){
+  const k = {}; let cam = false, xong = false;
+  for(const p of Q31_PHAN){
+    try{ const s = await getDocs(collection(fdb, p.goc, uid, p.con)); if(s.size) k[q31Ma(p)] = s.docs.map(d => ({ id:d.id, d:d.data() })); }
+    catch(e){ if(!q20Cam(e)) throw e; cam = true; }
+  }
+  try{ const s = await getDoc(doc(fdb, "qtc_tach", uid)); xong = s.exists() && (s.data() || {}).xong === true; }
+  catch(e){ if(!q20Cam(e)) throw e; cam = true; }
+  if(cam) noi("  ⚠️ Gà Nòi QTC kho riêng: máy chủ từ chối quyền đọc — coi như trống (chưa dán Rules VÁ Z20?)");
+  return { k, xong };
+}
+const q31Dem = g => g && g.k ? Object.keys(g.k).reduce((s, m) => s + g.k[m].length, 0) : 0;
+const q31Co = g => !!(g && (q31Dem(g) || g.xong));
+/* Ghi kho riêng QTC vào uid (Chuyển + Nạp file). Đàn / cài đặt Gà Nòi QTC đã có thì gộp như Gà Nòi QT (q9GnTron). Nguồn đã tách xong ⇒
+   đặt dấu xong cho tài khoản nhận để app QTC KHÔNG chép thêm dữ liệu dùng chung (của QT) của tài khoản nhận vào kho riêng. */
+async function q31Ghi(uid, g, noi){
+  const lo = q20Lo(); let n = 0;
+  for(const p of Q31_PHAN){
+    for(const r of ((g && g.k && g.k[q31Ma(p)]) || [])){
+      if(!r || typeof r.id !== "string" || !p.hop(r.id) || !r.d || typeof r.d !== "object" || Array.isArray(r.d)) continue;
+      const d = Object.assign({}, r.d);
+      if(p.goc === "ganoi_dongbo_qtc" && p.con === "kho"){
+        const s = await getDoc(doc(fdb, p.goc, uid, p.con, r.id));               /* đọc lỗi ⇒ dừng (không đè mù) */
+        const co = s.exists() ? (s.data() || {}) : null;
+        if(co && co.s && co.s !== d.s){ const tron = q9GnTron(r.id, d, co); if(tron !== null) d.s = tron; else noi(`  ⚠️ ${r.id === "dan" ? "Đàn gà" : "Cài đặt"} Gà Nòi QTC: gộp quá cỡ — lấy theo bản đem tới`); }
+      }
+      d.t = serverTimestamp();
+      await lo.set(doc(fdb, p.goc, uid, p.con, r.id), d, p.con === "cai" && p.goc === "canga_truc_qtc" ? { merge:true } : null, r.d); n++;
+    }
+  }
+  await lo.day();
+  if(g && g.xong) await setDoc(doc(fdb, "qtc_tach", uid), { v:1, xong:true, may:"quantri", at:serverTimestamp(), n, loi:0 });
+  return n;
+}
+try{
+  const _q31Lay = cdlLayKho, _q31Dem = cdlDem, _q31Ghi = cdlGhiKho, _q31Json = cdlRaJson, _q31Nap = cdlNapKho, _q31MoNap = moNapFile;
+  cdlLayKho = async function(uid, log){
+    const noi = m => { try{ log && log(m); }catch(e){} };
+    const kho = await _q31Lay(uid, log);
+    const g = await q31Doc(uid, noi);
+    if(q31Co(g)){ kho.q31qtc = g; noi(`  ✓ Gà Nòi QTC kho riêng: ${q31Dem(g)} bản ghi${g.xong ? " · đã tách khỏi QT" : ""}`); }
+    return kho;
+  };
+  cdlDem = function(kho){
+    const r = _q31Dem(kho);
+    try{ const n = q31Dem(kho && kho.q31qtc); if(n){ r.nApp = (r.nApp || 0) + n; r.tong += n; } }catch(e){}
+    return r;
+  };
+  cdlGhiKho = async function(uidM, kho, log){
+    const noi = m => { try{ log && log(m); }catch(e){} };
+    const g = kho && kho.q31qtc;
+    if(g && q31Dem(g)){
+      let co = false;
+      for(const p of Q31_PHAN){ if(co) break; const s = await getDocs(query(collection(fdb, p.goc, uidM, p.con), limit(1))).catch(e => { if(q20Cam(e)) return { size:0 }; throw e; }); if(s.size) co = true; }
+      if(co && !(await hoi({ tieuDe:"Tài khoản mới đã có dữ liệu Gà Nòi QTC (kho riêng)",
+          noiDung:"Tài khoản MỚI đang có dữ liệu trong kho riêng của Gà Nòi QTC.\n\nChép vào sẽ TRỘN: bản ghi trùng mã thì lấy bản của tài khoản cũ, khác mã thì cộng thêm; đàn gà và cài đặt Gà Nòi QTC thì gộp.\n\nHuỷ thì chưa ghi gì, chưa chuyển giấy phép.",
+          nutOk:"Vẫn chép", nguy:true })))
+        throw new Error("Đã huỷ — tài khoản mới đang có dữ liệu Gà Nòi QTC kho riêng. Chưa ghi gì, chưa chuyển giấy phép.");
+    }
+    const dem = await _q31Ghi(uidM, kho, log);
+    if(!g) return dem;
+    noi("• Ghi dữ liệu Gà Nòi QTC kho riêng (đàn · sổ · cân · Trại của QTC)…");
+    const n = await q31Ghi(uidM, g, noi);
+    noi(`  ✓ Xong ${n} bản ghi Gà Nòi QTC kho riêng${g.xong ? " · đặt dấu đã tách" : ""}`);
+    return dem + n;
+  };
+  cdlRaJson = function(uid, email, kho){
+    const out = _q31Json(uid, email, kho);
+    try{
+      const g = kho && kho.q31qtc;
+      if(g){
+        const bo = r => ({ id:r.id, d:q9Tron(r.d) }), k = {};
+        Object.keys(g.k || {}).forEach(m => { k[m] = g.k[m].map(bo); });
+        if(!out.apps || typeof out.apps !== "object") out.apps = { v:1, users:{}, ganoi:null };
+        out.apps.qtcRieng = { xong: g.xong === true, k };
+      }
+    }catch(e){}
+    return out;
+  };
+  cdlNapKho = async function(uid, obj, log){
+    const n = await _q31Nap(uid, obj, log);
+    const A = obj && obj.apps;
+    if(!A || typeof A !== "object" || A.v !== 1) return n;
+    const Q = (A.qtcRieng && typeof A.qtcRieng === "object") ? A.qtcRieng : null;
+    if(!Q) return n;
+    const noi = m => { try{ log && log(m); }catch(e){} };
+    const hs = r => (r && typeof r === "object") ? { id:r.id, d:sach(q9HoiSinh(r.d)) } : null;
+    const g = { xong: Q.xong === true, k:{} };
+    for(const p of Q31_PHAN){ const a = Q.k && Q.k[q31Ma(p)]; if(Array.isArray(a)) g.k[q31Ma(p)] = a.map(hs); }
+    noi("• Nạp dữ liệu Gà Nòi QTC kho riêng…");
+    const k = await q31Ghi(uid, g, noi);
+    noi(`  ✓ ${k} bản ghi Gà Nòi QTC kho riêng`);
+    return n + k;
+  };
+  moNapFile = async function(uid, obj, tenF){
+    const kq = await _q31MoNap(uid, obj, tenF);
+    try{
+      const A = obj && obj.apps, Q = A && A.v === 1 && A.qtcRieng && typeof A.qtcRieng === "object" ? A.qtcRieng : null;
+      if(Q){
+        const t = TAM[TAM.length - 1], the = t && t.S && t.S.obj === obj ? t.than.querySelector(".the") : null;
+        const nn = Object.keys(Q.k || {}).reduce((s, m) => s + (Array.isArray(Q.k[m]) ? Q.k[m].length : 0), 0);
+        if(the && (nn || Q.xong)){ const el = document.createElement("div"); el.className = "kv";
+          el.innerHTML = `<span>Gà Nòi QTC kho riêng</span><span>${esc(`${nn} bản ghi${Q.xong ? " · đã tách" : ""}`)}</span>`; the.appendChild(el); }
+      }
+    }catch(e){}
+    return kq;
+  };
+}catch(e){ console.warn("[5.6.31] móc chuyển dữ liệu QTC:", e); }
+try{
+  Object.assign(ACT, {
+    "q26-ben": b => { const t = tamCua(b); if(!t || !t.S || !b.dataset.b) return; const q = t.S.q26 || (t.S.q26 = {});
+      const ben = b.dataset.b === "qtc" ? "qtc" : "qt"; if((q.ben || "qt") === ben) return;
+      q.ben = ben; q.so = null; q.raw = null; q.xem = ""; q.loi = ""; q26Nap(t); }
+  });
+}catch(e){ console.warn("[5.6.31] sổ trại QT/QTC:", e); }
+/* ══════════════════════════ HẾT [5.6.31] Gà Nòi QTC ghi riêng ══════════════════════════ */
 Object.assign(ACT, {
   "smq-tai": async () => { SMQ.tk = null; SMQ.luat = null; SMQ.sua = false; SMQ.form = null; SMQ.formI = null; await smqTai(true); },
   "smq-gia": b => { const f = ACT["mo-bang-gia"]; if(f) return f(b, null); chuyenView("caidat"); },
