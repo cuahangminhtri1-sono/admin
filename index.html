@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.48"
+  ver:"5.6.49"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -14022,6 +14022,420 @@ Object.assign(ACT, {
 });
 Object.assign(ACT, {
 });
+/* ══════════════════════════ [5.6.49] q32 · 🎛 KIỂM SOÁT TỪNG APP [KIEMSOAT] ══════════════════════════
+   1) Hôm nay: ô "Kiểm soát từng app" — mỗi app 1 ô: khách đang trả · dùng thử · hết hạn · bị khoá · tiền tháng này ·
+      đơn chờ · lỗi chưa xử lý · tính năng đang tắt. Bấm ô ⇒ tấm của app đó: danh sách khách, lọc, tìm, nút nhắn tin,
+      nút tắt khẩn cấp / buộc cập nhật, lỗi của app.
+   2) Làm cho nhiều khách một lúc (trong tấm app): chọn nhiều ⇒ cộng thêm ngày · khoá · mở khoá · nhắn tin · gắn nhãn.
+      Cộng ngày đọc lại từng giấy phép trên máy chủ ngay lúc ghi (không dùng số cũ trong máy). Khoá không bao giờ đụng tài khoản quản trị.
+   3) Tab Khách hàng: lọc theo app + lọc theo nhãn.
+   4) Nhãn khách (Cần gọi điện, Khách quen…): lưu ở qt_cauhinh/nhan_khach — CHỈ quản trị đọc được (Rules có sẵn), khách không thấy.
+      Đọc 1 lần khi cần (1 lượt đọc), không đọc lúc mở app.
+   Số liệu tính từ dữ liệu đã tải sẵn ⇒ không tốn thêm lượt đọc. Không đổi Firestore Rules. Không sửa app khách.
+   Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
+const Q32_APPS = [["sono","Sổ Nợ + Bán hàng"],["cafe","Quản Lý Cafe"],["tro","TrọSafe"],["xe","NhàXe Pro"],["hd","Xe Hợp Đồng"],
+  ["canga","Cân Gà Pro"],["trai","Trại Gà Pro"],["ganoi","Gà Nòi QT"],["qtc","Gà Nòi QTC"],["smt","Siêu Máy Tính"]];
+const Q32_NHAN_SAN = ["Cần gọi điện","Khách quen","Hay trễ hạn","Nghi lập nick ăn thử","Sắp mua","Đang giận, cần chăm","Không nhắc nữa"];
+const Q32_LOC = [["","Tất cả"],["tra","Đang trả"],["thu","Dùng thử"],["sap","Sắp hết hạn"],["het","Hết hạn"],["khoa","Bị khoá"],["loi","Hạn bị lỗi"]];
+const Q32_TT = { vv:"Vĩnh viễn", tra:"Đang trả", thu:"Dùng thử", khoa:"Bị khoá", het:"Hết hạn", loi:"Hạn bị lỗi" };
+const Q32 = { nhan:null, dangTai:null, loiNhan:"", locApp:"", locNhan:"" };
+const q32Ten = ma => (Q32_APPS.find(x => x[0] === ma) || [ma, tenApp(ma)])[1];
+const q32Hop = (app, ma) => ma === "sono" ? String(app || "").indexOf("sono") === 0 : String(app || "") === ma;
+const q32LaToi = uid => String(emailCua(uid) || "").trim().toLowerCase() === String(CFG.admin).toLowerCase();
+const q32SachNhan = s => String(s || "").replace(/\s+/g, " ").trim().slice(0, 24);
+const q32NhanCua = uid => { const a = Q32.nhan && Q32.nhan[uid]; return Array.isArray(a) ? a.filter(x => typeof x === "string" && x) : []; };
+function q32TatCaNhan(){ const m = {}; if(Q32.nhan) Object.keys(Q32.nhan).forEach(u => q32NhanCua(u).forEach(n => { m[n] = (m[n] || 0) + 1; })); return m; }
+
+/* khách của 1 app: gom các giấy phép của app đó theo tài khoản, lấy trạng thái tốt nhất */
+function q32KhachApp(ma){
+  const m = {};
+  LIC.forEach(l => { if(q32Hop(l.app, ma)) (m[l.uid] = m[l.uid] || []).push(l); });
+  return Object.keys(m).map(uid => {
+    const T = m[uid].map(l => ({ l, t: tt(l) })), co = x => T.some(o => o.t.ma === x);
+    const tt2 = co("vv") ? "vv" : co("tra") ? "tra" : co("thu") ? "thu" : co("khoa") ? "khoa" : co("het") ? "het" : "loi";
+    const sap = T.filter(o => o.t.ma === "tra" && o.t.con != null && o.t.con <= 7).map(o => o.t.con);
+    const chinh = T.find(o => o.t.ma === tt2) || T[0];
+    return { uid, email: emailCua(uid), T, tt: tt2, sap: sap.length ? Math.min(...sap) : null, han: chinh && chinh.t.han ? chinh.t.han : null };
+  });
+}
+/* tính năng đang bị tắt / đang buộc cập nhật của 1 app (cả hệ) */
+function q32DsTat(ma){
+  const r = [];
+  try{
+    if(ma === "sono"){
+      const t = q6TatChung(); Object.keys(t).forEach(k => { if(Q6_TN[k] && q6DangTat(t[k])) r.push("Đang tắt: " + Q6_TN[k]); });
+      if(CFGDB && CFGDB.banToiThieu) r.push("Đang buộc cập nhật lên bản " + CFGDB.banToiThieu);
+    } else if(typeof Q22_APPS !== "undefined" && Q22_APPS.includes(ma)){
+      Object.keys(Q22_TN).forEach(k => { if(q22Tat("", ma, k)) r.push("Đang tắt: " + Q22_TN[k]); });
+      const m = q22Min("", ma); if(m) r.push("Đang buộc cập nhật lên bản " + m);
+    }
+  }catch(e){ console.warn("q32 tắt:", e); }
+  return r;
+}
+function q32TomApp(ma){
+  const ds = q32KhachApp(ma), dem = k => ds.filter(x => x.tt === k).length, th = hnay().slice(0, 7);
+  return { ma, ten: q32Ten(ma), tong: ds.length, tra: dem("tra") + dem("vv"), thu: dem("thu"), het: dem("het"), khoa: dem("khoa"), loiHan: dem("loi"),
+    sap: ds.filter(x => x.sap != null).length,
+    thuThang: PAY.filter(p => q32Hop(p.app, ma) && thangCua(pNgay(p)) === th).reduce((s, p) => s + pTien(p), 0),
+    don: REQ.filter(r => rCho(r) && q32Hop(r._app, ma)).length,
+    loi: ERR.filter(e => e.resolved !== true && q32Hop(e.app, ma)).length,
+    tat: q32DsTat(ma) };
+}
+
+/* ─────────── 1. Ô "KIỂM SOÁT TỪNG APP" Ở MÀN HÔM NAY ─────────── */
+function q32OHtml(){
+  const ds = Q32_APPS.map(([ma]) => q32TomApp(ma));
+  const canh = ds.filter(x => x.loi || x.tat.length || x.don).length;
+  return mucHtml("Kiểm soát từng app", canh ? `${canh} app cần xem` : `${ds.length} app`) + `<div class="q32-luoi">${ds.map(x => {
+    const phu = [x.thu ? `${x.thu} dùng thử` : "", x.het ? `${x.het} hết hạn` : "", x.khoa ? `${x.khoa} bị khoá` : ""].filter(Boolean).join(" · ");
+    const nhac = [x.don ? `${x.don} đơn chờ` : "", x.loi ? `${x.loi} lỗi chưa xử lý` : "", x.tat.length ? `đang tắt ${x.tat.length} mục` : ""].filter(Boolean).join(" · ");
+    return `<button class="q32-o ${x.tat.length ? "xau" : (x.loi || x.don) ? "canh" : ""}" data-act="q32-app" data-ma="${esc(x.ma)}">
+      <span class="q32-ten">${esc(x.ten)}</span><b class="so">${x.tra}</b><span class="q32-nho">khách đang trả${x.thuThang ? ` · tháng này ${esc(tienGon(x.thuThang))}` : ""}</span>
+      ${phu ? `<small>${esc(phu)}</small>` : x.tong ? "" : `<small>Chưa có khách</small>`}${nhac ? `<small class="q32-do">${esc(nhac)}</small>` : ""}</button>`; }).join("")}</div>`;
+}
+try{
+  const _q32VeHomNay = veHomNay;
+  veHomNay = function(){
+    _q32VeHomNay.apply(this, arguments);
+    try{
+      const v = $("#v-homnay"); if(!v) return;
+      const d = document.createElement("div"); d.className = "q32-khoi"; d.innerHTML = q32OHtml();
+      const ket = v.querySelector(".ket");
+      if(ket && ket.nextSibling) v.insertBefore(d, ket.nextSibling); else v.appendChild(d);
+    }catch(e){ console.warn("[5.6.49] ô từng app:", e); }
+  };
+}catch(e){ console.warn("[5.6.49] móc Hôm nay:", e); }
+
+/* ─────────── 2. TẤM CỦA 1 APP ─────────── */
+function q32MoApp(ma){
+  if(!Q32_APPS.some(x => x[0] === ma)) return;
+  const t = moTam({ tieuDe: q32Ten(ma), lamMoi: () => q32Ve(t) });
+  t.S = { q32:true, ma, loc:"", nhan:"", tim:"", chonMode:false, chon:new Set(), xem:"ds" };
+  q32Ve(t); q32TaiNhan();
+  return t;
+}
+function q32Loc(S){
+  const q = String(S.tim || "").trim().toLowerCase(), thu = { tra:0, thu:1, vv:2, het:3, khoa:4, loi:5 };
+  return q32KhachApp(S.ma).filter(x => {
+    if(S.loc === "tra" && !(x.tt === "tra" || x.tt === "vv")) return false;
+    if(S.loc === "sap" && x.sap == null) return false;
+    if(S.loc && !["tra","sap"].includes(S.loc) && x.tt !== S.loc) return false;
+    if(S.nhan && !q32NhanCua(x.uid).includes(S.nhan)) return false;
+    if(q){ const a = ACC[x.uid] || {}; if(!((x.email || "") + " " + x.uid + " " + (a.name || "") + " " + (a.phone || "") + " " + q32NhanCua(x.uid).join(" ")).toLowerCase().includes(q)) return false; }
+    return true;
+  }).sort((a, b) => (thu[a.tt] - thu[b.tt]) || ((a.sap ?? 999) - (b.sap ?? 999)) || ((a.han ? a.han.getTime() : 9e15) - (b.han ? b.han.getTime() : 9e15)) || String(a.email).localeCompare(String(b.email)));
+}
+function q32DsHtml(S){
+  const ds = q32Loc(S);
+  if(!ds.length) return trong("Không có khách nào khớp", "Đổi bộ lọc hoặc chữ đang tìm.");
+  return `<div class="nhom">${ds.slice(0, 300).map(x => {
+    const n = q32NhanCua(x.uid);
+    const d = esc(x.T.slice(0, 3).map(o => (S.ma === "sono" ? tenApp(o.l.app) + ": " : "") + o.t.ten).join(" · ") + (x.T.length > 3 ? " …" : ""))
+      + (n.length ? ` · <b style="color:var(--ngoc)">🏷 ${esc(n.join(", "))}</b>` : "");
+    const lop = x.tt === "khoa" || x.tt === "het" || x.tt === "loi" ? "do-c" : x.tt === "thu" || x.sap != null ? "dong-c" : "la-c";
+    if(S.chonMode) return `<label class="dong" style="cursor:pointer"><input type="checkbox" data-act="q32-chon" data-uid="${esc(x.uid)}" ${S.chon.has(x.uid) ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--ngoc);flex:none">
+      <span class="gi"><span class="t" style="display:block">${esc(x.email || x.uid)}</span><span class="d" style="display:block">${d}</span></span></label>`;
+    return dongHtml({ the:"button", act:"mo-khach", data:`data-uid="${esc(x.uid)}"`, ic:"khach", lop, t: esc(x.email || x.uid), d, mui:true });
+  }).join("")}${ds.length > 300 ? `<div class="trong">…và ${ds.length - 300} khách nữa — gõ để tìm</div>` : ""}</div>`;
+}
+function q32Ve(t){
+  const S = t.S, x = q32TomApp(S.ma), dsLoc = q32Loc(S);
+  if(S.xem === "loi"){ q32VeLoi(t, x); return; }
+  const nhanDs = Object.entries(q32TatCaNhan()).sort((a, b) => b[1] - a[1]);
+  t.than.innerHTML = `
+    <div class="luoi bon">
+      <div class="o tot"><b class="so">${x.tra}</b><span>Đang trả</span><small>kể cả vĩnh viễn</small></div>
+      <div class="o ${x.thu ? "canh" : ""}"><b class="so">${x.thu}</b><span>Dùng thử</span></div>
+      <div class="o ${x.het ? "xau" : ""}"><b class="so">${x.het}</b><span>Hết hạn</span></div>
+      <div class="o ${x.khoa ? "xau" : ""}"><b class="so">${x.khoa}</b><span>Bị khoá</span></div>
+      <div class="o"><b class="so">${tienGon(x.thuThang)}</b><span>Thu tháng này</span></div>
+      <div class="o ${x.sap ? "canh" : ""}"><b class="so">${x.sap}</b><span>Hết hạn trong 7 ngày</span></div>
+      <div class="o ${x.don ? "canh" : ""}"><b class="so">${x.don}</b><span>Đơn chờ duyệt</span></div>
+      <div class="o ${x.loi ? "xau" : ""}"><b class="so">${x.loi}</b><span>Lỗi chưa xử lý</span></div>
+    </div>
+    ${x.tat.length ? `<div class="bao canh" style="margin-top:10px"><b>App này đang bị tắt / ép cập nhật cho MỌI khách:</b><br>${x.tat.map(esc).join("<br>")}</div>` : ""}
+    ${x.loiHan ? `<div class="bao canh" style="margin-top:10px">${x.loiHan} khách có giấy phép <b>chưa đặt hạn hoặc hạn sai kiểu</b> — máy chủ đang chặn họ. Lọc “Hạn bị lỗi” để xem.</div>` : ""}
+    ${mucHtml("Điều khiển app này")}
+    <div class="nhom">
+      ${dongHtml({ the:"button", act:"q32-bt", ic:"tin", t:"Nhắn tin cho khách app này", d:"Gửi tin hoặc bật thanh “Có bản mới — Cập nhật ngay” cho đúng khách của app này", mui:true })}
+      ${dongHtml({ the:"button", act:"q32-ct", ic:"canh", lop: x.tat.length ? "do-c" : "", t:"Tắt khẩn cấp · buộc cập nhật", d: x.tat.length ? `Đang bật ${x.tat.length} mục — bấm để xem hoặc gỡ` : "Tắt 1 phần đang hỏng hoặc cả app (màn “đang bảo trì”), buộc máy khách lên bản mới", mui:true })}
+      ${dongHtml({ the:"button", act:"q32-xem-loi", ic:"loi", lop: x.loi ? "do-c" : "", t:`Lỗi của app này${x.loi ? ` (${x.loi} chưa xử lý)` : ""}`, d:"Xem nhóm lỗi, máy nào gặp, đánh dấu đã xử lý", mui:true })}
+    </div>
+    ${mucHtml("Khách của app", `${dsLoc.length}/${x.tong}`, `<button class="lk" data-act="q32-chon-mode">${S.chonMode ? "Thôi chọn" : "Chọn nhiều khách"}</button>`)}
+    <div class="tim">${ic("tim")}<input data-q32="tim" placeholder="Tìm email, tên, số điện thoại, nhãn" value="${esc(S.tim)}" autocomplete="off"></div>
+    <div class="loc" style="flex-wrap:wrap;overflow-x:visible">${Q32_LOC.map(([k, v]) => `<button data-act="q32-loc" data-k="${k}" class="${S.loc === k ? "on" : ""}">${esc(v)}</button>`).join("")}</div>
+    ${nhanDs.length ? `<div class="loc" style="flex-wrap:wrap;overflow-x:visible"><button data-act="q32-loc-nhan" data-n="" class="${S.nhan ? "" : "on"}">Mọi nhãn</button>${nhanDs.map(([n, c]) => `<button data-act="q32-loc-nhan" data-n="${esc(n)}" class="${S.nhan === n ? "on" : ""}">🏷 ${esc(n)}<i>${c}</i></button>`).join("")}</div>` : ""}
+    ${S.chonMode ? `<div class="hang-nut" style="margin:6px 0"><button class="nut nho" data-act="q32-chon-het">Chọn hết ${dsLoc.length} khách đang lọc</button><button class="nut nho" data-act="q32-bo-chon">Bỏ chọn</button></div>` : ""}
+    <div class="q32-ds">${q32DsHtml(S)}</div>`;
+  q32VeChan(t);
+}
+function q32VeChan(t){
+  const S = t.S;
+  if(!S.chonMode || S.xem !== "ds"){ t.chan.innerHTML = ""; return; }
+  const n = S.chon.size, tat = n ? "" : "disabled";
+  t.chan.innerHTML = `<div style="width:100%"><div class="nho" style="margin:0 0 6px">Đã chọn <b>${n}</b> khách</div>
+    <div class="hang-nut" style="flex-wrap:wrap">
+      <button class="nut chinh" data-act="q32-cong" ${tat}>+ Cộng ngày</button>
+      <button class="nut" data-act="q32-tin" ${tat}>${ic("tin")}Nhắn tin</button>
+      <button class="nut" data-act="q32-gan-nhan" ${tat}>🏷 Gắn nhãn</button>
+      <button class="nut nguy" data-act="q32-khoa" data-mo="0" ${tat}>${ic("khoa")}Khoá</button>
+      <button class="nut" data-act="q32-khoa" data-mo="1" ${tat}>${ic("mo")}Mở khoá</button></div></div>`;
+}
+function q32VeLoi(t, x){
+  const S = t.S;
+  try{ _loiNhom = loiNhom(); }catch(e){}
+  const ds = (_loiNhom || []).filter(g => q32Hop(g.app, S.ma)).sort((a, b) => (b.chua - a.chua) || ((b.lanCuoi || 0) - (a.lanCuoi || 0)));
+  t.than.innerHTML = `<button class="nut nho" data-act="q32-ve-ds" style="margin-bottom:8px">← Về ${esc(q32Ten(S.ma))}</button>
+    ${mucHtml("Lỗi của app này", `${x.loi} chưa xử lý`)}
+    <p class="nho" style="margin-top:0">Tính trong 1.500 lỗi mới nhất máy khách gửi về. Bấm 1 nhóm để xem máy nào gặp, dòng mã nào hỏng, và đánh dấu đã xử lý.</p>
+    <div class="nhom">${ds.length ? ds.slice(0, 80).map(g => dongHtml({ the:"button", act:"mo-loi", data:`data-k="${esc(g.key)}"`,
+        ic:"loi", lop: g.chua ? "do-c" : "la-c", t:`<span class="loi-msg">${esc(g.msg)}</span>`,
+        d:`${g.bans.length ? esc(g.bans.slice(0,2).join(", ")) + " · " : ""}${g.nguoi ? `${g.nguoi} người · ` : ""}${esc(lauRoi(g.lanCuoi))}`,
+        ph: chip("×" + g.count, g.chua ? "xau" : "ok") })).join("") : trong("App này chưa có lỗi nào", "")}</div>`;
+  t.chan.innerHTML = "";
+}
+function q32VeLaiDs(t){ const box = t.than.querySelector(".q32-ds"); if(box) box.innerHTML = q32DsHtml(t.S); }
+
+/* ─────────── 3. NHÃN KHÁCH (qt_cauhinh/nhan_khach · chỉ quản trị đọc) ─────────── */
+async function q32TaiNhan(ep){
+  if(Q32.nhan && !ep) return Q32.nhan;
+  if(Q32.dangTai) return Q32.dangTai;
+  Q32.dangTai = (async () => {
+    try{ const s = await getDoc(doc(fdb, "qt_cauhinh", "nhan_khach")); const d = s.exists() ? (s.data() || {}) : {};
+      Q32.nhan = (d.ds && typeof d.ds === "object") ? d.ds : {}; Q32.loiNhan = ""; }
+    catch(e){ console.warn("q32 nhãn:", e); if(!Q32.nhan) Q32.nhan = {}; Q32.loiNhan = maLoi(e); }
+    finally{ Q32.dangTai = null; }
+    try{ if(VIEW === "khach") veKhach(); TAM.forEach(t => { if(t.S && (t.S.q32 || t.S.q32n || "tab" in t.S)) try{ t.lamMoi && t.lamMoi(); }catch(e){} }); }catch(e){}
+    return Q32.nhan;
+  })();
+  return Q32.dangTai;
+}
+async function q32GhiNhan(uids, ten, them){
+  ten = q32SachNhan(ten); if(!ten) throw new Error("Chưa có tên nhãn");
+  await q32TaiNhan();
+  const ds = {};
+  uids.forEach(u => { if(them && !q32NhanCua(u).includes(ten) && q32NhanCua(u).length >= 8) return; ds[u] = them ? arrayUnion(ten) : arrayRemove(ten); });
+  const n = Object.keys(ds).length; if(!n) throw new Error("Khách đã đủ 8 nhãn — gỡ bớt rồi gắn");
+  await setDoc(doc(fdb, "qt_cauhinh", "nhan_khach"), { ds, at: new Date(), boi: toiLa() }, { merge:true });
+  Object.keys(ds).forEach(u => { const a = q32NhanCua(u).filter(x => x !== ten); if(them) a.push(ten); Q32.nhan[u] = a; });
+  await ghiChung(them ? "gan_nhan" : "go_nhan", { ghi:`${ten} · ${n} khách` }, n === 1 ? Object.keys(ds)[0] : "");
+  return n;
+}
+function q32MoNhan(uids){
+  const t = moTam({ tieuDe: "🏷 Nhãn khách", vua:true, lamMoi: () => q32VeNhan(t) });
+  t.S = { q32n:true, uids: [...uids], moi:"" };
+  q32VeNhan(t); q32TaiNhan();
+}
+function q32VeNhan(t){
+  const S = t.S, dem = {}; S.uids.forEach(u => q32NhanCua(u).forEach(n => { dem[n] = (dem[n] || 0) + 1; }));
+  const dung = Object.keys(q32TatCaNhan()), san = [...new Set([...Q32_NHAN_SAN, ...dung])];
+  t.than.innerHTML = `<p class="nho" style="margin-top:0">${S.uids.length === 1 ? esc(emailCua(S.uids[0]) || S.uids[0]) : `Đang chọn ${S.uids.length} khách`}. Nhãn chỉ bạn thấy, khách không thấy. Mỗi khách tối đa 8 nhãn.</p>
+    ${!Q32.nhan ? `<div class="bao">Đang tải nhãn…</div>` : ""}${Q32.loiNhan ? `<div class="bao canh">Chưa đọc được nhãn: ${esc(Q32.loiNhan)}</div>` : ""}
+    ${Object.keys(dem).length ? mucHtml("Nhãn đang có") + `<div class="chips" style="gap:8px">${Object.entries(dem).map(([n, c]) =>
+      `<button class="nut nho" data-act="q32-nhan-go" data-n="${esc(n)}">🏷 ${esc(n)}${S.uids.length > 1 ? ` (${c})` : ""} ✕</button>`).join("")}</div>` : ""}
+    ${mucHtml("Bấm để gắn")}
+    <div class="chips" style="gap:8px">${san.map(n => `<button class="nut nho" data-act="q32-nhan-gan" data-n="${esc(n)}" ${dem[n] === S.uids.length ? "disabled" : ""}>+ ${esc(n)}</button>`).join("")}</div>
+    <label class="o-nhap" style="margin-top:12px"><span>Hoặc gõ nhãn mới (tối đa 24 chữ)</span><input data-q32="nhanMoi" maxlength="24" value="${esc(S.moi)}" autocomplete="off"></label>
+    <button class="nut chinh rong" data-act="q32-nhan-gan-moi">Gắn nhãn này</button>`;
+}
+/* hồ sơ khách: dải nhãn ngay dưới tên khách */
+try{
+  const _q32VeHoSo = veHoSo;
+  veHoSo = function(t){
+    _q32VeHoSo.apply(this, arguments);
+    try{
+      const S = t && t.S; if(!S || !S.uid) return;
+      const the = t.than.querySelector(".the-khach"); if(!the || t.than.querySelector(".q32-nhan-ho")) return;
+      const n = q32NhanCua(S.uid), d = document.createElement("div"); d.className = "q32-nhan-ho chips"; d.style.cssText = "gap:6px;margin:-2px 0 10px";
+      d.innerHTML = (n.length ? n.map(x => `<span class="chip" style="background:var(--ngocnhat);color:var(--ngoc)">🏷 ${esc(x)}</span>`).join("") : "")
+        + `<button class="nut nho" data-act="q32-nhan-1" data-uid="${esc(S.uid)}">${n.length ? "Sửa nhãn" : "+ Gắn nhãn"}</button>`;
+      the.parentNode.insertBefore(d, the.nextSibling);
+      if(!Q32.nhan && !Q32.dangTai) q32TaiNhan();
+    }catch(e){ console.warn("[5.6.49] nhãn hồ sơ:", e); }
+  };
+}catch(e){ console.warn("[5.6.49] móc hồ sơ:", e); }
+/* tóm tắt khách (danh sách Khách hàng, Tiền…) kèm nhãn */
+try{
+  const _q32TomTat = tomTat;
+  tomTat = function(k){ const s = _q32TomTat.apply(this, arguments); try{ const n = q32NhanCua(k && k.uid); return n.length ? s + " · 🏷 " + n.join(", ") : s; }catch(e){ return s; } };
+}catch(e){ console.warn("[5.6.49] móc tóm tắt:", e); }
+
+/* ─────────── 4. TAB KHÁCH HÀNG: LỌC THEO APP + THEO NHÃN ─────────── */
+try{
+  const _q32Loc = locKhach;
+  locKhach = function(k, loc){
+    if(!_q32Loc(k, loc)) return false;
+    if(Q32.locApp && !(k.lic || []).some(l => q32Hop(l.app, Q32.locApp))) return false;
+    if(Q32.locNhan && !q32NhanCua(k.uid).includes(Q32.locNhan)) return false;
+    return true;
+  };
+  const _q32VeKhach = veKhach;
+  veKhach = function(giuTim){
+    _q32VeKhach.apply(this, arguments);
+    if(giuTim) return;
+    try{
+      const v = $("#v-khach"), loc = v && v.querySelector(".loc"); if(!loc) return;
+      const ds0 = khach(), demApp = ma => ds0.filter(k => (k.lic || []).some(l => q32Hop(l.app, ma))).length;
+      const a = document.createElement("div"); a.className = "q32-loc q32-loc-app"; a.style.cssText = "flex-wrap:wrap;overflow-x:visible";
+      a.innerHTML = `<button data-act="q32-kh-app" data-ma="" class="${Q32.locApp ? "" : "on"}">Mọi app</button>`
+        + Q32_APPS.map(([ma, ten]) => `<button data-act="q32-kh-app" data-ma="${ma}" class="${Q32.locApp === ma ? "on" : ""}">${esc(ten)}<i>${demApp(ma)}</i></button>`).join("");
+      loc.parentNode.insertBefore(a, loc);
+      const nh = Object.entries(q32TatCaNhan()).sort((x, y) => y[1] - x[1]);
+      if(nh.length || Q32.locNhan){
+        const b = document.createElement("div"); b.className = "q32-loc q32-loc-nhan"; b.style.cssText = "flex-wrap:wrap;overflow-x:visible";
+        b.innerHTML = `<button data-act="q32-kh-nhan" data-n="" class="${Q32.locNhan ? "" : "on"}">Mọi nhãn</button>`
+          + nh.map(([n, c]) => `<button data-act="q32-kh-nhan" data-n="${esc(n)}" class="${Q32.locNhan === n ? "on" : ""}">🏷 ${esc(n)}<i>${c}</i></button>`).join("");
+        loc.parentNode.insertBefore(b, loc.nextSibling);
+      }
+      if(!Q32.nhan && !Q32.dangTai) q32TaiNhan();
+    }catch(e){ console.warn("[5.6.49] lọc khách theo app:", e); }
+  };
+}catch(e){ console.warn("[5.6.49] móc Khách hàng:", e); }
+
+/* ─────────── 5. LÀM HÀNG LOẠT ─────────── */
+/* chờ lượt tải số liệu đang dở xong rồi mới tính ⇒ không làm theo số cũ; sau khi ghi thì tải lại số MỚI (không ăn lượt tải cũ) */
+async function q32ChoNap(){ try{ if(_dangNap) await _dangNap; }catch(e){} }
+async function q32TaiMoi(){ await q32ChoNap(); await taiLai(true); }
+const q32LicChon = S => { const u = new Set(S.chon); return LIC.filter(l => u.has(l.uid) && q32Hop(l.app, S.ma)); };
+/* cộng thêm ngày: đọc lại giấy phép trên máy chủ NGAY LÚC GHI (giao dịch) ⇒ không đè hạn khách vừa tự gia hạn */
+async function q32CongNgay(ls, so){
+  let xong = 0, boVV = 0, loi = 0;
+  for(const l of ls){
+    const ref = doc(fdb, "accounts", l.uid, "lic", l.app);
+    try{
+      const kq = await runTransaction(fdb, async tx => {
+        const s = await tx.get(ref); if(!s.exists()) return "khong";
+        const L = s.data() || {};
+        if(L.vinhVien === true) return "vv";
+        const cu = ngay(L.paidUntil), bay = new Date(), goc = (cu && cu > bay) ? cu : bay;
+        const moi = new Date(goc.getTime() + so * 864e5);
+        tx.set(ref, { paidUntil: moi, updatedAt: bay, capNhat: bay,
+          lichSu: arrayUnion(buoc("cong_ngay", { ngay: so, hanCu: cu || null, hanMoi: moi, ghi:"làm hàng loạt" })) }, { merge:true });
+        return "ok";
+      });
+      if(kq === "ok") xong++; else if(kq === "vv") boVV++; else loi++;
+    }catch(e){ console.warn("q32 cộng ngày:", l.uid, l.app, e); loi++; }
+  }
+  await ghiChung("cong_ngay_loat", { ghi:`+${so} ngày · ${xong} giấy phép${boVV ? ` · bỏ ${boVV} vĩnh viễn` : ""}${loi ? ` · ${loi} lỗi` : ""}` });
+  return { xong, boVV, loi };
+}
+async function q32Khoa(ls, mo){
+  let xong = 0;
+  for(let i = 0; i < ls.length; i += 400){
+    const b = writeBatch(fdb);
+    ls.slice(i, i + 400).forEach(l => b.set(doc(fdb, "accounts", l.uid, "lic", l.app), { active: !!mo, updatedAt: new Date(),
+      lichSu: arrayUnion(buoc(mo ? "mo_khoa" : "khoa", { ghi:"làm hàng loạt" })) }, { merge:true }));
+    await b.commit(); xong = Math.min(i + 400, ls.length);
+    ls.slice(i, i + 400).forEach(l => { l.active = !!mo; });   /* sửa ngay bản nhớ trong máy ⇒ bấm tiếp trước khi tải lại xong vẫn đúng */
+  }
+  await ghiChung(mo ? "mo_khoa_loat" : "khoa_loat", { ghi:`${xong} giấy phép · ${[...new Set(ls.map(l => l.uid))].length} khách` });
+  return xong;
+}
+
+/* ─────────── 6. NÚT ─────────── */
+Object.assign(ACT, {
+  "q32-app": b => q32MoApp(b.dataset.ma),
+  "q32-loc": b => { const t = tamCua(b); if(!t) return; t.S.loc = b.dataset.k || ""; q32Ve(t); },
+  "q32-loc-nhan": b => { const t = tamCua(b); if(!t) return; t.S.nhan = b.dataset.n || ""; q32Ve(t); },
+  "q32-chon-mode": b => { const t = tamCua(b); if(!t) return; t.S.chonMode = !t.S.chonMode; if(!t.S.chonMode) t.S.chon.clear(); q32Ve(t); },
+  "q32-chon": b => { const t = tamCua(b); if(!t) return; const u = b.dataset.uid; if(b.checked) t.S.chon.add(u); else t.S.chon.delete(u); q32VeChan(t); },
+  "q32-chon-het": b => { const t = tamCua(b); if(!t) return; q32Loc(t.S).forEach(x => t.S.chon.add(x.uid)); q32Ve(t); },
+  "q32-bo-chon": b => { const t = tamCua(b); if(!t) return; t.S.chon.clear(); q32Ve(t); },
+  "q32-xem-loi": b => { const t = tamCua(b); if(!t) return; t.S.xem = "loi"; q32Ve(t); t.than.scrollTop = 0; },
+  "q32-ve-ds": b => { const t = tamCua(b); if(!t) return; t.S.xem = "ds"; q32Ve(t); },
+  "q32-bt": b => { const t = tamCua(b); if(!t) return; const ma = t.S.ma; moBanTin();
+    const bt = TAM[TAM.length - 1]; if(bt && bt.S){ bt.S.app = ma; try{ veBanTin(bt); }catch(e){} } },
+  "q32-ct": b => { const t = tamCua(b); if(!t) return; const ma = t.S.ma;
+    if(ma === "sono"){ if(typeof q6MoCongTac === "function") return q6MoCongTac(); }
+    else if(typeof q22Mo === "function") return q22Mo("", ma);
+    bao("Chưa mở được công tắc của app này", 1); },
+  "q32-cong": async b => { const t = tamCua(b); if(!t) return; await q32ChoNap(); const S = t.S, ls = q32LicChon(S);
+    if(!ls.length) return bao("Chưa chọn khách nào", 1);
+    const v = await nhap({ tieuDe:"Cộng thêm ngày", noiDung:`Cộng thêm bao nhiêu ngày cho ${S.chon.size} khách (${ls.length} giấy phép ${q32Ten(S.ma)})?\n\nGói còn hạn: cộng nối tiếp hạn cũ. Gói đã hết hạn: tính từ hôm nay. Gói vĩnh viễn: bỏ qua. Gói đang khoá vẫn khoá. Không ghi dòng doanh thu.`, macDinh:"7", kieu:"number", nutOk:"Tiếp" });
+    if(v == null) return;
+    const so = Math.floor(num(v)); if(!(so >= 1 && so <= 366)) return bao("Số ngày phải từ 1 đến 366", 1);
+    if(!(await hoi({ tieuDe:"Xác nhận cộng ngày", noiDung:`Cộng thêm ${so} ngày cho ${ls.length} giấy phép ${q32Ten(S.ma)} của ${S.chon.size} khách?`, nutOk:`Cộng ${so} ngày` }))) return;
+    await chay(b, async () => { const r = await q32CongNgay(ls, so);
+      bao(`Đã cộng ${so} ngày cho ${r.xong} giấy phép${r.boVV ? ` · bỏ qua ${r.boVV} vĩnh viễn` : ""}${r.loi ? ` · ${r.loi} chưa được, thử lại` : ""}`, r.loi ? 1 : 0);
+      S.chon.clear(); await q32TaiMoi(); }, "Đang cộng…"); },
+  "q32-khoa": async b => { const t = tamCua(b); if(!t) return; await q32ChoNap(); const S = t.S, mo = b.dataset.mo === "1";
+    const toi = [...S.chon].filter(q32LaToi);
+    const ls = q32LicChon(S).filter(l => !q32LaToi(l.uid) && (mo ? l.active === false : l.active !== false));
+    if(!ls.length) return bao(toi.length && !mo ? "Không khoá tài khoản quản trị của bạn" : mo ? "Các khách đã chọn không có gói nào đang khoá" : "Các khách đã chọn đều đã bị khoá", 1);
+    const nKh = new Set(ls.map(l => l.uid)).size;
+    if(!(await hoi({ tieuDe: mo ? "Mở khoá hàng loạt" : "Khoá hàng loạt", noiDung:`${mo ? "Mở khoá" : "KHOÁ"} ${ls.length} giấy phép ${q32Ten(S.ma)} của ${nKh} khách?${mo ? "" : "\n\nKhách không dùng được app này nữa. Dữ liệu vẫn còn nguyên."}${toi.length && !mo ? "\n\nTài khoản quản trị của bạn được bỏ ra, không khoá." : ""}`,
+      nutOk: mo ? "Mở khoá" : "Khoá", nguy: !mo, go: !mo && nKh >= 5 ? "KHOA" : null }))) return;
+    await chay(b, async () => { const n = await q32Khoa(ls, mo); bao(`${mo ? "Đã mở khoá" : "Đã khoá"} ${n} giấy phép`); S.chon.clear(); await q32TaiMoi(); }, mo ? "Đang mở…" : "Đang khoá…"); },
+  "q32-tin": async b => { const t = tamCua(b); if(!t) return; const S = t.S, uids = [...S.chon];
+    if(!uids.length) return bao("Chưa chọn khách nào", 1);
+    const text = String(await nhap({ tieuDe:`Nhắn ${uids.length} khách`, noiDung:"Tin hiện thẳng trong app của khách (thanh trên đầu màn). Khách dùng nhiều app trên cùng tài khoản thấy tin ở mọi app của họ. Tối đa 500 chữ.", nutOk:"Tiếp" }) || "").trim().slice(0, 500);
+    if(!text) return;
+    if(!(await hoi({ tieuDe:"Gửi tin", noiDung:`Gửi cho ${uids.length} khách:\n\n“${text.slice(0, 200)}”`, nutOk:"Gửi" }))) return;
+    await chay(b, async () => { const n = await guiTin(uids, text, "info", "tin"); bao(`Đã gửi ${n} khách`); S.chon.clear(); await q32TaiMoi(); }, "Đang gửi…"); },
+  "q32-gan-nhan": b => { const t = tamCua(b); if(!t || !t.S.chon.size) return bao("Chưa chọn khách nào", 1); q32MoNhan(t.S.chon); },
+  "q32-nhan-1": b => q32MoNhan([b.dataset.uid]),
+  "q32-nhan-gan": async b => { const t = tamCua(b); if(!t) return; const ten = b.dataset.n;
+    await chay(b, async () => { const n = await q32GhiNhan(t.S.uids, ten, true); bao(`Đã gắn “${ten}” cho ${n} khách`); veTatCa(); }); },
+  "q32-nhan-gan-moi": async b => { const t = tamCua(b); if(!t) return; const ten = q32SachNhan(t.S.moi);
+    if(!ten) return bao("Chưa gõ nhãn", 1);
+    await chay(b, async () => { const n = await q32GhiNhan(t.S.uids, ten, true); t.S.moi = ""; bao(`Đã gắn “${ten}” cho ${n} khách`); veTatCa(); }); },
+  "q32-nhan-go": async b => { const t = tamCua(b); if(!t) return; const ten = b.dataset.n;
+    if(t.S.uids.length > 1 && !(await hoi({ tieuDe:"Gỡ nhãn", noiDung:`Gỡ nhãn “${ten}” khỏi ${t.S.uids.length} khách đang chọn?`, nutOk:"Gỡ" }))) return;
+    await chay(b, async () => { const n = await q32GhiNhan(t.S.uids, ten, false); bao(`Đã gỡ “${ten}” khỏi ${n} khách`); veTatCa(); }); },
+  "q32-kh-app": b => { Q32.locApp = b.dataset.ma || ""; veKhach(); },
+  "q32-kh-nhan": b => { Q32.locNhan = b.dataset.n || ""; veKhach(); }
+});
+document.addEventListener("input", e => {
+  const el = e.target, k = el && el.dataset && el.dataset.q32; if(!k) return;
+  const t = tamCua(el); if(!t || !t.S) return;
+  if(k === "tim"){ t.S.tim = el.value; q32VeLaiDs(t); }
+  else if(k === "nhanMoi") t.S.moi = el.value;
+});
+try{
+  const st = document.createElement("style");
+  st.textContent = `.q32-luoi{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:620px){.q32-luoi{grid-template-columns:repeat(3,1fr)}}
+@media (min-width:980px){.q32-luoi{grid-template-columns:repeat(5,1fr)}}
+.q32-o{text-align:left;background:var(--mat);border:1.5px solid transparent;border-radius:var(--r2);box-shadow:var(--bong);padding:12px 13px;color:inherit;font:inherit;cursor:pointer;min-width:0}
+.q32-o.canh{border-color:var(--dong)}.q32-o.xau{border-color:var(--do)}
+.q32-o .q32-ten{display:block;font-size:13px;font-weight:700;color:var(--muc2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q32-o b{display:block;font-size:22px;font-weight:700;line-height:1.2;margin-top:4px}
+.q32-o .q32-nho{display:block;font-size:12px;color:var(--muc2)}
+.q32-o small{display:block;font-size:11.5px;color:var(--muc3);margin-top:3px;line-height:1.4}
+.q32-o small.q32-do{color:var(--do);font-weight:600}
+.q32-loc{display:flex;gap:6px;flex-wrap:wrap;padding:2px 0 8px}
+.q32-loc button{flex:none;border:1px solid var(--vach);background:var(--mat);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600;color:var(--muc2)}
+.q32-loc button.on{background:var(--muc);border-color:var(--muc);color:var(--giay)}
+.q32-loc button i{font-style:normal;opacity:.7;margin-left:3px}`;
+  document.head.appendChild(st);
+}catch(e){ console.warn("q32 css:", e); }
+
+/* ─────────── 7. TRỢ LÝ GIÁM ĐỐC BIẾT BẢN 5.6.49 ─────────── */
+function q32TraLoi(goc){
+  return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"🎛 Mở Sổ Nợ + Bán hàng", data:'data-ma="sono"' }, { act:"nav", chu:"Mở Khách hàng", data:'data-v="khach"' }],
+    t: "Kiểm soát từng app (bản 5.6.49):\n"
+    + "• Màn Hôm nay có ô “Kiểm soát từng app”: mỗi app 1 ô (Sổ Nợ, Cafe, TrọSafe, NhàXe, Xe Hợp Đồng, Cân Gà Pro, Trại Gà Pro, Gà Nòi QT, Gà Nòi QTC, Siêu Máy Tính) — số khách đang trả, dùng thử, hết hạn, bị khoá, tiền tháng này, đơn chờ, lỗi chưa xử lý, mục đang bị tắt. Ô viền đỏ = app đang bị tắt / ép cập nhật; viền cam = có lỗi hoặc đơn chờ.\n"
+    + "• Bấm 1 ô ⇒ tấm của app: danh sách khách (lọc Đang trả · Dùng thử · Sắp hết hạn · Hết hạn · Bị khoá · Hạn bị lỗi, lọc theo nhãn, ô tìm), nút Nhắn tin cho khách app này, Tắt khẩn cấp · buộc cập nhật, Lỗi của app này.\n"
+    + "• Làm nhiều khách một lúc: trong tấm app bấm “Chọn nhiều khách” ⇒ tick khách (hoặc Chọn hết đang lọc) ⇒ + Cộng ngày (tặng/đền bù, không ghi doanh thu; gói vĩnh viễn bỏ qua; gói đang khoá vẫn khoá), Nhắn tin, Gắn nhãn, Khoá, Mở khoá. Khoá từ 5 khách trở lên phải gõ chữ KHOA. Tài khoản quản trị của bạn không bao giờ bị khoá. Mọi lần làm đều ghi Nhật ký thao tác.\n"
+    + "• Nhãn khách: Cần gọi điện, Khách quen, Hay trễ hạn… hoặc tự gõ. Chỉ bạn thấy, khách không thấy. Gắn ở hồ sơ khách (dưới tên) hoặc chọn nhiều trong tấm app. Tab Khách hàng lọc được theo nhãn.\n"
+    + "• Tab Khách hàng nay lọc được theo app (hàng nút Mọi app · Sổ Nợ · Cafe…).\n"
+    + "• Không đổi Firestore Rules, không phải cập nhật app khách. Số liệu tính từ dữ liệu đã tải nên không tốn thêm lượt đọc; nhãn đọc 1 lần khi mở.\n"
+    + "• Hỏi thêm: “cộng ngày hàng loạt”, “gắn nhãn khách”, “lọc khách theo app”." };
+}
+try{
+  const _q32Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        if(/\b(5\.6\.49|kiem soat (tung|cac|moi) app|tung app|cac app cua toi|hang loat|nhieu khach (mot|1) luc|cong (them )?ngay|tang ngay|gan nhan|nhan khach|loc (khach )?theo (app|nhan)|chon nhieu)\b/.test(n)) return q32TraLoi(goc);
+      }
+    }catch(e){ console.warn("[5.6.49] trợ lý:", e); }
+    return _q32Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.49] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Làm sao cộng ngày cho nhiều khách một lúc?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.49] kiểm soát từng app ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
