@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.49"
+  ver:"5.6.50"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -14436,6 +14436,356 @@ try{
 }catch(e){ console.warn("[5.6.49] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Làm sao cộng ngày cho nhiều khách một lúc?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.49] kiểm soát từng app ══════════════════════════ */
+/* ══════════════════════════ [5.6.50] q33 · 🎟 MÃ GIẢM GIÁ + NGƯỜI BÁN HỘ (HOA HỒNG) [MG1] ══════════════════════════
+   Kho (Firestore Rules VÁ MG1):
+     ma_giam/{MÃ}               điều kiện mã — khách đã đăng nhập đọc được ĐÚNG 1 mã khi gõ (không liệt kê được kho):
+                                { kieu:'pt'|'tien', gt, apps:[] (trống = mọi app), han, toiDa, daDung, moiKhach1, thangMin, bat, boi:{dấu ẩn tài khoản:1} }
+     ma_giam_dung/{uid}__{app}  khách đang dùng mã nào (app khách ghi khi gõ mã hợp lệ; chỉ tên mã — số giảm luôn đọc lại từ ma_giam)
+     qt_cauhinh/ma_giam_rieng   CHỈ quản trị: người bán, hoa hồng %, ghi chú, ai đã dùng mã (dung), đã trả hoa hồng tháng nào (traHH)
+   App khách (khối [MG1] trong 9 app): giá gia hạn = giá sau mã ⇒ mã QR + đơn gia hạn đúng số tiền đã giảm.
+   Quản Trị: soát đơn chờ "khớp giá sau mã", duyệt xong tự ghi 1 lượt dùng + hoa hồng cho người bán, gỡ mã khỏi tài khoản khách.
+   Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
+const Q33 = { ma:{}, dung:{}, rieng:{}, daNap:false, loi:"", nap:null };
+const Q33_NHOM = ["sono","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt"];
+const q33Nhom = app => String(app || "").indexOf("sono") === 0 ? "sono" : String(app || "");
+const q33TenNhom = n => (typeof q32Ten === "function" ? q32Ten(n) : tenApp(n));
+const q33Ms = v => { const d = ngay(v); return d ? d.getTime() : 0; };
+const q33Thang = d => { d = ngay(d); return d ? `${d.getFullYear()}-${pad2(d.getMonth() + 1)}` : ""; };
+const q33ChuGiam = c => c ? (c.kieu === "pt" ? `giảm ${num(c.gt)}%` : `giảm ${tienD(num(c.gt))}`) : "";
+const q33Rieng = ma => ((Q33.rieng.ma || {})[ma]) || {};
+const q33Dung = ma => ((Q33.rieng.dung || {})[ma]) || {};
+const q33KhoaNguoi = nb => { nb = nb || {}; const s = String(nb.sdt || "").replace(/\D/g, ""); return s || String(nb.ten || "").trim().toLowerCase(); };
+async function q33Nap(){
+  if(Q33.nap) return Q33.nap;
+  Q33.nap = (async () => {
+    try{
+      const [a, b, c] = await Promise.all([getDocs(collection(fdb, "ma_giam")), getDocs(collection(fdb, "ma_giam_dung")), getDoc(doc(fdb, "qt_cauhinh", "ma_giam_rieng"))]);
+      Q33.ma = {}; a.docs.forEach(d => { Q33.ma[d.id] = { ...(d.data() || {}), ma: d.id }; });
+      Q33.dung = {}; b.docs.forEach(d => { Q33.dung[d.id] = d.data() || {}; });
+      Q33.rieng = c.exists() ? (c.data() || {}) : {};
+      Q33.loi = ""; Q33.daNap = true;
+    }catch(e){ console.warn("q33 nạp:", e); Q33.loi = e && e.code === "permission-denied" ? "rules" : maLoi(e); Q33.daNap = true; }
+    finally{ Q33.nap = null; }
+  })();
+  return Q33.nap;
+}
+try{ const _q33Nap = napDuLieu; napDuLieu = async function(){ const r = await _q33Nap.apply(this, arguments); try{ await q33Nap(); }catch(e){} return r; }; }catch(e){ console.warn("[5.6.50] móc nạp:", e); }
+/* điều kiện — y hệt khối [MG1] của app khách; luc = "duyet" thì bỏ qua hạn + số lượt (khách gõ mã lúc còn hạn) */
+function q33Xet(c, nhom, uid, luc){
+  if(!c) return "Mã không còn trong kho";
+  if(c.bat === false) return "Mã đã tắt";
+  if(luc !== "duyet"){ const h = q33Ms(c.han); if(h && h < Date.now()) return "Mã đã hết hạn"; }
+  const apps = Array.isArray(c.apps) ? c.apps : []; if(apps.length && !apps.includes(nhom)) return `Mã không dùng cho ${q33TenNhom(nhom)}`;
+  if(luc !== "duyet"){ const td = Math.floor(num(c.toiDa)); if(td > 0 && Math.floor(num(c.daDung)) >= td) return "Mã đã hết lượt"; }
+  if(c.moiKhach1 !== false && uid && q33Dung(c.ma)[uid]) return "Khách này đã dùng mã này rồi";
+  const gt = num(c.gt); if(c.kieu === "pt" ? !(gt >= 1 && gt <= 90) : c.kieu === "tien" ? !(gt >= 1000) : true) return "Mã sai mức giảm";
+  return "";
+}
+function q33Ap(c, g, m){
+  const n = Math.round(num(g)); if(!c || !(n > 0)) return g;
+  if((Math.floor(num(m)) || 1) < Math.max(1, Math.floor(num(c.thangMin)) || 1)) return g;
+  if(c.kieu === "pt") return Math.max(1000, Math.round(n * (100 - num(c.gt)) / 100));
+  if(c.kieu === "tien"){ const r = n - num(c.gt); return r >= 1000 ? r : g; }
+  return g;
+}
+const q33MaCua = (uid, app) => { const x = Q33.dung[`${uid}__${q33Nhom(app)}`]; return x && x.ma ? x : null; };
+
+/* ── soát đơn chờ: khách dùng mã ⇒ tiền khai khớp GIÁ SAU MÃ là khớp ── */
+try{
+  const _q33DonCho = donCho;
+  donCho = function(){
+    const ds = _q33DonCho.apply(this, arguments);
+    try{
+      ds.forEach(x => {
+        const cl = q33MaCua(x.uid, x.app); if(!cl || !x.biet) return;
+        const c = Q33.ma[cl.ma], loi = q33Xet(c, q33Nhom(x.app), x.uid, "duyet");
+        const i = x.co.findIndex(o => /^(Khai thiếu|Khai dư|Khớp )/.test(o.t));
+        if(loi){ x.co.unshift({ lop:"xau", t:`🎟 Khách gõ mã ${cl.ma} nhưng: ${loi} — thu đủ giá` }); return; }
+        const g1 = giaGiaHan(giaCua(x.uid, x.app), x.m), a = q33Ap(c, g1, x.m) * x.sl, b = q33Ap(c, g1 * x.sl, x.m);
+        x.maGiam = { ma: cl.ma, c, chuan: a };
+        if(x.khai === a || x.khai === b){
+          const moi = { lop:"ok", t:`🎟 Khớp giá sau mã ${cl.ma} (${q33ChuGiam(c)})` };
+          if(i >= 0) x.co[i] = moi; else x.co.unshift(moi);
+          x.lech = false; x.chuan = x.khai;
+        } else x.co.unshift({ lop:"canh", t:`🎟 Khách dùng mã ${cl.ma} (${q33ChuGiam(c)}) — giá sau mã ${tienD(a)}` });
+      });
+    }catch(e){ console.warn("q33 đơn chờ:", e); }
+    return ds;
+  };
+}catch(e){ console.warn("[5.6.50] móc đơn chờ:", e); }
+/* ── màn duyệt: báo mã đang dùng ── */
+try{
+  const _q33VeCap = veCapHan;
+  veCapHan = function(t){
+    _q33VeCap.apply(this, arguments);
+    try{
+      const S = t && t.S; if(!S || !S.uid || !S.app) return;
+      const cl = q33MaCua(S.uid, S.app); if(!cl) return;
+      const c = Q33.ma[cl.ma], loi = q33Xet(c, q33Nhom(S.app), S.uid, "duyet");
+      const nb = q33Rieng(cl.ma).nguoiBan, d = document.createElement("div");
+      d.className = "bao " + (loi ? "canh" : "ngoc"); d.style.marginTop = "10px";
+      d.innerHTML = loi ? `🎟 Khách đã gõ mã <b>${esc(cl.ma)}</b> nhưng ${esc(loi.toLowerCase())}. Thu đủ giá; duyệt xong mã được gỡ khỏi tài khoản khách.`
+        : `🎟 Khách dùng mã <b>${esc(cl.ma)}</b> (${esc(q33ChuGiam(c))}). Giá sau mã: <b>${esc(tienD(q33Ap(c, giaGiaHan(giaCua(S.uid, S.app), S.thang), S.thang) * (laCN(S.app) ? Math.max(1, Math.floor(num(S.qty)) || 1) : 1)))}</b>.`
+          + ` Duyệt xong app tự ghi 1 lượt dùng mã${nb && nb.ten ? ` và hoa hồng cho <b>${esc(nb.ten)}</b>` : ""}.`;
+      const the = t.than.querySelector(".the"); if(the && the.nextSibling) the.parentNode.insertBefore(d, the.nextSibling); else t.than.prepend(d);
+    }catch(e){ console.warn("q33 màn duyệt:", e); }
+  };
+}catch(e){ console.warn("[5.6.50] móc màn duyệt:", e); }
+/* ── duyệt xong (có thu tiền): ghi 1 lượt dùng mã + hoa hồng, gỡ mã khỏi tài khoản khách ── */
+async function q33GhiLuot(o){
+  const cl = q33MaCua(o.uid, o.app); if(!cl || !(num(o.soTien) > 0)) return false;
+  const c = Q33.ma[cl.ma]; const loi = q33Xet(c, q33Nhom(o.app), o.uid, "duyet");
+  const id = `${o.uid}__${q33Nhom(o.app)}`;
+  if(!loi){
+    const h = (await crypto.subtle.digest("SHA-256", new TextEncoder().encode("mg|" + o.uid)));
+    const bam = [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 20);
+    await runTransaction(fdb, async tx => {
+      const ref = doc(fdb, "ma_giam", cl.ma), s = await tx.get(ref); if(!s.exists()) return;
+      const D = s.data() || {};
+      tx.set(ref, { daDung: Math.floor(num(D.daDung)) + 1, boi: { [bam]: 1 }, capNhat: new Date() }, { merge:true });
+    });
+    const ban = { at: new Date(), app: o.app, tien: num(o.soTien), thang: num(o.thang), email: emailCua(o.uid) || "" };
+    await setDoc(doc(fdb, "qt_cauhinh", "ma_giam_rieng"), { dung: { [cl.ma]: { [o.uid]: ban } } }, { merge:true });
+    Q33.rieng.dung = Q33.rieng.dung || {}; (Q33.rieng.dung[cl.ma] = Q33.rieng.dung[cl.ma] || {})[o.uid] = ban;
+    if(c) c.daDung = Math.floor(num(c.daDung)) + 1;
+    await ghiChung("dung_ma_giam", { ghi: `${cl.ma} · ${tienD(num(o.soTien))}` }, o.uid, o.app);
+  }
+  try{ await deleteDoc(doc(fdb, "ma_giam_dung", id)); delete Q33.dung[id]; }catch(e){ console.warn("q33 gỡ mã:", e); }
+  return !loi;
+}
+try{
+  const _q33Cap = capHan;
+  capHan = async function(o){
+    const r = await _q33Cap.apply(this, arguments);
+    try{ if(o && q33MaCua(o.uid, o.app)) await q33GhiLuot(o); }catch(e){ console.warn("q33 ghi lượt:", e); bao("Đã duyệt, nhưng chưa ghi được lượt dùng mã giảm giá: " + maLoi(e), 1); }
+    return r;
+  };
+}catch(e){ console.warn("[5.6.50] móc duyệt:", e); }
+
+/* ─────────── TẤM "🎟 MÃ GIẢM GIÁ & NGƯỜI BÁN" ─────────── */
+function q33TrangThai(c){
+  if(c.bat === false) return ["Đã tắt", ""];
+  const h = q33Ms(c.han); if(h && h < Date.now()) return ["Hết hạn", "xau"];
+  const td = Math.floor(num(c.toiDa)); if(td > 0 && Math.floor(num(c.daDung)) >= td) return ["Hết lượt", "xau"];
+  return ["Đang dùng được", "ok"];
+}
+function q33MoTam(){
+  const t = moTam({ tieuDe: "🎟 Mã giảm giá & người bán", lamMoi: () => q33Ve(t) });
+  t.S = { q33:true, xem:"ds", f:null, thang: q33Thang(new Date()) };
+  q33Ve(t);
+  if(!Q33.daNap) q33Nap().then(() => q33Ve(t));
+  return t;
+}
+function q33FormMoi(c){
+  c = c || {}; const r = q33Rieng(c.ma), nb = r.nguoiBan || {};
+  const h = ngay(c.han);
+  return { cu: !!c.ma, ma: c.ma || "", kieu: c.kieu || "pt", gt: c.gt != null ? String(c.gt) : "10", apps: Array.isArray(c.apps) ? c.apps.slice() : [],
+    han: h ? dToS(h) : "", toiDa: num(c.toiDa) ? String(num(c.toiDa)) : "", moiKhach1: c.moiKhach1 !== false, thangMin: String(Math.max(1, Math.floor(num(c.thangMin)) || 1)),
+    ten: nb.ten || "", sdt: nb.sdt || "", hh: r.hoaHong != null ? String(r.hoaHong) : "", ghi: r.ghi || "", bat: c.bat !== false };
+}
+function q33Ve(t){
+  const S = t.S;
+  if(Q33.loi === "rules"){ t.than.innerHTML = `<div class="bao canh">Máy chủ chưa mở kho mã giảm giá. Bạn thay toàn bộ Firestore Rules bằng file luật mới (bản MG1) rồi bấm Tải lại.</div>`; t.chan.innerHTML = ""; return; }
+  if(!Q33.daNap){ t.than.innerHTML = trong("Đang tải mã giảm giá…", ""); t.chan.innerHTML = ""; return; }
+  if(S.xem === "form") return q33VeForm(t);
+  if(S.xem === "ct") return q33VeCt(t);
+  if(S.xem === "hh") return q33VeHH(t);
+  const ds = Object.values(Q33.ma).sort((a, b) => (q33Ms(b.tao) || 0) - (q33Ms(a.tao) || 0));
+  t.than.innerHTML = `<p class="nho" style="margin-top:0">Khách gõ mã ở màn gia hạn trong app là thấy giá đã giảm, mã QR cũng đúng số tiền đã giảm. Đưa mỗi người bán hộ một mã riêng thì cuối tháng biết phải trả họ bao nhiêu hoa hồng.</p>
+    <div class="nhom">${dongHtml({ the:"button", act:"q33-hh", ic:"tien", t:"💰 Hoa hồng người bán", d:"Mỗi tháng: người bán nào, mấy khách trả tiền, phải trả bao nhiêu, đã trả chưa", mui:true })}</div>
+    ${mucHtml("Các mã", `${ds.length} mã`)}
+    <div class="nhom">${ds.length ? ds.map(c => { const [tt2, lop] = q33TrangThai(c), nb = q33Rieng(c.ma).nguoiBan, td = Math.floor(num(c.toiDa));
+      return dongHtml({ the:"button", act:"q33-ct", data:`data-ma="${esc(c.ma)}"`, ic:"tien", lop: lop === "ok" ? "la-c" : lop === "xau" ? "do-c" : "",
+        t:`<b>${esc(c.ma)}</b> · ${esc(q33ChuGiam(c))}`,
+        d: esc([(Array.isArray(c.apps) && c.apps.length ? c.apps.map(q33TenNhom).join(", ") : "Mọi app"), `đã dùng ${Math.floor(num(c.daDung))}${td ? "/" + td : ""} lượt`,
+          q33Ms(c.han) ? "hạn " + ngayVN(c.han) : "", nb && nb.ten ? "người bán: " + nb.ten : ""].filter(Boolean).join(" · ")),
+        ph: chip(tt2, lop), mui:true }); }).join("") : trong("Chưa có mã nào", "Bấm “Tạo mã mới” ở dưới.")}</div>`;
+  t.chan.innerHTML = `<button class="nut chinh rong" data-act="q33-moi">+ Tạo mã mới</button>`;
+}
+function q33VeForm(t){
+  const f = t.S.f, app = a => f.apps.includes(a);
+  t.than.innerHTML = `<button class="nut nho" data-act="q33-ve" style="margin-bottom:8px">← Về danh sách mã</button>
+    <label class="o-nhap"><span>Mã khách sẽ gõ (chữ không dấu và số, 3–24 ký tự)</span><input data-q33="ma" value="${esc(f.ma)}" ${f.cu ? "disabled" : ""} maxlength="24" autocomplete="off" style="text-transform:uppercase"></label>
+    ${f.cu ? "" : `<button class="nut nho" data-act="q33-ma-ngau" style="margin:-4px 0 8px">Tạo mã ngẫu nhiên</button>`}
+    <div class="o-nhap"><span>Giảm theo</span><div class="loc"><button data-act="q33-kieu" data-k="pt" class="${f.kieu === "pt" ? "on" : ""}">Phần trăm (%)</button><button data-act="q33-kieu" data-k="tien" class="${f.kieu === "tien" ? "on" : ""}">Số tiền (đồng)</button></div></div>
+    <label class="o-nhap"><span>${f.kieu === "pt" ? "Giảm bao nhiêu % (1 đến 90)" : "Giảm bao nhiêu đồng mỗi lần gia hạn"}</span><input data-q33="gt" inputmode="numeric" value="${esc(f.gt)}" autocomplete="off"></label>
+    <div class="o-nhap"><span>Dùng cho app nào (không chọn app nào = mọi app)</span><div class="loc" style="flex-wrap:wrap;overflow-x:visible">
+      ${Q33_NHOM.map(a => `<button data-act="q33-app" data-a="${a}" class="${app(a) ? "on" : ""}">${esc(q33TenNhom(a))}</button>`).join("")}</div></div>
+    <div class="o-nhap"><span>Chỉ giảm cho gói từ bao nhiêu tháng</span><div class="loc">${[1,3,6,12].map(m => `<button data-act="q33-tmin" data-m="${m}" class="${String(m) === f.thangMin ? "on" : ""}">${m === 1 ? "Mọi gói" : "Từ " + m + " tháng"}</button>`).join("")}</div></div>
+    <label class="o-nhap"><span>Dùng được đến hết ngày (để trống = không hết hạn)</span><input type="date" data-q33="han" value="${esc(f.han)}"></label>
+    <label class="o-nhap"><span>Tối đa bao nhiêu lượt dùng (để trống = không giới hạn)</span><input data-q33="toiDa" inputmode="numeric" value="${esc(f.toiDa)}" autocomplete="off"></label>
+    <label class="dong" style="cursor:pointer"><input type="checkbox" data-q33="moiKhach1" ${f.moiKhach1 ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--ngoc);flex:none"><span class="gi"><span class="t" style="display:block">Mỗi khách chỉ dùng 1 lần</span></span></label>
+    ${mucHtml("Người bán hộ (không bắt buộc)", "khách không thấy phần này")}
+    <label class="o-nhap"><span>Tên người bán</span><input data-q33="ten" value="${esc(f.ten)}" maxlength="60" autocomplete="off"></label>
+    <label class="o-nhap"><span>Số điện thoại người bán</span><input data-q33="sdt" inputmode="tel" value="${esc(f.sdt)}" maxlength="20" autocomplete="off"></label>
+    <label class="o-nhap"><span>Hoa hồng trả người bán (% số tiền khách trả)</span><input data-q33="hh" inputmode="numeric" value="${esc(f.hh)}" autocomplete="off" placeholder="vd 20"></label>
+    <label class="o-nhap"><span>Ghi chú (chỉ bạn thấy)</span><input data-q33="ghi" value="${esc(f.ghi)}" maxlength="200" autocomplete="off"></label>`;
+  t.chan.innerHTML = `<button class="nut chinh rong" data-act="q33-luu">${f.cu ? "Lưu thay đổi" : "Tạo mã"}</button>`;
+}
+function q33VeCt(t){
+  const c = Q33.ma[t.S.ma]; if(!c){ t.S.xem = "ds"; return q33Ve(t); }
+  const [tt2, lop] = q33TrangThai(c), r = q33Rieng(c.ma), nb = r.nguoiBan || {}, du = Object.entries(q33Dung(c.ma)).sort((a, b) => q33Ms(b[1].at) - q33Ms(a[1].at));
+  const tong = du.reduce((s, [, x]) => s + num(x.tien), 0), td = Math.floor(num(c.toiDa));
+  t.than.innerHTML = `<button class="nut nho" data-act="q33-ve" style="margin-bottom:8px">← Về danh sách mã</button>
+    <div class="the">
+      <div class="kv"><span>Mã</span><span><b>${esc(c.ma)}</b> <button class="nut nho" data-act="chep" data-v="${esc(c.ma)}">Chép</button></span></div>
+      <div class="kv"><span>Giảm</span><span>${esc(q33ChuGiam(c))}${num(c.thangMin) > 1 ? ` · gói từ ${num(c.thangMin)} tháng` : ""}</span></div>
+      <div class="kv"><span>Dùng cho</span><span>${esc(Array.isArray(c.apps) && c.apps.length ? c.apps.map(q33TenNhom).join(", ") : "Mọi app")}</span></div>
+      <div class="kv"><span>Hạn</span><span>${q33Ms(c.han) ? esc(ngayVN(c.han)) : "Không hết hạn"}</span></div>
+      <div class="kv"><span>Đã dùng</span><span>${Math.floor(num(c.daDung))}${td ? " / " + td : ""} lượt${c.moiKhach1 !== false ? " · mỗi khách 1 lần" : ""}</span></div>
+      <div class="kv"><span>Tình trạng</span><span>${chip(tt2, lop)}</span></div>
+      ${nb.ten || nb.sdt ? `<div class="kv"><span>Người bán</span><span>${esc([nb.ten, nb.sdt].filter(Boolean).join(" · "))}${num(r.hoaHong) ? ` · hoa hồng ${num(r.hoaHong)}%` : ""}</span></div>` : ""}
+      ${r.ghi ? `<div class="kv"><span>Ghi chú</span><span>${esc(r.ghi)}</span></div>` : ""}
+    </div>
+    ${mucHtml("Link gửi khách (có sẵn mã)", "người bán chép gửi qua Zalo, Facebook")}
+    <p class="nho" style="margin-top:0">Khách bấm link là mở đúng app; tới lúc mua hoặc gia hạn app tự dùng mã này (nhớ 60 ngày). Khách vẫn tự gõ mã được.</p>
+    <div class="nhom">${q33Links(c).map(([n, u]) => dongHtml({ ic:"chia", t: esc(q33TenNhom(n)), d:`<span style="word-break:break-all">${esc(u)}</span>`,
+        ph:`<button class="nut nho" data-act="chep" data-v="${esc(u)}">Chép</button>` })).join("")}</div>
+    <div class="hang-nut" style="margin-top:10px"><button class="nut" data-act="q33-sua">Sửa mã</button><button class="nut" data-act="q33-bat">${c.bat === false ? "Bật lại" : "Tắt mã"}</button>
+      ${Math.floor(num(c.daDung)) ? "" : `<button class="nut nguy" data-act="q33-xoa">Xoá mã</button>`}</div>
+    ${mucHtml("Khách đã dùng", `${du.length} khách · ${tienD(tong)}`)}
+    <div class="nhom">${du.length ? du.slice(0, 200).map(([u, x]) => dongHtml({ the:"button", act:"mo-khach", data:`data-uid="${esc(u)}"`, ic:"khach",
+        t: esc(x.email || emailCua(u) || u), d: esc(`${tenApp(x.app)} · ${num(x.thang) || "?"} tháng · ${gioVN(x.at)}`), ph:`<span class="ti so vao">${esc(tien(num(x.tien)))}</span>` })).join("")
+      : trong("Chưa ai dùng mã này", "Duyệt đơn có mã xong là khách hiện ở đây.")}</div>`;
+  t.chan.innerHTML = "";
+}
+/* link có sẵn mã cho từng app (Gà Nòi QTC là app riêng của bạn nên không có link bán) */
+const Q33_DUONG = { sono:"/SO---NO/", cafe:"/cafe-tra-sua/", tro:"/nha-tro/", xe:"/xe-dich-vu/", hd:"/hop-dong/", canga:"/can-ga-pro/", trai:"/GA-NOI/trai/", ganoi:"/GA-NOI/", smt:"/sieu-may-tinh/" };
+function q33Links(c){
+  const goc = /(^|\.)github\.io$/.test(location.hostname) ? location.origin : "https://cuahangminhtri1-sono.github.io";
+  const ds = (Array.isArray(c.apps) && c.apps.length ? c.apps : Q33_NHOM).filter(n => Q33_DUONG[n]);
+  return ds.map(n => [n, goc + Q33_DUONG[n] + "?mg=" + encodeURIComponent(c.ma)]);
+}
+/* hoa hồng theo tháng: gom theo người bán (số điện thoại, không có thì tên) */
+function q33HoaHong(th){
+  const m = {};
+  Object.keys(Q33.rieng.dung || {}).forEach(ma => {
+    const r = q33Rieng(ma), nb = r.nguoiBan, pt = num(r.hoaHong); if(!nb || !(nb.ten || nb.sdt)) return;
+    const k = q33KhoaNguoi(nb); if(!k) return;
+    const o = m[k] = m[k] || { k, nb, ma: new Set(), khach: 0, tien: 0, hh: 0 };
+    Object.values(q33Dung(ma)).forEach(x => { if(q33Thang(x.at) !== th) return; o.ma.add(ma); o.khach++; o.tien += num(x.tien); o.hh += Math.round(num(x.tien) * pt / 100); });
+  });
+  return Object.values(m).filter(o => o.khach).sort((a, b) => b.hh - a.hh);
+}
+function q33VeHH(t){
+  const S = t.S, ds = q33HoaHong(S.thang), tra = Q33.rieng.traHH || {};
+  const ths = []; for(let i = 0; i < 6; i++){ const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); ths.push(q33Thang(d)); }
+  const tong = ds.reduce((s, o) => s + o.hh, 0), con = ds.filter(o => !((tra[o.k] || {})[S.thang])).reduce((s, o) => s + o.hh, 0);
+  t.than.innerHTML = `<button class="nut nho" data-act="q33-ve" style="margin-bottom:8px">← Về danh sách mã</button>
+    <div class="loc">${ths.map(x => `<button data-act="q33-th" data-th="${x}" class="${x === S.thang ? "on" : ""}">Tháng ${Number(x.slice(5))}/${x.slice(0, 4)}</button>`).join("")}</div>
+    <div class="luoi" style="grid-template-columns:repeat(2,1fr);margin:6px 0 10px">
+      <div class="o"><b class="so">${tienGon(tong)}</b><span>Hoa hồng cả tháng</span></div>
+      <div class="o ${con ? "canh" : "tot"}"><b class="so">${tienGon(con)}</b><span>Còn phải trả</span></div></div>
+    <p class="nho" style="margin-top:0">Tính theo tiền khách thật trả (đơn có mã của người bán, đã duyệt trong tháng). Bạn tự chuyển khoản cho người bán rồi bấm “Đã trả” để ghi lại.</p>
+    <div class="nhom">${ds.length ? ds.map(o => { const da = (tra[o.k] || {})[S.thang];
+      return dongHtml({ ic:"khach", lop: da ? "la-c" : "dong-c", t: esc(o.nb.ten || o.nb.sdt) + (o.nb.sdt && o.nb.ten ? ` · ${esc(o.nb.sdt)}` : ""),
+        d: esc(`${o.khach} khách trả ${tienD(o.tien)} · mã ${[...o.ma].join(", ")}`) + (da ? ` · <b style="color:var(--la)">đã trả ${esc(ngayVN(da.at))}</b>` : ""),
+        ph: `<span class="ti so">${esc(tien(o.hh))}</span><button class="nut nho" style="margin-left:6px" data-act="q33-tra" data-k="${esc(o.k)}" data-tien="${o.hh}" data-da="${da ? 1 : 0}">${da ? "Bỏ đã trả" : "Đã trả"}</button>` }); }).join("")
+      : trong("Tháng này chưa có hoa hồng", "Chỉ tính mã có ghi người bán và % hoa hồng.")}</div>`;
+  t.chan.innerHTML = "";
+}
+function q33DocForm(t){
+  const f = t.S.f;
+  const ma = String(f.ma || "").toUpperCase().replace(/\s+/g, "");
+  if(!/^[A-Z0-9_-]{3,24}$/.test(ma)) throw new Error("Mã phải có 3 đến 24 chữ không dấu hoặc số");
+  if(!f.cu && Q33.ma[ma]) throw new Error("Mã này đã có rồi — đặt mã khác");
+  const gt = Math.round(num(String(f.gt).replace(/[.\s]/g, "")));
+  if(f.kieu === "pt" ? !(gt >= 1 && gt <= 90) : !(gt >= 1000)) throw new Error(f.kieu === "pt" ? "Mức giảm phải từ 1 đến 90%" : "Số tiền giảm phải từ 1.000đ trở lên");
+  const toiDa = f.toiDa === "" ? 0 : Math.floor(num(String(f.toiDa).replace(/[.\s]/g, "")));
+  if(!(toiDa >= 0 && toiDa <= 1000000)) throw new Error("Số lượt không hợp lệ");
+  let han = null; if(f.han){ const d = new Date(f.han + "T23:59:59"); if(isNaN(d)) throw new Error("Ngày hết hạn không hợp lệ"); han = d; }
+  const hh = f.hh === "" ? 0 : num(String(f.hh).replace(",", "."));
+  if(!(hh >= 0 && hh <= 100)) throw new Error("Hoa hồng phải từ 0 đến 100%");
+  const ten = String(f.ten || "").trim().slice(0, 60), sdt = String(f.sdt || "").replace(/[^\d+]/g, "").slice(0, 20);
+  if(hh > 0 && !ten && !sdt) throw new Error("Có hoa hồng thì ghi tên hoặc số điện thoại người bán");
+  return { ma, cong: { kieu: f.kieu, gt, apps: f.apps.filter(a => Q33_NHOM.includes(a)), han, toiDa, moiKhach1: !!f.moiKhach1, thangMin: Math.max(1, Math.floor(num(f.thangMin)) || 1), bat: f.bat !== false },
+    rieng: { nguoiBan: (ten || sdt) ? { ten, sdt } : null, hoaHong: hh, ghi: String(f.ghi || "").trim().slice(0, 200) } };
+}
+Object.assign(ACT, {
+  "q33-mo": () => q33MoTam(),
+  "q33-ve": b => { const t = tamCua(b); if(!t) return; t.S.xem = "ds"; q33Ve(t); },
+  "q33-ct": b => { const t = tamCua(b); if(!t) return; t.S.ma = b.dataset.ma; t.S.xem = "ct"; q33Ve(t); t.than.scrollTop = 0; },
+  "q33-hh": b => { const t = tamCua(b); if(!t) return; t.S.xem = "hh"; q33Ve(t); },
+  "q33-th": b => { const t = tamCua(b); if(!t) return; t.S.thang = b.dataset.th; q33Ve(t); },
+  "q33-moi": b => { const t = tamCua(b); if(!t) return; t.S.f = q33FormMoi(null); t.S.xem = "form"; q33Ve(t); },
+  "q33-sua": b => { const t = tamCua(b); if(!t) return; t.S.f = q33FormMoi(Q33.ma[t.S.ma]); t.S.xem = "form"; q33Ve(t); },
+  "q33-ma-ngau": b => { const t = tamCua(b); if(!t) return; const ch = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; const a = new Uint32Array(8); crypto.getRandomValues(a); a.forEach(x => { s += ch[x % ch.length]; }); t.S.f.ma = s; q33Ve(t); },
+  "q33-kieu": b => { const t = tamCua(b); if(!t) return; t.S.f.kieu = b.dataset.k; t.S.f.gt = b.dataset.k === "pt" ? "10" : "20000"; q33Ve(t); },
+  "q33-app": b => { const t = tamCua(b); if(!t) return; const a = b.dataset.a, L = t.S.f.apps, i = L.indexOf(a); if(i >= 0) L.splice(i, 1); else L.push(a); q33Ve(t); },
+  "q33-tmin": b => { const t = tamCua(b); if(!t) return; t.S.f.thangMin = b.dataset.m; q33Ve(t); },
+  "q33-luu": async b => { const t = tamCua(b); if(!t) return; let x;
+    try{ x = q33DocForm(t); }catch(e){ return bao(e.message, 1); }
+    if(!t.S.f.cu && !(await hoi({ tieuDe:"Tạo mã giảm giá", noiDung:`Tạo mã ${x.ma}: ${q33ChuGiam(x.cong)}${x.rieng.nguoiBan ? `, người bán ${x.rieng.nguoiBan.ten || x.rieng.nguoiBan.sdt}${x.rieng.hoaHong ? ` (hoa hồng ${x.rieng.hoaHong}%)` : ""}` : ""}?\n\nAi biết mã cũng gõ được, nên chỉ đưa mã cho người bạn muốn.`, nutOk:"Tạo mã" }))) return;
+    await chay(b, async () => {
+      const ref = doc(fdb, "ma_giam", x.ma), bay = new Date();
+      if(t.S.f.cu) await setDoc(ref, { ...x.cong, han: x.cong.han || deleteField(), capNhat: bay }, { merge:true });
+      else await setDoc(ref, { ...x.cong, han: x.cong.han || null, daDung: 0, boi: {}, tao: bay });
+      await setDoc(doc(fdb, "qt_cauhinh", "ma_giam_rieng"), { ma: { [x.ma]: { ...x.rieng, nguoiBan: x.rieng.nguoiBan || deleteField(), ...(t.S.f.cu ? {} : { tao: bay }) } } }, { merge:true });
+      await ghiChung(t.S.f.cu ? "sua_ma_giam" : "tao_ma_giam", { ghi: `${x.ma} · ${q33ChuGiam(x.cong)}` });
+      Q33.nap = null; await q33Nap(); t.S.ma = x.ma; t.S.xem = "ct"; q33Ve(t); bao(t.S.f.cu ? "Đã lưu mã" : `Đã tạo mã ${x.ma}`);
+    }, "Đang lưu…"); },
+  "q33-bat": async b => { const t = tamCua(b); if(!t) return; const c = Q33.ma[t.S.ma]; if(!c) return; const bat = c.bat === false;
+    if(!bat && !(await hoi({ tieuDe:"Tắt mã", noiDung:`Tắt mã ${c.ma}? Khách gõ mã sẽ thấy “Mã này đã ngừng dùng”. Khách đã gõ mà chưa duyệt thì lúc duyệt thu đủ giá.`, nutOk:"Tắt mã", nguy:true }))) return;
+    await chay(b, async () => { await setDoc(doc(fdb, "ma_giam", c.ma), { bat, capNhat: new Date() }, { merge:true }); await ghiChung(bat ? "bat_ma_giam" : "tat_ma_giam", { ghi: c.ma });
+      c.bat = bat; q33Ve(t); bao(bat ? "Đã bật lại mã" : "Đã tắt mã"); }); },
+  "q33-xoa": async b => { const t = tamCua(b); if(!t) return; const c = Q33.ma[t.S.ma]; if(!c) return;
+    if(Math.floor(num(c.daDung))) return bao("Mã đã có người dùng — chỉ tắt được, không xoá", 1);
+    if(!(await hoi({ tieuDe:"Xoá mã", noiDung:`Xoá hẳn mã ${c.ma}?`, nutOk:"Xoá", nguy:true }))) return;
+    await chay(b, async () => { await deleteDoc(doc(fdb, "ma_giam", c.ma)); await setDoc(doc(fdb, "qt_cauhinh", "ma_giam_rieng"), { ma: { [c.ma]: deleteField() } }, { merge:true });
+      await ghiChung("xoa_ma_giam", { ghi: c.ma }); delete Q33.ma[c.ma]; if(Q33.rieng.ma) delete Q33.rieng.ma[c.ma]; t.S.xem = "ds"; q33Ve(t); bao("Đã xoá mã"); }); },
+  "q33-tra": async b => { const t = tamCua(b); if(!t) return; const k = b.dataset.k, th = t.S.thang, da = b.dataset.da === "1", so = num(b.dataset.tien);
+    if(!da && !(await hoi({ tieuDe:"Ghi đã trả hoa hồng", noiDung:`Ghi là ĐÃ trả ${tienD(so)} hoa hồng tháng ${Number(th.slice(5))}/${th.slice(0, 4)}?\n\nApp chỉ ghi lại, không chuyển tiền giúp bạn.`, nutOk:"Ghi đã trả" }))) return;
+    await chay(b, async () => {
+      await setDoc(doc(fdb, "qt_cauhinh", "ma_giam_rieng"), { traHH: { [k]: { [th]: da ? deleteField() : { at: new Date(), tien: so, boi: toiLa() } } } }, { merge:true });
+      await ghiChung(da ? "bo_tra_hoa_hong" : "tra_hoa_hong", { ghi: `${k} · ${th} · ${tienD(so)}` });
+      Q33.rieng.traHH = Q33.rieng.traHH || {}; Q33.rieng.traHH[k] = Q33.rieng.traHH[k] || {}; if(da) delete Q33.rieng.traHH[k][th]; else Q33.rieng.traHH[k][th] = { at: new Date(), tien: so };
+      q33Ve(t); bao(da ? "Đã bỏ ghi đã trả" : "Đã ghi đã trả"); }); }
+});
+document.addEventListener("input", e => { const el = e.target, k = el && el.dataset && el.dataset.q33; if(!k) return; const t = tamCua(el); if(!t || !t.S || !t.S.f) return;
+  if(k === "moiKhach1") t.S.f.moiKhach1 = !!el.checked; else t.S.f[k] = el.value; });
+document.addEventListener("change", e => { const el = e.target, k = el && el.dataset && el.dataset.q33; if(!k) return; const t = tamCua(el); if(!t || !t.S || !t.S.f) return;
+  if(k === "moiKhach1") t.S.f.moiKhach1 = !!el.checked; else t.S.f[k] = el.value; });
+/* Cài đặt → Bán hàng & chăm khách: thêm dòng mở tấm */
+try{
+  const _q33VeCD = veCaiDat;
+  veCaiDat = function(){
+    _q33VeCD.apply(this, arguments);
+    try{
+      const nut = $('#v-caidat [data-act="mo-ban-tin"]'); if(!nut || $('#v-caidat [data-act="q33-mo"]')) return;
+      const n = Object.values(Q33.ma).filter(c => q33TrangThai(c)[1] === "ok").length;
+      const d = document.createElement("div");
+      d.innerHTML = dongHtml({ the:"button", act:"q33-mo", ic:"tien", t:"🎟 Mã giảm giá & người bán hộ", d: Q33.loi === "rules" ? "Máy chủ chưa mở — thay Firestore Rules bản MG1" : `${n} mã đang dùng được · khách gõ mã khi gia hạn · hoa hồng người bán theo tháng`, mui:true });
+      nut.parentNode.insertBefore(d.firstElementChild, nut.nextSibling);
+    }catch(e){ console.warn("[5.6.50] dòng Cài đặt:", e); }
+  };
+}catch(e){ console.warn("[5.6.50] móc Cài đặt:", e); }
+try{ Object.assign(TEN_VIEC, { tao_ma_giam:"Tạo mã giảm giá", sua_ma_giam:"Sửa mã giảm giá", tat_ma_giam:"Tắt mã giảm giá", bat_ma_giam:"Bật mã giảm giá", xoa_ma_giam:"Xoá mã giảm giá",
+  dung_ma_giam:"Khách dùng mã giảm giá", tra_hoa_hong:"Ghi đã trả hoa hồng", bo_tra_hoa_hong:"Bỏ ghi đã trả hoa hồng" }); }catch(e){}
+
+/* ─────────── TRỢ LÝ GIÁM ĐỐC BIẾT BẢN 5.6.50 ─────────── */
+function q33TraLoi(goc){
+  return { q: goc, ds: [], nut: [{ act:"q33-mo", chu:"🎟 Mở Mã giảm giá & người bán" }], t: "Mã giảm giá & người bán hộ (bản 5.6.50 · app khách có khối [MG1]):\n"
+    + "• Tạo mã: Cài đặt → 🎟 Mã giảm giá & người bán hộ → Tạo mã mới. Chọn giảm % (1–90) hoặc giảm số tiền, dùng cho app nào (không chọn = mọi app), chỉ gói từ mấy tháng, hạn dùng, tối đa bao nhiêu lượt, mỗi khách 1 lần.\n"
+    + "• Khách gõ mã ở màn gia hạn trong app (Sổ Nợ, Cafe, TrọSafe, NhàXe, Xe Hợp Đồng, Cân Gà Pro, Gà Nòi QT, QTC, Trại Gà Pro, Siêu Máy Tính) ⇒ số tiền và mã QR đã trừ sẵn. Mã sai / hết hạn / hết lượt / đã dùng thì app báo rõ.\n"
+    + "• Đơn chờ có mã hiện chip “🎟 Khớp giá sau mã …”. Duyệt trong Quản Trị thì app tự ghi 1 lượt dùng mã, ghi tiền cho người bán và gỡ mã khỏi tài khoản khách. Đơn có mã nên duyệt trong Quản Trị (màn duyệt trong từng app không ghi lượt dùng mã). Máy chủ tự duyệt tiền về có thể để đơn có mã lại chờ bạn xem.\n"
+    + "• Link có sẵn mã: mở 1 mã ⇒ mục “Link gửi khách” có link từng app (…/cafe-tra-sua/?mg=MÃ). Người bán chép gửi khách qua Zalo, Facebook — không cần cài app riêng. Khách bấm link mở app, tới lúc mua / gia hạn app tự dùng mã (nhớ 60 ngày); khách vẫn tự gõ mã được.\n"
+    + "• Người bán hộ: ghi tên, số điện thoại, % hoa hồng vào mã của họ (khách không thấy). 💰 Hoa hồng người bán: mỗi tháng mỗi người bán mấy khách trả, phải trả bao nhiêu; chuyển khoản cho họ xong bấm “Đã trả” để ghi lại (app không tự chuyển tiền).\n"
+    + "• Cần thay toàn bộ Firestore Rules bằng file luật mới bản MG1 (thêm kho ma_giam, ma_giam_dung). Chưa thay thì khách gõ mã sẽ thấy “Máy chủ chưa mở mã giảm giá”, app vẫn chạy bình thường." };
+}
+try{
+  const _q33Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        if(/\b(5\.6\.50|ma giam|giam gia|khuyen mai rieng|coupon|voucher|nguoi ban|ban ho|hoa hong|cong tac vien|dai ly|mg1|link (co )?ma|link gioi thieu|link nguoi ban)\b/.test(n)) return q33TraLoi(goc);
+      }
+    }catch(e){ console.warn("[5.6.50] trợ lý:", e); }
+    return _q33Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.50] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Tạo mã giảm giá cho người bán hộ thế nào?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.50] mã giảm giá ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
