@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.51"
+  ver:"5.6.52"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -12614,6 +12614,7 @@ try{
 function q25TraLoi(goc){
   return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.48 · app QT 2026-12-21-TGP16 · QTC 2026-12-21-TGP17):\n"
     + "• [Trại QT + QTC, Quản Trị 5.6.50–5.6.51] 🎟 MÃ GIẢM GIÁ [MG1]: màn mua gói / gia hạn có ô “Có mã giảm giá?”, mở bằng link người bán (…/?mg=MÃ) thì tự dùng mã; trợ lý Trại có bài “Mã giảm giá”. 📊 KHÁCH DÙNG APP [DT1] (chỉ Trại QT): app đếm lần mở + tên nút có hình, gửi về su_dung để Quản Trị xem ai lâu không mở; Trại QTC (của bạn) không đếm.\n"
+    + "• [Quản Trị 5.6.52] 🧹 DỌN SHOP ĐÃ NGHỈ — APP KHÁC [DN2]: khách Gà Nòi QT + Cân Gà Pro + Trại QT hết hạn cả 3 gói quá 180 ngày ⇒ Cài đặt → Dọn shop đã nghỉ — app khác → nhóm Gà: sao lưu file rồi xoá kho ganoi_dongbo · canga_truc · traiga của khách đó (Trại QTC không bao giờ bị đụng); khôi phục từ file được.\n"
     + "• [Trại QT, app 2026-12-21-TGP18] BỎ KHUNG TRÙNG CẢ Ở TRẠI QT [BOKHUNG-QT]: Thêm bỏ khung 🔗 Một tài khoản, đủ 3 app vì trùng khung 🔗 Bộ 3 app gà ở Thêm → ⚙️ Cài đặt (vẫn có 🐓 Mở Gà Nòi và ⚖️ Mở Cân Gà Pro cho khách) và ô App Gà Nòi. Trợ lý Trại QT chỉ đường mới.\n"
     + "• [Trại QTC, app 2026-12-21-TGP18] BỎ KHUNG TRÙNG TRONG TRẠI QTC [BOKHUNG]: Thêm bỏ khung 🔗 Một tài khoản, đủ 3 app (nút 🐓 Mở riêng Gà Nòi) vì trùng ô App Gà Nòi (cùng mở Gà Nòi QTC). Giữ khung 🔗 Bộ 3 app gà ở Thêm → ⚙️ Cài đặt (nút 🐓 Mở Gà Nòi QTC). Trợ lý Trại QTC sửa đường bật thông báo. Trại QT không đổi.\n"
     + "• [5.6.48 · chỉ Trại QTC, app 2026-12-21-TGP17] BỎ NÚT MỞ CÂN GÀ PRO TRONG TRẠI QTC [BONUT]: Thêm → khung 🔗 Một tài khoản, đủ 3 app bỏ nút ⚖️ Mở riêng Cân Gà Pro; Thêm → ⚙️ Cài đặt → khung 🔗 Bộ 3 app gà bỏ nút ⚖️ Mở Cân Gà Pro. Lý do: app Cân Gà Pro dùng sổ cân của Gà Nòi QT, bấm từ Trại QTC dễ cân nhầm sổ. Cân cho QTC: nút ⚖️ Cân ở giữa hoặc Thêm → Cân gà bán (Gà Nòi QTC). Trại QT không đổi. Trợ lý Trại QTC sửa theo.\n"
@@ -14945,6 +14946,361 @@ try{
 }catch(e){ console.warn("[5.6.51] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Khách nào trả tiền mà lâu không mở app?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.51] khách dùng app ══════════════════════════ */
+/* ══════════════════════════ [5.6.52] q35 · 🧹 DỌN SHOP ĐÃ NGHỈ — CÁC APP NGOÀI SỔ NỢ [DN2] ══════════════════════════
+   Bảng "Dọn shop đã nghỉ" cũ chỉ dọn Sổ Nợ + Bán hàng. Nay thêm 5 nhóm, mỗi nhóm dọn RIÊNG, không đụng app khác:
+     cafe  · users/{uid}/cafe_*                      tro · users/{uid}/tro_*
+     xe    · users/{uid}/xe_* + link tài xế shares_xe   hd  · users/{uid}/hd_* + link tài xế shares_hd
+     ga    · Gà Nòi QT + Cân Gà Pro + Trại Gà Pro (dùng chung kho): ganoi_dongbo/{uid} · canga_truc/{uid} · traiga/{uid}
+           (Gà Nòi QTC / Trại QTC của bạn KHÔNG bao giờ bị đụng.)
+   ĐỦ ĐIỀU KIỆN (giống Sổ Nợ): mọi giấy phép của nhóm hết hạn quá 180 ngày, không vĩnh viễn, không đơn gia hạn chờ,
+     không trả tiền nhóm đó trong 180 ngày, không mở app nhóm đó trong 180 ngày (kho su_dung, nếu đã có), chưa bấm "Giữ", không phải quản trị.
+   DỌN = (1) tải 1 file sao lưu về máy (app "app-don-nghi") → bạn xác nhận đã có file → (2) đọc lại giấy phép TRÊN MÁY CHỦ
+     → (3) xoá. GIỮ NGUYÊN tài khoản, giấy phép, sổ doanh thu, dữ liệu app khác. "Khôi phục từ file" nạp lại đúng các kho đã xoá
+     (link tài xế cũ thì không — tài xế mở link mới chủ xe gửi). Mọi lượt đọc phải là số thật trên máy chủ (không nhận bộ đệm).
+   Không đổi Firestore Rules (quản trị đã được đọc / xoá các kho này). Khối thêm riêng, không sửa dòng cũ. */
+const Q35 = {
+  cafe: { ten:"Quản Lý Cafe", lic:["cafe"], users: Q9_KHO.cafe, goc: [] },
+  tro:  { ten:"TrọSafe", lic:["tro"], users: Q9_KHO.tro, goc: [] },
+  xe:   { ten:"NhàXe Pro", lic:["xe"], users: Q9_KHO.xe, goc: [], link:"shares_xe" },
+  hd:   { ten:"Xe Hợp Đồng", lic:["hd"], users: Q9_KHO.hd, goc: [], link:"shares_hd" },
+  ga:   { ten:"Gà Nòi QT · Cân Gà Pro · Trại Gà Pro", lic:["ganoi","canga","trai"], users: [],
+          goc: [["ganoi_dongbo","kho"],["ganoi_dongbo","so"],["canga_truc","so"],["canga_truc","cai"],["canga_truc","phieu"],["canga_truc","may"],["traiga","lua"],["traiga","kho"]] }
+};
+const Q35_NHOM = Object.keys(Q35);
+const q35NhomCuaApp = a => Q35_NHOM.find(n => Q35[n].lic.includes(String(a || ""))) || "";
+Object.assign(TEN_VIEC, { don_app_nghi:"Dọn dữ liệu app đã nghỉ (ngoài Sổ Nợ)", nap_app_nghi:"Khôi phục dữ liệu app đã dọn" });
+/* hết hạn quá mốc? → { moi, qua } hoặc null (y hệt dnHetHan nhưng cho đúng các gói của nhóm) */
+function q35HetHan(L, now){
+  if(!L || !L.length) return null;
+  let moi = 0;
+  for(const l of L){
+    if(!l || l.vinhVien === true) return null;
+    const h = hanRules(l.paidUntil);
+    if(h == null) return null;
+    if(h > moi) moi = h;
+  }
+  const qua = Math.floor((now - moi) / 864e5);
+  return qua >= DN.NGAY + 1 ? { moi, qua } : null;
+}
+/* lần mở app nhóm gần nhất theo kho su_dung (0 = chưa biết) */
+function q35MoCuoi(uid, nhom){
+  try{ if(typeof Q34 === "undefined" || !Q34.daNap || Q34.loi) return 0;
+    const apps = nhom === "ga" ? ["ganoi","canga","trai"] : [nhom];
+    return Math.max(0, ...apps.map(a => { const x = Q34.ds[uid + "__" + a]; return x ? q34Ms(x.cuoi) : 0; }));
+  }catch(e){ return 0; }
+}
+function q35Ds(nhom){
+  const G = Q35[nhom], now = Date.now(), toi = (auth.currentUser && auth.currentUser.uid) || "";
+  const theo = {};
+  LIC.forEach(l => { if(l && l.uid && G.lic.includes(String(l.app))) (theo[l.uid] = theo[l.uid] || []).push(l); });
+  const cho = new Set(REQ.filter(r => r && r._uid && rCho(r) && G.lic.includes(String(r._app || ""))).map(r => r._uid));
+  const vuaTra = new Set(PAY.filter(p => { if(!p || !p.uid || !G.lic.includes(String(p.app || ""))) return false;
+    const d = pNgay(p); return !!d && (now - d) < DN.NGAY * 864e5; }).map(p => p.uid));
+  const du = [], giu = [], xong = [], doDang = [];
+  Object.keys(theo).forEach(uid => {
+    if(uid === toi || String(emailCua(uid) || "").toLowerCase() === CFG.admin) return;
+    const a = ACC[uid] || {}, dd = (a.donApp && a.donApp[nhom] && typeof a.donApp[nhom] === "object") ? a.donApp[nhom] : null;
+    const dang = !!(dd && dd.batDau && !dd.xong);
+    const h = q35HetHan(theo[uid], now), mo = q35MoCuoi(uid, nhom);
+    const row = { uid, email: emailCua(uid) || uid, L: theo[uid], dd, dang, moi: h ? h.moi : 0, qua: h ? h.qua : 0, mo };
+    if(!h || cho.has(uid) || vuaTra.has(uid) || (mo && now - mo < DN.NGAY * 864e5)){ if(dang) doDang.push(row); return; }
+    const xl = dd && ngay(dd.xong);
+    if(xl && xl.getTime() >= h.moi){ xong.push(row); return; }
+    if(a.giuDuLieu === true){ (dang ? doDang : giu).push(row); return; }
+    du.push(row);
+  });
+  du.sort((a, b) => (Number(b.dang) - Number(a.dang)) || (b.qua - a.qua));
+  giu.sort((a, b) => b.qua - a.qua);
+  xong.sort((a, b) => (ngay(b.dd && b.dd.xong) || 0) - (ngay(a.dd && a.dd.xong) || 0));
+  return { du, giu, xong, doDang };
+}
+const q35Dem = nhom => { try{ return q35Ds(nhom).du.length; }catch(e){ return 0; } };
+/* đọc toàn bộ kho của nhóm cho 1 tài khoản (đọc lỗi / bộ đệm ⇒ ném lỗi, không sao lưu thiếu rồi xoá) */
+async function q35Doc(uid, nhom){
+  const G = Q35[nhom], kho = {}; let n = 0;
+  for(const c of G.users){ const r = await dnLay("users", uid, c); if(r.length){ kho["users/" + c] = r; n += r.length; } }
+  for(const [g, c] of G.goc){ const r = await dnLay(g, uid, c); if(r.length){ kho[g + "/" + c] = r; n += r.length; } }
+  let link = [];
+  if(G.link){ const s = dnThat(await getDocs(query(collection(fdb, G.link), where("ownerUid", "==", uid)))); link = s.docs.map(d => d.id); }
+  return { kho, n, link };
+}
+async function q35Xoa(uid, nhom, log){
+  const G = Q35[nhom]; let dem = 0;
+  for(const c of G.users) dem += await dnQuet(collection(fdb, "users", uid, c));
+  for(const [g, c] of G.goc) dem += await dnQuet(collection(fdb, g, uid, c));
+  let lk = 0;
+  if(G.link) lk = await dnQuet(query(collection(fdb, G.link), where("ownerUid", "==", uid)));
+  log(`  · Đã xoá ${dem} bản ghi${G.link ? ` · ${lk} link tài xế` : ""}`);
+  return { dem, lk };
+}
+async function q35DonShop(x, nhom, tenFile, log){
+  const uid = x.uid, G = Q35[nhom];
+  log(`• ${x.email}`);
+  if(!navigator.onLine) throw new Error("mất mạng");
+  const sl = dnThat(await getDocs(collection(fdb, "accounts", uid, "lic")));
+  const L = sl.docs.map(d => ({ ...(d.data() || {}), uid, app: d.id })).filter(l => G.lic.includes(String(l.app)));
+  if(!q35HetHan(L, Date.now())) throw new Error("giấy phép vừa đổi — không còn đủ điều kiện, KHÔNG xoá gì");
+  if(!x.dang) await setDoc(doc(fdb, "accounts", uid), { donApp: { [nhom]: { batDau: new Date(), boi: toiLa(), file: tenFile || "", xong: null } } }, { merge: true });
+  const r = await q35Xoa(uid, nhom, log);
+  await setDoc(doc(fdb, "accounts", uid), { donApp: { [nhom]: { xong: new Date(), soBanGhi: r.dem, soLink: r.lk } } }, { merge: true });
+  const ghi = `${G.ten} · ${r.dem} bản ghi${G.link ? ` · ${r.lk} link` : ""} · file ${tenFile || "—"}`;
+  await ghiTK(uid, "don_app_nghi", { ghi });
+  await ghiChung("don_app_nghi", { ghi: `${x.email} · ${ghi}` }, uid);
+  return r;
+}
+
+/* ─────────── Bảng ─────────── */
+function q35Mo(nhom){
+  nhom = Q35[nhom] ? nhom : "cafe";
+  const t = moTam({ tieuDe: "Dọn shop đã nghỉ — app khác", lamMoi: () => q35Ve(t) });
+  t.S = { q35: true, nhom, dang: false, log: "" };
+  q35Ve(t);
+  if(typeof q34Nap === "function" && typeof Q34 !== "undefined" && !Q34.daNap) q34Nap().then(() => { try{ if(TAM.includes(t) && !t.S.dang) q35Ve(t); }catch(e){} });
+  return t;
+}
+function q35GhiLog(t, m){
+  t.S.log += m + "\n";
+  if(!TAM.includes(t)) return;
+  const el = t.than.querySelector(".q35-log");
+  if(el){ el.textContent = t.S.log; el.scrollTop = el.scrollHeight; } else q35Ve(t);
+}
+function q35Ve(t){
+  if(!TAM.includes(t)) return;
+  const S = t.S, G = Q35[S.nhom];
+  let k; try{ k = q35Ds(S.nhom); }catch(e){ console.warn("q35:", e); k = { du:[], giu:[], xong:[], doDang:[] }; }
+  const goi = x => x.L.map(l => tenApp(l.app)).join(", ");
+  const nut = x => S.dang ? "" : `<span style="display:flex;gap:6px;flex:none"><button class="nut nho" data-act="q35-giu" data-uid="${esc(x.uid)}" data-g="1">Giữ</button>`
+    + `<button class="nut nho nguy" data-act="q35-don" data-uid="${esc(x.uid)}">Dọn</button></span>`;
+  t.than.innerHTML = `
+    <div class="loc" style="flex-wrap:wrap;overflow-x:visible">${Q35_NHOM.map(n => `<button data-act="q35-nhom" data-n="${n}" class="${S.nhom === n ? "on" : ""}">${esc(Q35[n].ten)}<i>${q35Dem(n)}</i></button>`).join("")}</div>
+    <div class="bao canh">Khách <b>${esc(G.ten)}</b> có <b>mọi gói hết hạn quá ${DN.NGAY} ngày</b> — không vĩnh viễn, không có đơn gia hạn chờ, không trả tiền và không mở app trong ${DN.NGAY} ngày qua.<br>
+      <b>Dọn</b> = tải file sao lưu về máy bạn, rồi xoá dữ liệu ${esc(G.ten)} của khách đó${G.link ? " (cả link tài xế)" : ""}.<br>
+      <b>Giữ nguyên</b> tài khoản, giấy phép, sổ doanh thu và dữ liệu app khác — khách quay lại vẫn gia hạn được, muốn lấy lại dữ liệu thì bạn bấm Khôi phục từ file.
+      ${S.nhom === "ga" ? "<br>Gà Nòi QTC và Trại QTC của bạn không bao giờ bị đụng." : ""}</div>
+    ${S.log ? `<div class="nhatky q35-log"></div>` : ""}
+    ${k.doDang.length ? mucHtml("Dọn dở — cần xem", k.doDang.length) + `<div class="nhom">${k.doDang.map(x => dongHtml({ ic:"canh", lop:"dong-c",
+        t: esc(x.email), d: esc(`Đang dọn dở nhưng không còn đủ điều kiện (vừa gia hạn / có đơn chờ / mở app lại / đang giữ). Dữ liệu có thể đã mất một phần — khôi phục từ file ${(x.dd && x.dd.file) || "sao lưu"}.`) })).join("")}</div>` : ""}
+    ${mucHtml("Đủ điều kiện dọn", k.du.length)}
+    <div class="nhom">${k.du.length ? k.du.slice(0, 300).map(x => dongHtml({ ic:"khach", lop: x.dang ? "dong-c" : "do-c",
+        t: esc(x.email) + (x.dang ? " " + chip("dọn dở", "canh") : ""),
+        d: esc(`Hết hạn ${x.qua} ngày · ${goi(x)}${x.mo ? ` · mở app lần cuối ${lauRoi(x.mo)}` : ""}`) + (x.dang && x.dd && x.dd.file ? "<br>" + esc("Đã sao lưu: " + x.dd.file) : ""),
+        ph: nut(x) })).join("")
+      : trong("Chưa có khách nào", `Khách ${G.ten} hết hạn quá ${DN.NGAY} ngày sẽ hiện ở đây`)}</div>
+    ${k.du.length > 300 ? `<p class="nho">…và ${k.du.length - 300} khách nữa</p>` : ""}
+    ${k.giu.length ? mucHtml("Đang giữ lại", k.giu.length) + `<div class="nhom">${k.giu.map(x => dongHtml({ ic:"khoa", lop:"la-c",
+        t: esc(x.email), d: esc(`Hết hạn ${x.qua} ngày · không bao giờ bị dọn (giữ cho mọi app)`),
+        ph: S.dang ? "" : `<button class="nut nho" data-act="q35-giu" data-uid="${esc(x.uid)}" data-g="0">Bỏ giữ</button>` })).join("")}</div>` : ""}
+    ${k.xong.length ? `<p class="nho">Đã dọn ${k.xong.length} khách ${esc(G.ten)} · lần gần nhất ${esc(gioVN(k.xong[0].dd && k.xong[0].dd.xong))}.</p>` : ""}`;
+  const lg = t.than.querySelector(".q35-log"); if(lg){ lg.textContent = S.log; lg.scrollTop = lg.scrollHeight; }
+  t.chan.innerHTML = S.dang ? `<button class="nut" disabled>Đang dọn…</button>`
+    : `<button class="nut" data-act="q35-khoi-phuc">${ic("nap")}Khôi phục từ file</button>`
+      + (k.du.length ? `<button class="nut nguy dac" data-act="q35-don-het">Dọn ${Math.min(k.du.length, DN.MOI_LAN)} khách</button>` : "");
+}
+async function q35Chay(t, uids){
+  const S = t.S, nhom = S.nhom, G = Q35[nhom]; if(S.dang) return;
+  if(_dnKhoa) return bao("Đang có một lượt dọn — đợi xong đã", 1);
+  if(!navigator.onLine) return bao("Không có mạng", 1);
+  const lo = q35Ds(nhom).du.filter(x => uids.includes(x.uid)).slice(0, DN.MOI_LAN);
+  if(!lo.length) return bao("Không còn khách nào đủ điều kiện dọn", 1);
+  const tom = lo.slice(0, 8).map(x => `• ${x.email} — hết hạn ${x.qua} ngày${x.dang ? " (dọn dở)" : ""}`).join("\n") + (lo.length > 8 ? `\n• …và ${lo.length - 8} khách nữa` : "");
+  _dnKhoa = true;
+  let dongY = false;
+  try{
+    dongY = await hoi({ tieuDe: `Dọn ${G.ten}: ${lo.length} khách`, nutOk: "Tiếp tục", nguy: true, go: "DON",
+      noiDung: `${tom}\n\nSẽ XOÁ HẲN dữ liệu ${G.ten} của các khách này${G.link ? " (cả link tài xế)" : ""}.\nGiữ nguyên: tài khoản, giấy phép, sổ doanh thu, dữ liệu app khác.\n\nTrước khi xoá, app tải 1 file sao lưu về máy bạn và hỏi lại.\nGõ DON để tiếp tục.` });
+  }finally{ if(!dongY) _dnKhoa = false; }
+  if(!dongY) return;
+  const log = m => { try{ q35GhiLog(t, m); }catch(e){ console.warn(e); } };
+  let xong = 0, hong = 0, bg = 0, lk = 0, daXoa = false;
+  try{
+    S.dang = true; S.log = ""; try{ q35Ve(t); }catch(e){}
+    log("▶ Làm mới số liệu từ máy chủ…");
+    await napDuLieu();
+    const moi = q35Ds(nhom).du;
+    const ds = lo.map(y => moi.find(x => x.uid === y.uid)).filter(Boolean);
+    const bo = lo.filter(y => !moi.some(x => x.uid === y.uid));
+    if(bo.length) log(`  ⚠️ Bỏ qua ${bo.length} khách vì không còn đủ điều kiện: ${bo.map(x => x.email).join(", ")}`);
+    if(!ds.length){ log("Không còn khách nào để dọn — chưa xoá gì."); return; }
+    let tenFile = "";
+    const canSL = ds.filter(x => !x.dang);
+    if(canSL.length){
+      log(`▶ BƯỚC 1 — Sao lưu ${canSL.length} khách`);
+      const goi = [];
+      for(const x of canSL){
+        const r = await q35Doc(x.uid, nhom);
+        const kho = {}; Object.keys(r.kho).forEach(p => { kho[p] = r.kho[p].map(o => ({ id: o.id, d: q9Tron(o.d) })); });
+        goi.push({ uid: x.uid, email: x.email, hetHanNgay: x.qua, soBanGhi: r.n, soLink: r.link.length, kho });
+        log(`  ✓ ${x.email}: ${r.n} bản ghi${G.link ? ` · ${r.link.length} link tài xế` : ""}`);
+      }
+      const n = new Date();
+      tenFile = `DonApp-${nhom}-${hnay()}-${pad2(n.getHours())}${pad2(n.getMinutes())}-${goi.length}khach.json`;
+      taiFile({ app: "app-don-nghi", version: 1, nhom, tenNhom: G.ten, exportedAt: n.toISOString(), boi: toiLa(), mocNgay: DN.NGAY, shops: goi }, tenFile);
+      log(`▶ BƯỚC 2 — Đã tải file sao lưu: ${tenFile}`);
+      if(!(await hoi({ tieuDe: "Kiểm tra file sao lưu", nutOk: "Xoá dữ liệu", nguy: true,
+          noiDung: `App vừa tải về máy: ${tenFile}\n\nMở thư mục Tải về (Download) xem đã có file này chưa. CÓ RỒI mới bấm Xoá dữ liệu.\nChưa thấy thì bấm Huỷ — chưa có gì bị xoá.` }))){
+        log("⛔ Đã dừng — CHƯA xoá gì."); return;
+      }
+    }
+    log(`▶ BƯỚC 3 — Xoá dữ liệu ${ds.length} khách`);
+    for(const x of ds){
+      daXoa = true;
+      try{ const r = await q35DonShop(x, nhom, x.dang ? ((x.dd && x.dd.file) || "") : tenFile, log); xong++; bg += r.dem; lk += r.lk; }
+      catch(e){ hong++; log(`  ❌ ${x.email}: ${dnLoi(e)}`); if(!navigator.onLine){ log("⛔ Dừng: mất mạng."); break; } }
+    }
+    log(`\n${hong ? "⚠️" : "✅"} Xong ${xong}/${ds.length} khách · ${bg} bản ghi${G.link ? ` · ${lk} link` : ""}${hong ? ` · ${hong} khách chưa xong (bấm Dọn lại để làm tiếp)` : ""}`);
+    bao(hong ? `Dọn xong ${xong} khách, ${hong} khách chưa xong` : `Đã dọn ${xong} khách`, hong > 0);
+  }catch(e){
+    log(`\n❌ Dừng: ${dnLoi(e)}${daXoa ? "" : " — chưa xoá gì"}`);
+    bao("Dọn lỗi: " + dnLoi(e), 1);
+  }finally{
+    S.dang = false; _dnKhoa = false;
+    if(daXoa){ try{ await napDuLieu(); veTatCa(); }catch(e){} }
+    try{ if(TAM.includes(t)) q35Ve(t); }catch(e){ console.warn(e); }
+  }
+}
+async function q35Giu(b){
+  const uid = b.dataset.uid, giu = b.dataset.g === "1"; if(!uid) return;
+  const t = tamCua(b), mail = emailCua(uid) || uid;
+  if(giu && !(await hoi({ tieuDe: "Giữ lại dữ liệu", nutOk: "Giữ lại",
+      noiDung: `${mail}\n\nDữ liệu khách này sẽ KHÔNG BAO GIỜ bị dọn ở MỌI app (cả Sổ Nợ), dù hết hạn bao lâu. Bỏ giữ lúc nào cũng được.` }))) return;
+  let ok = false;
+  await chay(b, async () => {
+    await setDoc(doc(fdb, "accounts", uid), { giuDuLieu: !!giu }, { merge: true });
+    (ACC[uid] = ACC[uid] || {}).giuDuLieu = !!giu; ok = true;
+    await ghiTK(uid, giu ? "giu_du_lieu" : "bo_giu_du_lieu");
+    await ghiChung(giu ? "giu_du_lieu" : "bo_giu_du_lieu", { ghi: mail }, uid);
+  }, "Đang lưu…");
+  if(!ok) return;
+  bao(giu ? "Đã giữ lại — khách này không bao giờ bị dọn" : "Đã bỏ giữ");
+  if(t && TAM.includes(t)) q35Ve(t);
+}
+/* ─────────── Khôi phục từ file "app-don-nghi" ─────────── */
+const Q35_THOI = new Set(["ganoi_dongbo", "canga_truc", "traiga"]);   /* kho đồng bộ: đặt t = giờ máy chủ để máy khách nhận ngay */
+function q35DuongHop(nhom, uid, p){
+  const G = Q35[nhom], [a, c] = String(p).split("/");
+  if(a === "users" && G.users.includes(c)) return ["users", uid, c];
+  if(G.goc.some(([g, k]) => g === a && k === c)) return [a, uid, c];
+  return null;
+}
+async function q35Nap(x, nhom, log){
+  let bt = writeBatch(fdb), so = 0, dem = 0, bo = 0;
+  const day = async () => { if(so){ await bt.commit(); bt = writeBatch(fdb); so = 0; } };
+  for(const p of Object.keys(x.kho || {})){
+    const duong = q35DuongHop(nhom, x.uid, p);
+    if(!duong){ bo += (x.kho[p] || []).length; continue; }
+    for(const r of (x.kho[p] || [])){
+      if(!r || typeof r.id !== "string" || !Q25_ID.test(r.id) || !r.d || typeof r.d !== "object" || Array.isArray(r.d)){ bo++; continue; }
+      const d = q9HoiSinh(r.d);
+      if(Q35_THOI.has(duong[0]) && "t" in d) d.t = serverTimestamp();
+      bt.set(doc(fdb, ...duong, r.id), d, { merge: true }); so++; dem++;
+      if(so >= CDL_LO) await day();
+    }
+  }
+  await day();
+  await setDoc(doc(fdb, "accounts", x.uid), { donApp: { [nhom]: { napLai: new Date() } } }, { merge: true });
+  await ghiTK(x.uid, "nap_app_nghi", { ghi: `${Q35[nhom].ten} · ${dem} bản ghi` });
+  await ghiChung("nap_app_nghi", { ghi: `${x.email || x.uid} · ${Q35[nhom].ten} · ${dem} bản ghi` }, x.uid);
+  log && log(`✓ Đã nạp lại ${dem} bản ghi${bo ? ` · bỏ ${bo} dòng lạ` : ""}`);
+  return { dem, bo };
+}
+function q35ChonFile(){
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".json,application/json"; inp.style.display = "none";
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; inp.remove(); if(!f) return;
+    let obj = null;
+    try{ obj = JSON.parse(await f.text()); }catch(e){ return bao("File hỏng hoặc không phải .json", 1); }
+    q35MoKhoiPhuc(obj, f.name);
+  };
+  document.body.appendChild(inp); inp.click();
+}
+function q35MoKhoiPhuc(obj, ten){
+  if(!(obj && obj.app === "app-don-nghi" && Q35[obj.nhom] && Array.isArray(obj.shops))) return bao("Không phải file sao lưu của Dọn shop đã nghỉ — app khác", 1);
+  const ds = obj.shops.filter(x => x && typeof x.uid === "string" && x.uid && x.kho && typeof x.kho === "object");
+  if(!ds.length) return bao("File không có khách nào", 1);
+  const t = moTam({ tieuDe: "Khôi phục khách nào?" });
+  t.S = { q35kp: ds, q35nhom: obj.nhom, q35ten: ten };
+  t.than.innerHTML = `<p class="nho">File ${esc(ten)} · ${esc(Q35[obj.nhom].ten)} · ${ds.length} khách. Chọn khách cần nạp lại dữ liệu:</p>
+    <div class="nhom">${ds.map((x, i) => dongHtml({ the: "button", act: "q35-kp-chon", data: `data-i="${i}"`, ic: "khach",
+      t: esc(x.email || x.uid), d: esc(`${num(x.soBanGhi)} bản ghi`), mui: true })).join("")}</div>`;
+  return t;
+}
+async function q35KpChon(b){
+  const t = tamCua(b), x = t && t.S && t.S.q35kp ? t.S.q35kp[Number(b.dataset.i)] : null; if(!x) return;
+  const nhom = t.S.q35nhom, G = Q35[nhom];
+  if(!(await hoi({ tieuDe: "Nạp lại dữ liệu", nutOk: "Nạp lại",
+      noiDung: `${x.email || x.uid}\n${G.ten} · ${num(x.soBanGhi)} bản ghi từ file ${t.S.q35ten}\n\nGhi lại vào đúng tài khoản này. Bản ghi trùng mã thì lấy theo file. Không đụng app khác.${G.link ? "\nLink tài xế cũ không khôi phục được — chủ xe gửi link mới cho tài xế." : ""}` }))) return;
+  await chay(b, async () => { const r = await q35Nap(x, nhom); bao(`Đã nạp lại ${r.dem} bản ghi ${G.ten}`); }, "Đang nạp…");
+}
+Object.assign(ACT, {
+  "q35-mo": b => q35Mo((b && b.dataset && b.dataset.n) || "cafe"),
+  "q35-nhom": b => { const t = tamCua(b); if(!t || !t.S || !t.S.q35 || t.S.dang) return; t.S.nhom = b.dataset.n; t.S.log = ""; q35Ve(t); },
+  "q35-don": b => { const t = tamCua(b); if(t && t.S && t.S.q35) return q35Chay(t, [b.dataset.uid]); },
+  "q35-don-het": b => { const t = tamCua(b); if(t && t.S && t.S.q35) return q35Chay(t, q35Ds(t.S.nhom).du.map(x => x.uid)); },
+  "q35-giu": b => q35Giu(b),
+  "q35-khoi-phuc": () => q35ChonFile(),
+  "q35-kp-chon": b => q35KpChon(b)
+});
+/* Cài đặt: dòng ngay dưới "Dọn shop đã nghỉ" (Sổ Nợ) */
+try{
+  const _q35VeCD = veCaiDat;
+  veCaiDat = function(){
+    _q35VeCD.apply(this, arguments);
+    try{
+      const nut = $('#v-caidat [data-act="mo-don-nghi"]'); if(!nut || $('#v-caidat [data-act="q35-mo"]')) return;
+      const n = Q35_NHOM.reduce((s, k) => s + q35Dem(k), 0);
+      const d = document.createElement("div");
+      d.innerHTML = dongHtml({ the: "button", act: "q35-mo", ic: "taive", lop: n ? "do-c" : "", t: "Dọn shop đã nghỉ — app khác",
+        d: `${n} khách Cafe · TrọSafe · NhàXe · Xe HĐ · Gà Nòi/Cân Gà/Trại hết hạn quá ${DN.NGAY} ngày — sao lưu về máy rồi xoá`, mui: true });
+      nut.parentNode.insertBefore(d.firstElementChild, nut.nextSibling);
+    }catch(e){ console.warn("[5.6.52] dòng Cài đặt:", e); }
+  };
+}catch(e){ console.warn("[5.6.52] móc Cài đặt:", e); }
+/* Tấm từng app (Kiểm soát từng app): dòng dọn shop nghỉ của app đó */
+try{
+  const _q35Ve = q32Ve;
+  q32Ve = function(t){
+    _q35Ve.apply(this, arguments);
+    try{
+      if(!t || !t.S || t.S.xem !== "ds") return;
+      const nhom = t.S.ma === "sono" ? "" : q35NhomCuaApp(t.S.ma);
+      const nh = t.than.querySelector(".nhom"); if(!nh || nh.querySelector('[data-act="q35-mo"],[data-act="mo-don-nghi"]')) return;
+      const n = nhom ? q35Dem(nhom) : (t.S.ma === "sono" ? dnDem() : 0);
+      if(!nhom && t.S.ma !== "sono") return;
+      const d = document.createElement("div");
+      d.innerHTML = dongHtml({ the: "button", act: nhom ? "q35-mo" : "mo-don-nghi", data: nhom ? `data-n="${nhom}"` : "", ic: "taive", lop: n ? "do-c" : "",
+        t: `🧹 Dọn khách đã nghỉ${n ? ` (${n})` : ""}`, d: `Khách hết hạn quá ${DN.NGAY} ngày — sao lưu về máy rồi xoá dữ liệu app này`, mui: true });
+      nh.appendChild(d.firstElementChild);
+    }catch(e){ console.warn("[5.6.52] dòng dọn trong tấm app:", e); }
+  };
+}catch(e){ console.warn("[5.6.52] móc tấm app:", e); }
+/* trợ lý giám đốc */
+function q35TraLoi(goc){
+  let so = ""; try{ so = Q35_NHOM.map(n => `${Q35[n].ten}: ${q35Dem(n)}`).join(" · "); }catch(e){}
+  return { q: goc, ds: [], nut: [{ act: "q35-mo", chu: "🧹 Mở Dọn shop đã nghỉ — app khác", data: 'data-n="cafe"' }, { act: "mo-don-nghi", chu: "Dọn Sổ Nợ" }],
+    t: "Dọn shop đã nghỉ — các app ngoài Sổ Nợ (bản 5.6.52):\n"
+    + "• Cài đặt → “Dọn shop đã nghỉ — app khác” (ngay dưới Dọn shop đã nghỉ của Sổ Nợ), hoặc tấm từng app → “🧹 Dọn khách đã nghỉ”.\n"
+    + "• 5 nhóm: Quản Lý Cafe · TrọSafe · NhàXe Pro · Xe Hợp Đồng · Gà Nòi QT + Cân Gà Pro + Trại Gà Pro (3 app gà dùng chung kho nên dọn chung). Gà Nòi QTC / Trại QTC của bạn không bao giờ bị đụng.\n"
+    + `• Đủ điều kiện: mọi gói của nhóm hết hạn quá ${DN.NGAY} ngày, không vĩnh viễn, không đơn chờ, không trả tiền và không mở app trong ${DN.NGAY} ngày, chưa bấm Giữ.\n`
+    + "• Dọn = tải file sao lưu về máy → bạn xác nhận đã có file → đọc lại giấy phép trên máy chủ → xoá dữ liệu app đó (NhàXe / Xe HĐ xoá cả link tài xế). Tài khoản, giấy phép, sổ doanh thu, dữ liệu app khác giữ nguyên.\n"
+    + "• Khách quay lại muốn lấy dữ liệu: bấm “Khôi phục từ file”, chọn file DonApp-…json, chọn khách.\n"
+    + "• “Giữ” = khách đó không bao giờ bị dọn ở mọi app (cả Sổ Nợ).\n"
+    + (so ? "• Đang đủ điều kiện: " + so : "") };
+}
+try{
+  const _q35Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        if(/\b(5\.6\.52|dn2|don (shop|khach|du lieu)( da)? nghi|shop (da )?nghi|khach (da )?nghi|xoa du lieu (khach|shop) (cu|nghi)|don dep du lieu|khoi phuc (du lieu )?(da )?don)\b/.test(n) && /\b(cafe|tro|xe|hop dong|ga|can|trai|app khac|cac app|5\.6\.52|dn2)\b/.test(n)) return q35TraLoi(goc);
+      }
+    }catch(e){ console.warn("[5.6.52] trợ lý:", e); }
+    return _q35Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.52] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Dọn dữ liệu khách Cafe đã nghỉ thế nào?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.52] dọn shop nghỉ app khác ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
