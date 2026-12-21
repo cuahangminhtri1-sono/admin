@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.58"
+  ver:"5.6.59"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -1029,8 +1029,7 @@ function donCho(){
                    .sort((a,b) => pNgay(b) - pNgay(a))[0];
     if(vua) co.push({ lop:"xau", t:`Đã thu gói này ${lauRoi(pNgay(vua))} (${tienD(pTien(vua))}) — coi chừng duyệt 2 lần` });
     if(!PAY.some(p => p.uid === uid && pTien(p) > 0)) co.push({ lop:"ngoc", t:"Khách trả tiền lần đầu" });
-    const rf = REF[uid];
-    if(m >= 12 && rf && rf.referredByUid && rf.appJoined === app) co.push({ lop:"ngoc", t:"Duyệt xong tự thưởng 1 tháng cho người giới thiệu" });
+    /* [5.6.59] không còn tự thưởng 1 tháng cho người giới thiệu — hoa hồng trả bằng tiền (Cài đặt → 💰) */
     const d = rNgay(r), cho = d ? -soNgay(d) : null;
     if(cho != null && cho >= 2) co.push({ lop:"canh", t:`Đã chờ ${cho} ngày` });
     if(ck) co.unshift({ lop:"ok", t:`💸 Khách báo ĐÃ chuyển khoản${ngay(ck.luc) ? " " + lauRoi(ck.luc) : ""}` });
@@ -1154,23 +1153,7 @@ function radar(){
     "Một ngày có từ 5 tài khoản mới mở dùng thử là dấu hiệu lập nick ăn dùng thử. Có thể tắt Cho dùng thử trong Cài đặt.",
     ngayDong.map(k => ({ t:`Ngày ${ngayVN(new Date(k+"T12:00"))}`, d:`${thuMoi[k].size} tài khoản mở dùng thử` })), "cong-tac");
 
-  /* Giới thiệu bạn bè: vòng tròn, gắn muộn, người giới thiệu ma, giới thiệu hàng loạt */
-  const refRows = Object.entries(REF).filter(([u,x]) => x && x.referredByUid).map(([u,x]) => {
-    const tRef = ngay(x.createdAt) || ngay(x.updatedAt);
-    const tAcc = ngay((ACC[u]||{}).createdAt) || ngay((SGN[u]||{}).createdAt) || ngay((SGN[u]||{}).at);
-    return { u, x, cach: (tRef && tAcc) ? Math.round((tRef - tAcc) / 864e5) : null };
-  });
-  const demRef = {}; refRows.forEach(r => { demRef[r.x.referredByUid] = (demRef[r.x.referredByUid] || 0) + 1; });
-  const nghiRef = refRows.map(r => {
-    const g = r.x.referredByUid, co = [];
-    if(REF[g] && REF[g].referredByUid === r.u) co.push("hai bên giới thiệu nhau");
-    if(r.cach != null && r.cach > 7) co.push(`gắn người giới thiệu sau ${r.cach} ngày`);
-    if(!ACC[g] && !LIC.some(l => l.uid === g)) co.push("người giới thiệu không phải tài khoản thật");
-    if(demRef[g] >= 5) co.push(`người này đã giới thiệu ${demRef[g]} khách`);
-    return co.length ? { uid:r.u, t: emailCua(r.u) || r.u, d:`giới thiệu bởi ${emailCua(g) || g} · ${co.join(" · ")}` } : null;
-  }).filter(Boolean);
-  them("vua","gioiThieu","Giới thiệu bạn bè đáng ngờ",
-    "Thưởng chỉ trả khi bạn bè mua trọn gói 12 tháng, nhưng nên soát các ca lạ. Bật “Khoá gắn người giới thiệu muộn” trong Cài đặt để chặn từ gốc.", nghiRef, "cong-tac");
+  /* [5.6.59] bỏ radar "Giới thiệu bạn bè đáng ngờ" — không còn tặng tháng */
 
   const cu = Object.entries(ACC).filter(([u,a]) => a.migrated !== true && (ngay(a.paidUntil) || ngay(a.posUntil) || a.posActive === true))
     .map(([u,a]) => ({ uid:u, t:emailCua(u)||u, d:`Hạn đời cũ ${a.paidUntil ? ngayVN(a.paidUntil) : ""}${a.posUntil ? " · POS "+ngayVN(a.posUntil) : ""}${a.posActive===true ? " · POS vĩnh viễn" : ""}` }));
@@ -1220,65 +1203,7 @@ function radar(){
 }
 const radarNang = () => radar().filter(x => x.muc === "nang" && x.items.length);
 
-/* ══════════ GIỚI THIỆU BẠN BÈ — thưởng 1 tháng, chống cộng 2 lần bằng reflog ══════════
-   Chép đúng lõi module cũ: transaction đọc referrals → reflog (đã thưởng thì dừng) → nối hạn. */
-const THANG_THUONG = 1, GOI_TOI_THIEU = 12;
-async function thuong(referredUid){
-  try{
-    return await runTransaction(fdb, async tx => {
-      const rSnap = await tx.get(doc(fdb,"referrals",referredUid));
-      if(!rSnap.exists()) return "no-referral";
-      const rd = rSnap.data() || {}, referrer = rd.referredByUid, app = rd.appJoined;
-      if(!referrer) return "no-referrer";
-      if(!app) return "no-app";
-      const logRef = doc(fdb,"accounts",referrer,"reflog",referredUid);
-      if((await tx.get(logRef)).exists()) return "already";
-      const licRef = doc(fdb,"accounts",referrer,"lic",app);
-      const licSnap = await tx.get(licRef);
-      const now = new Date();
-      if(licSnap.exists()){
-        const L = licSnap.data() || {};
-        if(L.vinhVien === true && !L.paidUntil){
-          tx.set(logRef, { app, months:THANG_THUONG, referredUid, referredEmail:(rd.email||""), referrerUid:referrer, note:"referrer_vinhvien", at:new Date() });
-          return "ok";
-        }
-        const pud = ngay(L.paidUntil);
-        const base = (pud && pud > now) ? pud : now;
-        tx.set(licRef, { paidUntil: themThang(base, THANG_THUONG),
-          lichSu: arrayUnion({ at:new Date(), boi:toiLa(), viec:"thuong_gioi_thieu", ghi:"giới thiệu "+(rd.email||referredUid) }) }, { merge:true });
-      } else {
-        tx.set(licRef, { app, paidUntil: themThang(now, THANG_THUONG), active:true, trial:false, vinhVien:false, trialUsed:true,
-          lichSu: arrayUnion({ at:new Date(), boi:toiLa(), viec:"thuong_gioi_thieu", ghi:"giới thiệu "+(rd.email||referredUid) }) });
-      }
-      tx.set(logRef, { app, months:THANG_THUONG, referredUid, referredEmail:(rd.email||""), referrerUid:referrer, at:new Date() });
-      return "ok";
-    });
-  }catch(e){ return "err:" + maLoi(e); }
-}
-async function thuongNeuDu(uid, app, months){
-  if(!(months >= GOI_TOI_THIEU)) return "skip";
-  const rd = REF[uid]; if(!rd || !rd.referredByUid || rd.appJoined !== app) return "skip";
-  const kq = await thuong(uid);
-  if(kq === "ok") bao(`🎁 Đã cộng ${THANG_THUONG} tháng cho người giới thiệu của ${rd.email || emailCua(uid) || uid}`);
-  return kq;
-}
-/* Quét khi mở app: đơn 12 tháng đủ điều kiện mà chưa thưởng thì thưởng (chạy lại vô hại) */
-async function quetThuong(){
-  const ds = new Set();
-  /* [3.7] Chỉ tính khoản 12 tháng CÒN TIỀN THẬT: dòng thu > 0 và chưa bị dòng điều chỉnh âm trừ hết (hoàn tiền).
-     Bản cũ thưởng cả khoản đã hoàn tiền ⇒ người giới thiệu được 1 tháng miễn phí từ một khoản mình đã trả lại. */
-  const bu = {};
-  PAY.forEach(p => { const m = p.dieuChinh ? /^Điều chỉnh dòng ([^\s:]+):/.exec(String(p.ghiChu || "")) : null; if(m) bu[m[1]] = (bu[m[1]] || 0) + pTien(p); });
-  PAY.forEach(p => { if(p.dieuChinh || pThang(p) < GOI_TOI_THIEU || !p.uid || !p.app || !(pTien(p) + (bu[p.id] || 0) > 0)) return;
-    const rd = REF[p.uid]; if(rd && rd.referredByUid && rd.appJoined === p.app) ds.add(p.uid); });
-  /* [5.6.4] Người đã được tính thưởng (máy chủ báo "ok" / "already") thì lần mở sau KHÔNG chạy lại giao dịch
-     — mỗi lần chạy tốn 2–3 lượt đọc, cứ mở app là chạy cho TẤT CẢ người được giới thiệu. thuong() vẫn tự chống thưởng trùng. */
-  let xong = {}; try{ xong = JSON.parse(localStorage.getItem("qt_thuong_xong") || "{}") || {}; }catch(e){ xong = {}; }
-  let co = 0;
-  for(const u of ds){ if(xong[u]) continue; const kq = await thuong(u); if(kq === "ok") co++; if(kq === "ok" || kq === "already") xong[u] = 1; }
-  try{ localStorage.setItem("qt_thuong_xong", JSON.stringify(xong)); }catch(e){}
-  return co;
-}
+/* [5.6.59] đã bỏ khối thưởng 1 tháng cho người giới thiệu (thuong · thuongNeuDu · quetThuong) — hoa hồng trả bằng tiền ở 💰 */
 
 /* ══════════════════════════ GHI DỮ LIỆU ══════════════════════════
    Mọi thao tác đụng tiền / giấy phép đều để lại dấu vết:
@@ -1350,7 +1275,7 @@ async function capHan({ uid, app, thang, soTien, qty, hanMoi, ghiChu, r, vanTay,
     else if(r && r._cu) tx.set(doc(fdb,"accounts",r._uid), { posRequested:false }, { merge:true });
   });
   /* [3.3] Chỉ thưởng người giới thiệu khi CÓ thu tiền: cấp 12 tháng 0đ (tặng / đền bù) không phải bạn bè trả gói năm */
-  if(thang >= GOI_TOI_THIEU && soTien > 0) await thuongNeuDu(uid, app, thang);
+  /* [5.6.59] bỏ: if(thang >= GOI_TOI_THIEU && soTien > 0) await thuongNeuDu(uid, app, thang); — không tặng tháng cho người giới thiệu nữa */
 }
 async function datVinhVien(uid, app, r, qty){
   const cn = laCN(app);
@@ -1927,7 +1852,7 @@ function veTien(giuTim){
         ph:`<span class="ti so">${tien(v.t)}</span>` })).join("") : trong("Tháng này chưa có dòng thu nào","")}</div>
     ${top.length ? mucHtml("Khách trả nhiều nhất") + `<div class="nhom">${top.map((k,i) => dongHtml({ the:"button", act:"mo-khach", data:`data-uid="${esc(k.uid)}"`,
         t:esc(k.email || k.uid), d:`${k.pay.length} lần trả · ${esc(tomTat(k))}`, ph:`<span class="ti so vao">${tien(k.tongTra)}</span>` })).join("")}</div>` : ""}
-    ${mucHtml("Sổ thu", `${PAY.length} dòng`, `<button class="lk" data-act="xuat-csv">Xuất CSV</button>`)}
+    ${mucHtml("Sổ thu", `${PAY.length} dòng`, `<button class="lk" data-act="xuat-csv">Tải file Excel</button>`)}
     <div class="tim">${ic("tim")}<input id="timThu" placeholder="Tìm email, mã tài khoản, ghi chú" value="${esc(TIM_THU)}" autocomplete="off"></div>
     <div class="loc">${["", ...new Set(PAY.map(p => p.app).filter(Boolean))].map(a => `<button data-act="loc-thu" data-a="${esc(a)}" class="${a === LOC_THU ? "on" : ""}">${esc(a ? tenApp(a) : "Tất cả")}</button>`).join("")}</div>
     <div class="nhom" id="dsThu">${dsHtml}</div>`;
@@ -1983,7 +1908,7 @@ function veRadar(){
       ${dongHtml({ the:"button", act:"quet-nv", ic:"khach", t:"Máy nhân viên", d: tomQuet("nv","Liên kết máy nhân viên bất thường — dấu hiệu chiếm tài khoản khách"), mui:true })}
       ${dongHtml({ the:"button", act:"quet-ban", ic:"may", t:"Phiên bản app trên máy khách", d: tomQuet("ban","Máy nào chạy bản cũ — bật thanh cập nhật hàng loạt"), mui:true })}
     </div>
-    ${mucHtml("Lỗi app", `${chuaTong} chưa xử lý`, `<button class="lk" data-act="xoa-loi">Xoá log đã xử lý</button>`)}
+    ${mucHtml("Lỗi app", `${chuaTong} chưa xử lý`, `<button class="lk" data-act="xoa-loi">Xoá các lỗi đã xử lý</button>`)}
     <div class="loc"><button data-act="loc-loi" data-k="chua" class="${LOC_LOI === "chua" ? "on" : ""}">Chưa xử lý</button><button data-act="loc-loi" data-k="tat" class="${LOC_LOI === "tat" ? "on" : ""}">Tất cả</button></div>
     <div class="nhom">${hien.length ? hien.slice(0,80).map(g => dongHtml({ the:"button", act:"mo-loi", data:`data-k="${esc(g.key)}"`,
         ic:"loi", lop: g.chua ? "do-c" : "la-c", t:`<span class="loi-msg">${esc(g.msg)}</span>`,
@@ -2000,7 +1925,6 @@ const CONG_TAC = [
   ["cnChung","Gói chi nhánh chung cho mọi ngành","Bật: 1 suất sono_cn dùng được ở cả 5 ngành. Tắt: mỗi ngành phải mua đúng gói chi nhánh của ngành đó.", v => v === true, false],
   ["choThu","Cho dùng thử miễn phí","Tắt khi có người lập nick hàng loạt ăn dùng thử. Người đang thử dở không bị ảnh hưởng. Số ngày thử đặt trong Bảng giá.", v => v !== false, false],
   ["choLog","Nhận nhật ký lỗi từ máy khách","Tắt khi bị bơm rác cho tốn tiền Firestore. Tắt chỉ mất log, app khách vẫn chạy.", v => v !== false, false],
-  ["enforceRef","Khoá gắn người giới thiệu muộn","Bật: chỉ gắn người giới thiệu được lúc tạo tài khoản, chặn mở nick rồi gắn ngược để ăn hoa hồng.", v => v === true, true],
   ["chanBiDanh","Chặn dùng thử bằng email bí danh","Email có dấu + (ten+1@gmail.com…) về chung hộp thư với email gốc: không cho mở dùng thử (mọi app: Sổ Nợ + Bán hàng, Cafe, TrọSafe, NhàXe, Xe HĐ, Cân Gà Pro, Gà Nòi QT) — vẫn mua gói bình thường.", v => v !== false, true],
   ["chanChuKyCu","Chặn chữ ký kiểu cũ (ảnh nhúng)","Chữ ký nay nằm ở kho ảnh. Chặn kiểu nhúng thẳng tới 950KB mỗi chữ ký để kẻ phá không bơm rác vào link nợ công khai cho tốn tiền Firestore.", v => v !== false, true],
   ["thu1May","Mỗi máy chỉ dùng thử 1 tài khoản","Điện thoại đã có tài khoản chủ shop khác đăng nhập thì tài khoản mới KHÔNG tự mở dùng thử ở mọi app — Sổ Nợ, Cân Gà Pro, Gà Nòi QT, Cafe, TrọSafe, NhàXe, Xe HĐ (app báo đăng nhập lại tài khoản cũ hoặc gọi mua gói). Chặn đổi email ăn dùng thử trên cùng máy.", v => v !== false, true],
@@ -2015,9 +1939,9 @@ function veCaiDat(){
     <div class="nhom">${CONG_TAC.map(([k,t,d,doc_,anToan]) => { const on = doc_(CFGDB[k]);
       return `<div class="cong"><div class="gi"><div class="t">${esc(k === "choThu" ? `${t} ${ngayThu()} ngày` : t)}${anToan && !on ? " " + chip("đang hở","xau") : ""}</div><div class="d">${esc(d)}</div></div>
         <button class="gat ${on ? "on" : ""}" role="switch" aria-checked="${on}" aria-label="${esc(t)}" data-act="cong-tac" data-k="${k}"></button></div>`; }).join("")}
-      <div class="cong"><div class="gi"><div class="t">Chặn nạp file sao lưu đời cũ</div><div class="d">Bật: file sao lưu bản cũ (không ghi tài khoản chủ) KHÔNG nạp được nữa vì không xác minh được file của ai. Khách giữ file cũ thì đăng nhập tài khoản cũ, xuất lại file mới là xong.</div></div>
+      <div class="cong"><div class="gi"><div class="t">Chặn nạp file sao lưu đời cũ</div><div class="d">Bật: file sao lưu kiểu cũ (không ghi tên chủ) không nạp được nữa. Khách có file cũ thì đăng nhập tài khoản cũ, tải lại file mới.</div></div>
         <button class="gat ${BILL.chanFileCu === true ? "on" : ""}" role="switch" aria-checked="${BILL.chanFileCu === true}" aria-label="Chặn nạp file sao lưu đời cũ" data-act="chan-file-cu"></button></div></div>
-    <p class="nho" style="margin:8px 2px 0">Bật thu phí chi nhánh / gói ngành, hoặc tắt gói chi nhánh chung: app tự quét trước; shop nào sẽ bị chặn thì được <b>ân hạn có hạn chót</b> (kèm tin nhắn vào app) thay vì chặn ngay hay miễn trừ mãi. Máy chủ coi <b>ô trống là đang thu tiền</b> — chỉ khi bạn tắt hẳn mới chạy miễn phí.</p>
+    <p class="nho" style="margin:8px 2px 0">Khi bật thu phí chi nhánh hay gói ngành, shop nào sắp bị chặn sẽ được <b>cho thêm vài ngày</b> và nhắn báo trong app, không bị chặn ngay.</p>
     ${mucHtml("Bán hàng & chăm khách")}
     <div class="nhom">
       ${dongHtml({ the:"button", act:"mo-bang-gia", ic:"tien", t:"Bảng giá · khuyến mãi · dùng thử · hotline", d: esc(bank || "Chưa cấu hình tài khoản nhận tiền") + ` · Sổ Nợ ${tienD(giaApp("sono"))}/tháng · thử ${ngayThu()} ngày · ${esc(Object.keys(KM_GIA_HAN).length ? Object.entries(KM_GIA_HAN).map(([m,g]) => `mua ${m} tặng ${g}`).join(", ") : "không khuyến mãi")} · ☎ ${esc(hotTxt())}`, mui:true })}
@@ -2034,7 +1958,7 @@ function veCaiDat(){
       ${dongHtml({ the:"button", act:"doi-mk-admin", ic:"chia", t:"Đổi mật khẩu quản trị", d: esc(toiLa()), mui:true })}
     </div>
     <div style="margin-top:18px"><button class="nut nguy rong" data-act="dang-xuat">${ic("thoat")}Đăng xuất</button></div>
-    <p class="nho" style="text-align:center;margin-top:14px">Sổ doanh thu ${CFG.ver} · tải lúc ${gioVN(new Date(LUC_NAP || Date.now()))}</p>`;
+    <p class="nho" style="text-align:center;margin-top:14px">Quản Trị bản ${CFG.ver} · số liệu tải lúc ${gioVN(new Date(LUC_NAP || Date.now()))}</p>`;
 }
 
 /* ─────────── ĐIỀU PHỐI ─────────── */
@@ -2188,7 +2112,7 @@ function hoCuaHang(S, k){
       ph: chip(x.chan ? "Đang bị chặn" : x.lau ? "Đang dùng chùa" : (x.cnAH || x.ngAH) ? "Ân hạn" : "Hợp lệ", x.chan ? "xau" : (x.lau || x.cnAH || x.ngAH) ? "canh" : "ok") })).join("")}</div>
     ${L.some(x => x.lau) ? `<div class="bao canh">Có cửa hàng đang chạy mà chưa trả tiền vì công tắc thu phí đang tắt. Cấp suất / gói ngành, hoặc miễn trừ nếu là khách cũ, rồi bật công tắc.</div>` : ""}
     <div class="nhom" style="margin-top:10px">
-      <div class="cong"><div class="gi"><div class="t">Miễn trừ thu phí chi nhánh</div><div class="d">Cả tài khoản không bị đòi suất chi nhánh (dành cho khách cũ). Chỉ admin bật được.</div></div>
+      <div class="cong"><div class="gi"><div class="t">Miễn trừ thu phí chi nhánh</div><div class="d">Cả tài khoản không bị đòi suất chi nhánh (dành cho khách cũ). Chỉ anh bật được.</div></div>
         <button class="gat nguy ${acc.cnMienTru === true ? "on" : ""}" role="switch" aria-checked="${acc.cnMienTru === true}" data-act="mien-tru" data-uid="${esc(S.uid)}"></button></div>
       <div class="cong"><div class="gi"><div class="t">Ân hạn thu phí (có hạn chót)</div>
         <div class="d">Chi nhánh thêm: <b>${anHanCua(acc, "cn") ? "tới " + ngayVN(new Date(anHanCua(acc, "cn"))) : "không"}</b> · Gói ngành: <b>${anHanCua(acc, "ng") ? "tới " + ngayVN(new Date(anHanCua(acc, "ng"))) : "không"}</b>. Trong ân hạn máy chủ cho chạy miễn phí; qua hạn chót chưa mua là chặn thật.</div>
@@ -2197,7 +2121,7 @@ function hoCuaHang(S, k){
         <div class="d">${(acc.cnCho||[]).length ? (acc.cnCho||[]).map(c => `<span class="ma">${esc(c)}</span> <button class="nut nho" style="min-height:26px;padding:2px 8px" data-act="bo-duyet" data-uid="${esc(S.uid)}" data-ma="${esc(c)}">Bỏ</button>`).join(" ") : "Chưa duyệt mã nào"}</div>
         ${maCu.length ? `<button class="nut nho" style="margin-top:8px" data-act="duyet-ma-cu" data-uid="${esc(S.uid)}" data-ma="${esc(maCu.map(x => x.b).join(","))}">Duyệt ${maCu.length} mã cũ: ${esc(maCu.map(x => x.b).join(", "))}</button>` : ""}</div></div>
       <div class="cong"><div class="gi"><div class="t">Suất biếu trong app khách ${base ? chip(batCnMC(CFGDB) ? "máy chủ không công nhận" : "chỉ có tác dụng trong app", "canh") : ""}</div>
-        <div class="d">Chỉ nới giới hạn TRONG APP (1 + max(biếu, suất mua)). Máy chủ KHÔNG đọc ô này: khi bật Thu phí chi nhánh, cửa hàng vượt suất vẫn bị chặn — và khách tự ghi được ô này. Muốn tặng thật: tab Giấy phép → gói Chi nhánh → đặt hạn 0đ, hoặc bật Miễn trừ. Hiện: ${base === null ? "chưa chốt" : base + " suất"}. Đặt 0 để thu tiền đủ.</div></div>
+        <div class="d">Chỉ nới số cửa hàng TRONG APP. Máy chủ KHÔNG đọc ô này: khi bật Thu phí chi nhánh, cửa hàng vượt suất vẫn bị chặn — và khách tự ghi được ô này. Muốn tặng thật: tab Giấy phép → gói Chi nhánh → đặt hạn 0đ, hoặc bật Miễn trừ. Hiện: ${base === null ? "chưa chốt" : base + " suất"}. Đặt 0 để thu tiền đủ.</div></div>
         <button class="nut nho" data-act="suat-bieu" data-uid="${esc(S.uid)}" data-v="${base === null ? "" : base}">Đặt</button></div>
     </div>
     ${mucHtml("Nhân viên bán hàng", `${sh.staff.length} người`)}
@@ -2274,7 +2198,7 @@ function hoHoTro(S, k){
     ${mucHtml("Tài khoản & dữ liệu")}
     <div class="nhom">
       ${dongHtml({ the:"button", act:"reset-mk", data:`data-uid="${esc(S.uid)}"`, ic:"chia", t:"Đặt lại mật khẩu cho khách", d:"Khách quên mật khẩu, không cần khách nhớ email", mui:true })}
-      ${dongHtml({ the:"button", act:"tai-du-lieu", data:`data-uid="${esc(S.uid)}"`, ic:"taive", t:"Tải toàn bộ dữ liệu về máy", d:"File .json khách tự phục hồi được", mui:true })}
+      ${dongHtml({ the:"button", act:"tai-du-lieu", data:`data-uid="${esc(S.uid)}"`, ic:"taive", t:"Tải toàn bộ dữ liệu về máy", d:"File sao lưu, khách tự nạp lại được", mui:true })}
       ${dongHtml({ the:"button", act:"nap-du-lieu", data:`data-uid="${esc(S.uid)}"`, ic:"nap", t:"Nạp file dữ liệu vào tài khoản này", d:"Không đụng giấy phép, không xoá gì sẵn có", mui:true })}
       ${drDongHoSo(S.uid)}
       ${dongHtml({ the:"button", act:"mo-chuyen", data:`data-tu="${esc(k.email || "")}"`, ic:"chuyen", t:"Chuyển dữ liệu sang email khác", d:"Giữ nguyên hạn, khoá tài khoản nguồn", mui:true })}
@@ -2289,13 +2213,7 @@ function hoLichSu(S, k){
     ...k.req.map(r => ({ d:rNgay(r), lop: rCho(r) ? "canh" : "", t:`Đơn ${tenApp(r._app)} · ${tienD(r.amount)} · ${rCho(r) ? "đang chờ" : "đã xử lý"}` })),
     ...nk.filter(x => x.viec !== "ghi_chu").map(x => ({ d:ngay(x.at), lop:"", t:`${tenViec(x.viec)}${x.app ? " · " + tenApp(x.app) : ""}`, g:[x.ghi, x.boi].filter(Boolean).join(" · ") }))
   ].filter(x => x.d).sort((a,b) => b.d - a.d).slice(0,80);
-  const rf = REF[S.uid], daGT = Object.entries(REF).filter(([u,x]) => x && x.referredByUid === S.uid);
-  const gtHtml = (rf && rf.referredByUid) || daGT.length ? mucHtml("Giới thiệu bạn bè") + `<div class="nhom">`
-    + (rf && rf.referredByUid ? dongHtml({ ic:"qua", t:`Được giới thiệu bởi ${esc(emailCua(rf.referredByUid) || rf.referredByUid)}`,
-        d:`${esc(tenApp(rf.appJoined))} · người giới thiệu được 1 tháng khi khách này mua trọn 12 tháng`,
-        ph:`<button class="nut nho" data-act="thuong-tay" data-uid="${esc(S.uid)}">Cộng thưởng</button>` }) : "")
-    + (daGT.length ? dongHtml({ ic:"khach", t:`Đã giới thiệu ${daGT.length} khách`, d: esc(daGT.slice(0,6).map(([u]) => emailCua(u) || u).join(", ")) + (daGT.length > 6 ? "…" : "") }) : "")
-    + `</div>` : "";
+  const gtHtml = "";   /* [5.6.59] bỏ mục Giới thiệu bạn bè (link 🎁 cũ, không còn tặng tháng) */
   return `${gtHtml}${mucHtml("Ghi chú nội bộ","khách không đọc được")}
     <label class="o-nhap"><textarea id="hoGhi" placeholder="Ví dụ: khách hẹn trả tiền 25/9 · hay gọi giờ trưa · quen anh Tư"></textarea></label>
     <button class="nut rong" data-act="ho-ghi" data-uid="${esc(S.uid)}">${ic("but")}Lưu ghi chú</button>
@@ -2982,11 +2900,11 @@ function veChuyen(t){
     + (h.nhan ? ` · <b style="color:var(--do)">đã NHẬN chuyển ${h.nhan} lần</b>` : "") + (h.diDi ? ` · <b style="color:var(--do)">đã CHUYỂN ĐI ${h.diDi} lần</b>` : "");
   t.than.innerHTML = `
     <p class="nho" style="margin-top:0">Dùng khi khách <b>mất Gmail cũ</b>, <b>gõ nhầm email</b> hoặc <b>sang nhượng shop</b>. Đổi máy thì KHÔNG cần — đăng nhập đúng email cũ là dữ liệu tự về.
-      Chép thật khách, giao dịch, sản phẩm, đơn, chi nhánh, két ngành (bàn, biến thể, phòng, bậc giá), nhân viên, link chia sẻ. <b>Hạn giữ nguyên.</b></p>
+      Chép hết khách, giao dịch, hàng, đơn, chi nhánh, dữ liệu riêng của ngành (bàn, size màu, phòng, giá sỉ), nhân viên, link chia sẻ. <b>Hạn giữ nguyên.</b></p>
     <div class="hai"><label class="o-nhap"><span>Email CŨ (nguồn)</span><input data-in="cu" value="${esc(S.cu)}" placeholder="cu@gmail.com" autocomplete="off" ${S.dang ? "disabled" : ""}></label>
       <label class="o-nhap"><span>Email MỚI (đích)</span><input data-in="moi" value="${esc(S.moi)}" placeholder="moi@gmail.com" autocomplete="off" ${S.dang ? "disabled" : ""}></label></div>
     <label class="o-nhap"><span>Lý do (ghi vào nhật ký)</span><select data-in="ly" ${S.dang ? "disabled" : ""}>${Object.entries(LY_CHUYEN).map(([k,v]) => `<option value="${k}" ${S.ly === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-    <label class="dong" style="padding:6px 2px;border:0;min-height:0"><input type="checkbox" data-in="saoLuu" ${S.saoLuu ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--ngoc)"><span class="gi nho">Tải file sao lưu .json về máy trước khi chuyển (nên bật)</span></label>
+    <label class="dong" style="padding:6px 2px;border:0;min-height:0"><input type="checkbox" data-in="saoLuu" ${S.saoLuu ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--ngoc)"><span class="gi nho">Tải file sao lưu về máy trước khi chuyển (nên bật)</span></label>
     ${s ? `<div class="the" style="margin-top:10px;font-size:13.5px;line-height:1.6">
         <div>${dongHS("Cũ: " + s.mCu, s.hCu)}</div><div style="margin-top:6px">${dongHS("Mới: " + s.mMoi, s.hMoi)}</div>
         <div style="margin-top:8px">Sẽ chuyển <b>${s.licCu.length}</b> giấy phép:</div>
@@ -3204,9 +3122,9 @@ function giaiThichLoiMK(ma, e){
 function moBangGia(){
   const t = moTam({ tieuDe:"Bảng giá & tài khoản nhận tiền" });
   const v = x => esc(x == null ? "" : x);
-  t.than.innerHTML = `<p class="nho" style="margin-top:0">Các app khách đọc chung doc <b>billing/info</b> — sửa ở đây là giá, mã QR, số tài khoản trong mọi app đổi theo.</p>
+  t.than.innerHTML = `<p class="nho" style="margin-top:0">Mọi app của khách dùng chung bảng này — sửa ở đây là giá, mã QR, số tài khoản trong mọi app đổi theo.</p>
     ${mucHtml("Tài khoản nhận tiền")}
-    <div class="hai"><label class="o-nhap"><span>Mã ngân hàng (BIN)</span><input data-g="bin" inputmode="numeric" value="${v(BILL.bin || BILL.bankBin)}" placeholder="970415"></label>
+    <div class="hai"><label class="o-nhap"><span>Mã ngân hàng (6 số)</span><input data-g="bin" inputmode="numeric" value="${v(BILL.bin || BILL.bankBin)}" placeholder="970415"></label>
       <label class="o-nhap"><span>Tên ngân hàng</span><input data-g="bankName" value="${v(BILL.bankName)}"></label></div>
     <label class="o-nhap"><span>Số tài khoản</span><input data-g="account" inputmode="numeric" value="${v(BILL.account || BILL.acc)}"></label>
     <label class="o-nhap"><span>Chủ tài khoản (viết không dấu)</span><input data-g="accName" value="${v(BILL.accName)}"></label>
@@ -3425,11 +3343,6 @@ const ACT = {
       b.disabled = false; b.textContent = "Đặt lại mật khẩu";
       const ma = maLoi(e); $("#mkKq", t.than).innerHTML = `<div class="bao xau"><b>Chưa đặt lại được.</b> ${esc(giaiThichLoiMK(ma, e))}<br><span class="nho">Mã lỗi: ${esc(ma)}</span></div>`;
     } },
-  "thuong-tay": async b => { const uid = b.dataset.uid, rf = REF[uid] || {};
-    if(!(await hoi({ tieuDe:"Cộng thưởng giới thiệu", noiDung:`Cộng ${THANG_THUONG} tháng ${tenApp(rf.appJoined)} cho ${emailCua(rf.referredByUid) || rf.referredByUid} vì đã giới thiệu ${emailCua(uid) || uid}?\n\nMỗi người được giới thiệu chỉ thưởng 1 lần — bấm lại cũng không cộng trùng.`, nutOk:"Cộng thưởng" }))) return;
-    await chay(b, async () => { const kq = await thuong(uid);
-      bao(kq === "ok" ? "Đã cộng thưởng" : kq === "already" ? "Ca này đã thưởng từ trước — không cộng thêm" : "Chưa cộng được: " + kq, kq !== "ok" && kq !== "already");
-      await taiLai(true); }); },
   "mo-gia-rieng": b => moGiaRieng(b.dataset.uid),
   "gr-luu": async b => { const t = tamCua(b), uid = t.S.uid, vals = {};
     $$("[data-gr]", t.than).forEach(i => { vals[i.dataset.gr] = i.value; });
@@ -3682,7 +3595,7 @@ async function batDau(){
     await napDuLieu();
     _donDaThay = new Set(REQ.filter(rCho).map(r => r.id));
     veTatCa();
-    quetThuong().then(n => { if(n){ bao(`🎁 Đã tự thưởng ${n} người giới thiệu`); taiLai(true); } }).catch(()=>{});
+    /* [5.6.59] bỏ quét tự thưởng tháng giới thiệu (quetThuong) — chỉ trả hoa hồng bằng tiền */
     ngheDon();   /* [3.3] đơn mới / khách báo đã chuyển khoản hiện NGAY, không phải bấm Tải lại */
     /* [3.3] Sức khoẻ khách: tự quét nhịp mở app 1 lần mỗi phiên, chạy nền, không chặn giao diện */
     setTimeout(() => { if(!QUET.ban && auth.currentUser) quetPhienBan().then(() => { if(!TAM.length && (VIEW === "homnay" || VIEW === "radar")) veView(VIEW); }).catch(() => {}); }, 6000);
@@ -4281,8 +4194,8 @@ function drTom(r){
   if(r.chat || r.tin) a.push(`${r.chat || 0} cuộc · ${r.tin || 0} tin nhắn`);
   if(r.don) a.push(`${r.don} đơn QR / online`);
   if(r.cn) a.push(`${r.cn} cửa hàng đã xoá (${r.banGhi || 0} bản ghi${r.qr ? ` · ${r.qr} thực đơn QR` : ""})`);
-  if(r.ket) a.push(`${r.ket} két ngành`);
-  if(r.ncc) a.push(`${r.ncc} phiếu trả NCC`);
+  if(r.ket) a.push(`${r.ket} dữ liệu ngành`);
+  if(r.ncc) a.push(`${r.ncc} phiếu trả nhà cung cấp`);
   return a.join(" · ");
 }
 /* Shop đang dùng (có gói nhóm Sổ Nợ, chưa thuộc bảng "Dọn shop đã nghỉ"), chưa dọn lâu nhất lên đầu */
@@ -4305,7 +4218,7 @@ function drDem(){ try{ return drDs().filter(x => x.han >= DR.NGAY).length; }catc
 /* Dòng nút cho bảng Công cụ & hồ sơ shop — bọc try: lỗi gì cũng không làm hỏng cả trang */
 function drDongCongCu(){
   try{ return dongHtml({ the:"button", act:"mo-don-rac", ic:"xong", t:"Dọn rác hộ shop đang dùng",
-    d:`${drDem()} shop chưa dọn quá ${DR.NGAY} ngày — link, tin nhắn, đơn cũ, dữ liệu mồ côi (không đụng sổ sách, không xoá ảnh)`, mui:true }); }
+    d:`${drDem()} shop chưa dọn quá ${DR.NGAY} ngày — link, tin nhắn, đơn cũ, dữ liệu thừa (không đụng sổ sách, không xoá ảnh)`, mui:true }); }
   catch(e){ return ""; }
 }
 function drDongHoSo(uid){
@@ -4314,7 +4227,7 @@ function drDongHoSo(uid){
 }
 function drMoTa(uid){
   const dr = (ACC[uid] || {}).donRac, l = dr && ngay(dr.at);
-  return l ? `Dọn lần cuối ${gioVN(l)} · ${drTom(dr) || "không có rác"}` : "Chưa dọn lần nào · link, tin nhắn, đơn cũ, dữ liệu mồ côi — không đụng sổ sách";
+  return l ? `Dọn lần cuối ${gioVN(l)} · ${drTom(dr) || "không có rác"}` : "Chưa dọn lần nào · link, tin nhắn, đơn cũ, dữ liệu thừa — không đụng sổ sách";
 }
 
 /* ─────────── Bảng "Dọn rác hộ" ─────────── */
@@ -4336,8 +4249,8 @@ function veDonRac(t){
   let ds; try{ ds = drDs(); }catch(e){ console.warn(e); ds = []; }
   const can = ds.filter(x => x.han >= DR.NGAY);
   t.than.innerHTML = `
-    <div class="bao">App bán hàng bản mới <b>tự dọn</b> trên máy chủ shop. Bảng này là <b>lưới an toàn</b> cho phần app không tự làm được (máy chủ shop lâu không mở app, máy chạy bản cũ, Rules không cho chủ shop thấy).<br>
-      <b>Dọn</b>: link nợ / hoá đơn không còn khách / đơn (kèm chữ ký) · tin nhắn khách quá ${DR.CHAT} ngày · đơn QR / online cũ · dữ liệu bên trong cửa hàng đã xoá · két ngành của sản phẩm đã xoá · phiếu trả NCC của NCC đã xoá.<br>
+    <div class="bao">App bán hàng bản mới <b>tự dọn</b> trên máy chủ shop. Bảng này là <b>lưới an toàn</b> cho phần app không tự làm được (shop lâu không mở app, máy chạy bản cũ, máy chủ không cho chủ shop thấy).<br>
+      <b>Dọn</b>: link nợ / hoá đơn không còn khách / đơn (kèm chữ ký) · tin nhắn khách quá ${DR.CHAT} ngày · đơn QR / online cũ · dữ liệu của cửa hàng đã xoá · dữ liệu ngành của hàng đã xoá · phiếu trả nhà cung cấp đã xoá.<br>
       <b>Không đụng</b>: khách, sổ nợ, hàng, đơn bán, kho, ca, quỹ đang dùng · ảnh (app shop tự dọn).</div>
     ${S.log ? `<div class="nhatky" id="drLog"></div>` : ""}
     ${mucHtml(`Chưa dọn quá ${DR.NGAY} ngày`, can.length)}
@@ -5263,13 +5176,12 @@ function hoKiemSoat(S, k){
         d: esc(`Cấp ${gioVN(x.capLuc || x.capLucMs)}${x.capBoi ? " · " + x.capBoi : ""}`), ph:`<button class="nut nho nguy" data-act="v4-phep-thu" data-id="${esc(x.id)}">Thu hồi</button>` })).join("")}
     ${!o.phep && !(o.phepDi || []).length ? trong("Không có phép chuyển nào", "File sao lưu của tài khoản nào chỉ nạp được vào đúng tài khoản đó") : ""}</div>`;
   const kho = `${mucHtml("Kho dữ liệu của shop", "xem 100%")}<div class="nhom">
-    ${dongHtml({ the:"button", act:"v4-kho", data:U, ic:"so", t:"Mở kho dữ liệu", d:"Mọi kho của shop (khách nợ, hàng, đơn, thẻ kho, phiếu nhập, ca, sổ quỹ, két ngành, cài đặt…) — xem từng bản ghi; sửa / xoá phải nhập lại mật khẩu", mui:true })}</div>
+    ${dongHtml({ the:"button", act:"v4-kho", data:U, ic:"so", t:"Mở kho dữ liệu", d:"Mọi dữ liệu của shop (khách nợ, hàng, đơn, thẻ kho, phiếu nhập, ca, sổ quỹ, dữ liệu ngành, cài đặt…) — xem từng bản ghi; sửa / xoá phải nhập lại mật khẩu", mui:true })}</div>
     <div class="hang-nut" style="margin-top:10px"><button class="nut" data-act="v4-ks-tai">${ic("tai")}Đọc lại</button></div>`;
   return nhanh + thu + banOnl + phep + kho;
 }
 
 /* ─────────── KHO DỮ LIỆU: mọi kho của 1 shop ─────────── */
-const v4Duong = segs => segs.join("/");
 const v4RefDoc = p => doc(fdb, ...String(p).split("/"));
 const v4RefCol = p => collection(fdb, ...String(p).split("/"));
 async function v4Dem(q){
@@ -5420,38 +5332,9 @@ function v4MoChat(uid, c){
 function v4DongCaiDat(){
   try{
     const l = v4TKLech();
-    return dongHtml({ the:"button", act:"v4-ban-do", ic:"radar", t:"Bản đồ kiểm soát 100% app Sổ Nợ", d:"Từng phần của app khách: bảng này xem được gì, khoá được gì, bấm ở đâu", mui:true })
-      + dongHtml({ the:"button", act:"v4-an-toan", ic:"khoa", lop: l ? "do-c" : "", t:"Khoá két & an toàn", d: (l ? "⚠️ Tài khoản nhận tiền đã đổi ở nơi khác · " : "") + `Tự khoá màn: ${v4TuKhoaBat() ? "bật (" + V4.PHUT + " phút)" : "tắt trên máy này"} · đổi tài khoản nhận tiền phải nhập lại mật khẩu`, mui:true })
+    return dongHtml({ the:"button", act:"v4-an-toan", ic:"khoa", lop: l ? "do-c" : "", t:"Khoá két & an toàn", d: (l ? "⚠️ Tài khoản nhận tiền đã đổi ở nơi khác · " : "") + `Tự khoá màn: ${v4TuKhoaBat() ? "bật (" + V4.PHUT + " phút)" : "tắt trên máy này"} · đổi tài khoản nhận tiền phải nhập lại mật khẩu`, mui:true })
       + dongHtml({ the:"button", act:"v4-phep", ic:"chuyen", t:"Phép chuyển dữ liệu đang còn hiệu lực", d:"Tài khoản nào đang được nạp file sao lưu của tài khoản khác — thu hồi khi đã chuyển xong", mui:true });
   }catch(e){ console.warn("v4 cài đặt:", e); return ""; }
-}
-function v4MoBanDo(){
-  const t = moTam({ tieuDe:"Bản đồ kiểm soát 100% app Sổ Nợ" });
-  const nut = (act, chu, data) => `<button class="nut nho" data-act="${act}" ${data || ""}>${esc(chu)}</button>`;
-  const R = radar().filter(x => x.items.length);
-  const hang = [
-    ["Giấy phép 16 gói", "Cấp · gia hạn & ghi sổ · khoá / mở · vĩnh viễn · số suất chi nhánh · giá riêng từng khách", "Khách → hồ sơ → Giấy phép", nut("nav", "Khách", `data-v="khach"`)],
-    ["Dùng thử", "Bật / tắt · số ngày · chặn email bí danh · mỗi máy 1 lần · mỗi hộp thư 1 lần · XÁC MINH EMAIL · khoá gói đang thử · gỡ / giao khoá hộp thư", "Cài đặt → Công tắc · hồ sơ → Kiểm soát", nut("nav", "Công tắc", `data-v="caidat"`)],
-    ["Thu tiền", "Bảng giá · khuyến mãi · tài khoản nhận tiền (đổi phải nhập lại mật khẩu, có bẫy báo đổi lạ) · duyệt đơn · đối soát sao kê · điều chỉnh sổ", "Hôm nay · Tiền · Cài đặt → Bảng giá", nut("mo-bang-gia", "Bảng giá") + nut("mo-doi-soat", "Đối soát")],
-    ["Máy chủ chặn thật khi hết hạn", "Bắt buộc giấy phép · thu phí chi nhánh · thu phí gói ngành · ân hạn có hạn chót", "Cài đặt → Công tắc", nut("nav", "Công tắc", `data-v="caidat"`)],
-    ["Cửa hàng & chi nhánh", "Luật từng cửa hàng đúng như máy chủ xét · miễn trừ · duyệt mã cũ · suất biếu · quét ai sẽ bị chặn", "Hồ sơ → Cửa hàng · Radar → Quét sâu", nut("quet-cn", "Quét chi nhánh")],
-    ["Nhân viên & ca bán", "Đặt lại PIN · xoá nhân viên · bật / tắt hỏi PIN · gỡ máy nhân viên · ép chốt ca treo · quét liên kết máy lạ", "Hồ sơ → Cửa hàng / Hỗ trợ", nut("quet-nv", "Quét máy nhân viên")],
-    ["Sổ nợ · hàng hoá · đơn bán", "Xem từng khách, từng giao dịch, tự đối chiếu số nợ · hàng + tồn kho · đơn + chi tiết · khoá sửa sổ nợ · KHO DỮ LIỆU: xem 100% mọi kho, sửa / xoá từng bản ghi (nhập lại mật khẩu)", "Hồ sơ → Sổ shop · Kiểm soát → Kho dữ liệu", ""],
-    ["Bán online & mã QR tại bàn", "Khoá / mở gói Bán online (hết hạn hoặc khoá là link ngưng hiển thị, khách không đặt được) · xem đơn khách đặt · xem hội thoại · thu hồi link", "Hồ sơ → Kiểm soát / Hỗ trợ", ""],
-    ["Link chia sẻ", "Link nhắc nợ · hoá đơn · thực đơn QR · tra cứu tài xế · định vị xe: xem + thu hồi", "Hồ sơ → Hỗ trợ", ""],
-    ["App trên máy khách", "Phiên bản đang chạy · nhắn tin thẳng vào app · bật thanh “Có bản mới” · buộc đăng xuất mọi máy · thông báo toàn hệ", "Hồ sơ → Hỗ trợ · Cài đặt", nut("mo-ban-tin", "Thông báo toàn hệ") + nut("quet-ban", "Quét phiên bản")],
-    ["Tài khoản đăng nhập", "Đặt lại mật khẩu khách · chuyển dữ liệu sang tài khoản mới (giữ nguyên hạn) · phép chuyển: xem / thu hồi", "Hồ sơ → Hỗ trợ · Cài đặt", nut("mo-chuyen", "Chuyển dữ liệu") + nut("v4-phep", "Phép chuyển")],
-    ["Dữ liệu", "Tải toàn bộ về máy · nạp file · dọn rác hộ shop đang dùng · dọn shop đã nghỉ (có sao lưu)", "Hồ sơ → Hỗ trợ · Cài đặt → Công cụ", nut("mo-don-rac", "Dọn rác hộ") + nut("mo-don-nghi", "Dọn shop nghỉ")],
-    ["An toàn của chính bảng quản trị", "Tự khoá màn · bẫy đổi tài khoản nhận tiền · nhật ký không sửa xoá được · đổi mật khẩu", "Cài đặt", nut("v4-an-toan", "Khoá két & an toàn") + nut("mo-nhat-ky", "Nhật ký")],
-    ["Radar tự soát", `${radar().length} mục soát mỗi lần tải số liệu · đang có ${R.length} mục cần xem (${R.filter(x => x.muc === "nang").length} nặng) · 3 bộ quét sâu · lỗi app`, "Radar", nut("nav", "Radar", `data-v="radar"`)]
-  ];
-  t.than.innerHTML = `<div class="bao tot" style="margin-top:0"><b>Mọi thứ app Sổ Nợ + Bán hàng cho khách làm đều có chỗ xem và chỗ khoá ở bảng này.</b> Hết hạn / bị khoá là MÁY CHỦ chặn thật (Firestore Rules) — không phụ thuộc app khách đang chạy bản nào.</div>
-    <div class="nhom">${hang.map(h => `<div class="dong" style="flex-wrap:wrap"><span class="gi"><span class="t" style="display:block">${esc(h[0])}</span><span class="d" style="display:block">${esc(h[1])}</span>
-      <span class="d" style="display:block;opacity:.8">Ở đâu: ${esc(h[2])}</span></span>${h[3] ? `<span class="hang-nut" style="width:100%;margin-top:8px">${h[3]}</span>` : ""}</div>`).join("")}</div>
-    ${mucHtml("Phải làm ở Firebase Console (app này cố ý không làm)")}
-    <div class="the"><div class="kv"><span>Xoá hẳn một tài khoản đăng nhập</span><span>Authentication → Users</span></div>
-      <div class="kv"><span>Xem email khách đã xác minh chưa</span><span>Authentication → Users</span></div>
-      <div class="kv"><span>Sửa luật máy chủ</span><span>Firestore → Rules</span></div></div>`;
 }
 function v4MoAnToan(){
   const t = moTam({ tieuDe:"Khoá két & an toàn", lamMoi: () => v4VeAnToan(t) });
@@ -5514,7 +5397,6 @@ Object.assign(ACT, {
     _v4Cham = Date.now(); bao(bat ? "Đã tắt tự khoá màn trên máy này" : `Đã bật: tự khoá sau ${V4.PHUT} phút`);
     const t = tamCua(b); if(t && t.S && t.S.v4At) v4VeAnToan(t); if(VIEW === "caidat") veCaiDat();
   },
-  "v4-ban-do": () => v4MoBanDo(),
   "v4-an-toan": () => v4MoAnToan(),
   "v4-phep": () => v4MoPhep(),
   "v4-da-xem": async b => {
@@ -5671,7 +5553,6 @@ const Q5_LOP = {
   nguoi:    { ten:"Khách tự huỷ / nhập sai", ngan:"Thao tác", lop:"", ic:"khach", nang:0.15 },
   nhieu:    { ten:"Nhiễu ngoài app (không phải code mình)", ngan:"Nhiễu", lop:"", ic:"radar", nang:0 }
 };
-const Q5_THU_TU = ["that","cauhinh","quyen","thietbi","tainguyen","mang","nguoi","nhieu"];
 function q5Lop(e, pt, khung){
   const msg = q5Chuan(e.message), stk = String(e.stack || ""), s = (msg + " " + stk).toLowerCase(), m = msg.toLowerCase();
   if(e.type === "resource" || Q5_RE.tainguyen.test(msg)) return "tainguyen";
@@ -6341,7 +6222,7 @@ function q5VeTab(giuTim){
   try{ q5NapNen(); }catch(e){}
 }
 function q5KhamTom(K){
-  if(!K) return `${mucHtml("Khám tổng quát")}<div class="nhom">${dongHtml({ the:"button", act:"q5-kham", ic:"suckhoe", t:"Chưa khám phiên này", d:"Soát máy chủ, từng app trên GitHub (cú pháp từng khối), máy chủ chức năng, máy khách, radar tiền — khoảng 10–30 giây", mui:true })}</div>`;
+  if(!K) return `${mucHtml("Khám tổng quát")}<div class="nhom">${dongHtml({ the:"button", act:"q5-kham", ic:"suckhoe", t:"Chưa khám phiên này", d:"Kiểm tra máy chủ, từng app đã đưa lên, máy khách và tiền — khoảng 10–30 giây", mui:true })}</div>`;
   const x = K.K.filter(k => k.tt === "xau"), c = K.K.filter(k => k.tt === "canh");
   return `${mucHtml("Khám tổng quát", `${esc(lauRoi(K.luc))} · ${K.K.length} mục`, `<button class="lk" data-act="q5-kham-xem">Xem</button>`)}
     <div class="nhom">${[...x, ...c].slice(0, 6).map(k => q5DongKham(k)).join("") || dongHtml({ ic:"xong", lop:"la-c", t:`Tất cả ${K.K.length} mục đều ổn`, d:"Không có mục đỏ hay vàng" })}</div>`;
@@ -6623,8 +6504,8 @@ async function q5Kham(td){
   /* A. Máy chủ Firestore */
   await buoc("Máy chủ dữ liệu", async () => {
     const t0 = performance.now(); const s = await getDoc(doc(fdb, "billing", "config")); const ms = Math.round(performance.now() - t0);
-    if(s.metadata && s.metadata.fromCache) them("Máy chủ dữ liệu", "Đọc thẳng máy chủ Firestore", "canh", "Chỉ đọc được bản lưu trong máy — mạng chập chờn");
-    else them("Máy chủ dữ liệu", "Đọc thẳng máy chủ Firestore", ms > 3000 ? "canh" : "ok", `trả lời ${ms} ms${ms > 3000 ? " — chậm" : ""}`);
+    if(s.metadata && s.metadata.fromCache) them("Máy chủ dữ liệu", "Đọc thẳng máy chủ", "canh", "Chỉ đọc được bản lưu trong máy — mạng chập chờn");
+    else them("Máy chủ dữ liệu", "Đọc thẳng máy chủ", ms > 3000 ? "canh" : "ok", `trả lời ${ms} ms${ms > 3000 ? " — chậm" : ""}`);
     them("Máy chủ dữ liệu", "Số liệu đang xem", DA_NAP ? (Date.now() - LUC_NAP > 3600e3 ? "canh" : "ok") : "xau",
       DA_NAP ? `${Object.keys(ACC).length} khách · ${LIC.length} giấy phép · ${PAY.length} dòng thu · tải ${lauRoi(new Date(LUC_NAP))}` : "chưa tải được", DA_NAP && Date.now() - LUC_NAP > 3600e3 ? { act:"q5-tai-lai", chu:"Tải lại số liệu" } : null);
     them("Máy chủ dữ liệu", "Nhận nhật ký lỗi từ máy khách", CFGDB.choLog === false ? "xau" : "ok", CFGDB.choLog === false ? "ĐANG TẮT — máy khách lỗi gì cũng không báo về" : "đang nhận", CFGDB.choLog === false ? { act:"nav", data:'data-v="caidat"', chu:"Mở công tắc" } : null);
@@ -6633,10 +6514,10 @@ async function q5Kham(td){
       if(m && typeof m.getCountFromServer === "function"){
         const [a, b] = await Promise.all([m.getCountFromServer(collection(fdb, "error_logs")), m.getCountFromServer(query(collection(fdb, "error_logs"), where("resolved", "==", true)))]);
         const n = Number(a.data().count) || 0, x = Number(b.data().count) || 0;
-        them("Máy chủ dữ liệu", "Kho nhật ký lỗi (error_logs)", n > 1500 ? "canh" : "ok", `${n.toLocaleString("vi-VN")} bản ghi · ${x.toLocaleString("vi-VN")} đã xử lý${n > 1500 ? " — bảng chỉ đọc 1.500 lần mới nhất; nên xoá log đã xử lý cho gọn, đỡ tốn lượt đọc" : ""}`,
+        them("Máy chủ dữ liệu", "Kho nhật ký lỗi", n > 1500 ? "canh" : "ok", `${n.toLocaleString("vi-VN")} bản ghi · ${x.toLocaleString("vi-VN")} đã xử lý${n > 1500 ? " — bảng chỉ đọc 1.500 lần mới nhất; nên xoá log đã xử lý cho gọn, đỡ tốn lượt đọc" : ""}`,
           n > 1500 && x ? { act:"q5-xoa-log", chu:`Xoá ${x.toLocaleString("vi-VN")} log đã xử lý` } : null);
       }
-    }catch(e){ them("Máy chủ dữ liệu", "Kho nhật ký lỗi (error_logs)", "bo", "chưa đếm được: " + maLoi(e)); }
+    }catch(e){ them("Máy chủ dữ liệu", "Kho nhật ký lỗi", "bo", "chưa đếm được: " + maLoi(e)); }
     const u = auth.currentUser;
     them("Máy chủ dữ liệu", "Tài khoản quản trị", u ? "ok" : "xau", u ? `${u.email} · đăng nhập ${u.metadata && u.metadata.lastSignInTime ? lauRoi(new Date(u.metadata.lastSignInTime)) : "—"}${u.emailVerified ? " · email đã xác minh" : ""}` : "chưa đăng nhập");
   });
@@ -6710,7 +6591,7 @@ async function q5Kham(td){
   /* G. Máy quản trị này */
   await buoc("Máy này", async () => {
     let sw = null; try{ sw = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null; }catch(e){}
-    them("Máy quản trị này", "Chạy được khi mạng yếu (service worker)", sw ? "ok" : "canh", sw ? "đã đăng ký" : "chưa có — kiểm file sw.js trong kho admin");
+    them("Máy quản trị này", "Chạy được khi mạng yếu", sw ? "ok" : "canh", sw ? "đã đăng ký" : "chưa có — kiểm file sw.js trong kho admin");
     let cai = false; try{ cai = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }catch(e){}
     them("Máy quản trị này", "Cài lên màn hình chính", cai ? "ok" : "bo", cai ? "đã cài" : "đang mở bằng trình duyệt");
     let k = true; try{ k = v4TuKhoaBat(); }catch(e){}
@@ -6852,7 +6733,7 @@ try{
     try{
       const v = $("#v-radar"), h = v && [...v.querySelectorAll(".muc h2")].find(x => x.textContent.trim() === "Lỗi app");
       if(h && !$("#q5Radar")){ const n = q5Nhom().filter(q5CanSua).length;
-        h.parentElement.insertAdjacentHTML("afterend", `<div class="bao ngoc" id="q5Radar">🩺 Tab <b>Sức khoẻ</b> gộp đúng nhóm (cùng chỗ hỏng mà Chrome / iPhone báo khác chữ), chỉ ra dòng mã gây lỗi và chép được báo cáo gửi Claude. ${n ? `<b>${n} lỗi code cần sửa.</b>` : "Không có lỗi code cần sửa."} <button class="nut nho chinh" data-act="nav" data-v="suckhoe">Mở</button></div>`); }
+        h.parentElement.insertAdjacentHTML("afterend", `<div class="bao ngoc" id="q5Radar">🩺 Màn <b>Sức khoẻ app</b> gom các lỗi giống nhau thành một nhóm, chỉ ra chỗ hỏng và chép được báo cáo để gửi sửa. ${n ? `<b>${n} lỗi cần sửa.</b>` : "Không có lỗi nào cần sửa."} <button class="nut nho chinh" data-act="nav" data-v="suckhoe">Mở</button></div>`); }
     }catch(e){ console.warn("q5 radar:", e); }
     return r;
   };
@@ -6861,24 +6742,13 @@ try{
   const goc = veCaiDat;
   veCaiDat = function(){
     const r = goc.apply(this, arguments);
-    try{ const b = $('#v-caidat [data-act="v4-ban-do"]');
-      if(b && !$('#v-caidat [data-act="nav"][data-v="suckhoe"]')) b.insertAdjacentHTML("beforebegin", dongHtml({ the:"button", act:"nav", data:'data-v="suckhoe"', ic:"suckhoe", t:"Sức khoẻ app & bắt lỗi", d:"Lỗi máy khách gom theo vân tay · soi đúng dòng mã · khám tổng quát cả hệ · canh lỗi trực tiếp", mui:true }));
-      const p = [...$$("#v-caidat p.nho")].pop(); if(p && /Sổ doanh thu/.test(p.textContent) && !/Sức khoẻ/.test(p.textContent)) p.insertAdjacentText("beforeend", " · có tab Sức khoẻ app");
+    try{ const b = $('#v-caidat [data-act="v4-an-toan"]');
+      if(b && !$('#v-caidat [data-act="nav"][data-v="suckhoe"]')) b.insertAdjacentHTML("beforebegin", dongHtml({ the:"button", act:"nav", data:'data-v="suckhoe"', ic:"suckhoe", t:"Sức khoẻ app & bắt lỗi", d:"Lỗi trên máy khách · lỗi nào cần sửa · khám cả hệ app", mui:true }));
+      const p = [...$$("#v-caidat p.nho")].pop(); if(p && /Sổ doanh thu/.test(p.textContent) && !/Sức khoẻ/.test(p.textContent)) /* [5.6.59] bỏ chữ "có tab Sức khoẻ app" */ void 0;
     }catch(e){ console.warn("q5 cài đặt:", e); }
     return r;
   };
 }catch(e){ console.warn("q5 móc cài đặt:", e); }
-try{
-  const goc = v4MoBanDo;
-  v4MoBanDo = function(){
-    const r = goc.apply(this, arguments);
-    try{ const t = TAM[TAM.length - 1], nh = t && t.than.querySelector(".nhom");
-      if(nh) nh.insertAdjacentHTML("afterbegin", `<div class="dong" style="flex-wrap:wrap"><span class="gi"><span class="t" style="display:block">Lỗi app · sức khoẻ cả hệ</span><span class="d" style="display:block">Mọi lỗi máy khách (6 app) gom theo vân tay · phân loại · soi đúng dòng / hàm / khối mã · tái phát · đang bùng · khám tổng quát GitHub + máy chủ chức năng + máy khách · canh lỗi trực tiếp · chép báo cáo gửi Claude</span>
-        <span class="d" style="display:block;opacity:.8">Ở đâu: tab Sức khoẻ · Hồ sơ → Hỗ trợ</span></span><span class="hang-nut" style="width:100%;margin-top:8px"><button class="nut nho" data-act="nav" data-v="suckhoe">Sức khoẻ</button><button class="nut nho" data-act="q5-kham">Khám tổng quát</button></span></div>`); }
-    catch(e){ console.warn("q5 bản đồ:", e); }
-    return r;
-  };
-}catch(e){ console.warn("q5 móc bản đồ:", e); }
 try{
   const goc = quetPhienBan;
   quetPhienBan = async function(){ const r = await goc.apply(this, arguments); try{ q5DaDoi(); if(VIEW === "suckhoe" && !TAM.length && !(document.activeElement && document.activeElement.id === "q5Tim")) q5VeTab(); }catch(e){ console.warn("q5 quét bản:", e); } return r; };
@@ -6994,7 +6864,6 @@ Object.assign(ACT, {
    trong khối này thì màn cũ vẫn y như cũ. Chỉ ghi: billing/config.tat · banToiThieu (công tắc), accounts/{uid}.remote.tat ·
    banToiThieu · hotro (riêng 1 khách), hotro/** (trả lời khách), audit (nhật ký). Không đụng dữ liệu bán hàng của khách. */
 const Q6 = { KEY_HT:"qt6_ht_v1", KEY_SOAT:"qt6_soat_v1", HT_TOI_DA:40, NGAY_DEM:30 };
-const Q6_VIEC = ["phat_hanh", "cong_tac_khan", "ban_toi_thieu", "tai_sao_luu_qt", "hotro_xong"];
 try{
   Object.assign(TEN_VIEC, { phat_hanh:"Ghi nhận phát hành", cong_tac_khan:"Công tắc khẩn cấp", ban_toi_thieu:"Buộc cập nhật bản", tai_sao_luu_qt:"Tải bản sao sổ quản trị", hotro_xong:"Hộp thư: xong" });
 }catch(e){ console.warn("q6 tên việc:", e); }
@@ -7002,7 +6871,7 @@ try{
 const Q6_TN = {
   ai:"🤖 AI làm giúp", aib:"🧠 Cố vấn kinh doanh", cam:"📷 Camera thông minh", in:"🖨️ In hoá đơn · bảng kê", hd:"📝 Hợp đồng",
   link:"🔗 Link công nợ · nhắc nợ · chữ ký", pos:"🛒 Bán hàng", online:"🛍️ Nhắn tin khách · bán online", tb:"🔔 Thông báo đẩy",
-  sl:"💾 Sao lưu qua email", file:"📊 Xuất Excel · sao lưu / nhập file", gt:"🎁 Giới thiệu bạn bè", xtk:"🗑️ Xoá tài khoản",
+  sl:"💾 Sao lưu qua email", file:"📊 Xuất Excel · sao lưu / nhập file", gt:"💰 Giới thiệu kiếm tiền", xtk:"🗑️ Xoá tài khoản",
   troly:"💡 Trợ lý hướng dẫn", hotro:"💬 Hộp thư hỗ trợ (phía khách)"
 };
 const Q6_TN_GHI = { pos:"Tắt là khách KHÔNG mở được màn Bán hàng (đang bán dở thì vẫn bán xong). Chỉ dùng khi màn Bán hàng làm hỏng dữ liệu.",
@@ -7340,7 +7209,7 @@ function q6VeCongTac(t){
     <div class="nhom">${dong}</div>
     ${!uid ? `${mucHtml("Máy chủ")}<div class="nhom">${dongHtml({ ic: CFGDB.choHoTro === false ? "khoa" : "mo", lop: CFGDB.choHoTro === false ? "do-c" : "la-c",
         t: CFGDB.choHoTro === false ? "Hộp thư: máy chủ ĐANG CHẶN câu hỏi mới" : "Hộp thư: máy chủ nhận câu hỏi mới",
-        d: "Công tắc choHoTro (Rules Z8). Bị nhắn rác hàng loạt thì chặn ở máy chủ — mạnh hơn tắt phía app. Cuộc đang có vẫn trả lời được.",
+        d: "Bị nhắn rác hàng loạt thì chặn ở đây (chặn từ máy chủ). Cuộc đang có vẫn trả lời được.",
         ph: `<button class="nut nho ${CFGDB.choHoTro === false ? "chinh" : "nguy"}" data-act="q6-cho-ht" data-b="${CFGDB.choHoTro === false ? 1 : 0}">${CFGDB.choHoTro === false ? "Mở lại" : "Chặn"}</button>` })}</div>` : ""}
     ${mucHtml("Buộc cập nhật bản mới")}
     <div class="the"><div class="kv"><span>Bản Sổ Nợ trên GitHub</span><span>${esc(banGit || "chưa đọc được")}</span></div>
@@ -7490,7 +7359,7 @@ function q6VeHopThu(t){
       : Q6H.loi ? `<div class="bao canh" style="margin-top:0">Đang thử nghe lại hộp thư: ${esc(Q6H.loi)}</div>` : ""}
     <div class="loc">${[["cho", `Chờ trả lời (${nCho})`], ["tat", "Tất cả"], ["xong", "Đã xong"]].map(([k, n]) => `<button data-act="q6-ht-loc" data-k="${k}" class="${loc === k ? "on" : ""}">${esc(n)}</button>`).join("")}</div>
     <div class="nhom">${ds.length ? ds.map(q6DongCuoc).join("") : trong(loc === "cho" ? "Không có câu hỏi nào chờ trả lời" : "Chưa có cuộc trò chuyện nào", Q6H.luc ? "Cập nhật " + lauRoi(new Date(Q6H.luc)) : "Đang nghe hộp thư…")}</div>
-    <p class="nho">Khách gửi từ Sổ Nợ (bản SN29 trở lên): ☰ menu → 💬 Hỏi · báo lỗi, màn khoá, hoặc Trợ lý. Khách Cân Gà Pro / Gà Nòi QT gửi từ nút 💬 Nhắn chủ phần mềm (tiêu đề có chữ [Cân Gà Pro] / [Gà Nòi QT]). Mỗi câu hỏi tự kèm hộp đen (số bản, thao tác vừa bấm, lỗi vừa gặp). Đang hiện ${Q6.HT_TOI_DA} cuộc mới nhất.</p>`;
+    <p class="nho">Khách gửi từ Sổ Nợ (bản SN29 trở lên): ☰ menu → 💬 Hỏi · báo lỗi, màn khoá, hoặc Trợ lý. Khách Cân Gà Pro / Gà Nòi QT gửi từ nút 💬 Nhắn chủ phần mềm (tiêu đề có chữ [Cân Gà Pro] / [Gà Nòi QT]). Mỗi câu hỏi tự kèm thông tin máy (bản app, nút vừa bấm, lỗi vừa gặp). Đang hiện ${Q6.HT_TOI_DA} cuộc mới nhất.</p>`;
 }
 const Q6C = { huy:null, tid:"", tin:[], loi:"" };
 function q6MoCuoc(tid){
@@ -7655,7 +7524,7 @@ function q6VanHanhHtml(){
     ${dongHtml({ the:"button", act:"q6-ct", ic:"khoa", lop: nTat ? "do-c" : "", t: nTat ? `🛑 Công tắc khẩn cấp — <b>đang tắt ${nTat} tính năng</b>` : "🛑 Công tắc khẩn cấp",
       d: esc(nTat ? Object.keys(q6TatChung()).filter(k => Q6_TN[k] && q6DangTat(q6TatChung()[k])).map(k => Q6_TN[k]).join(", ") + " — sửa xong nhớ bật lại" : "Tắt ngay 1 tính năng đang lỗi trên máy khách · buộc máy chạy bản lỗi cập nhật" + (min ? " · đang buộc tối thiểu " + min : "")), mui:true })}
     ${dongHtml({ the:"button", act:"q6-ht", ic:"tin", lop: Q6H.chuaRules ? "dong-c" : cho.length ? "do-c" : "", t: cho.length ? `💬 Hộp thư hỗ trợ — <b>${cho.length} câu hỏi chờ trả lời</b>` : "💬 Hộp thư hỗ trợ",
-      d: esc(Q6H.chuaRules ? "Máy chủ chưa mở hộp thư — Publish Firestore Rules Z8" : cho.length ? cho.slice(0, 2).map(x => (x.email || "") + ": " + String(x.tieuDe || "").slice(0, 50)).join(" · ") : "Khách hỏi / báo lỗi ngay trong app, kèm hộp đen · bạn trả lời ở đây"), mui:true })}
+      d: esc(Q6H.chuaRules ? "Máy chủ chưa mở hộp thư — Publish Firestore Rules Z8" : cho.length ? cho.slice(0, 2).map(x => (x.email || "") + ": " + String(x.tieuDe || "").slice(0, 50)).join(" · ") : "Khách hỏi / báo lỗi ngay trong app, kèm thông tin máy · bạn trả lời ở đây"), mui:true })}
     ${dongHtml({ the:"button", act:"q6-dung", ic:"cot", t:"📈 Tính năng khách dùng", d:"Tính năng nào nhiều người dùng, cái nào bỏ xó, khách nào đang kẹt", mui:true })}
     ${dongHtml({ the:"button", act:"q6-sl", ic:"taive", t:"📦 Sao lưu sổ quản trị", d: esc(sl ? "Tải lần cuối " + lauRoi(sl.at) + " · so với bản cũ để biết cái gì đã đổi" : "Chưa tải lần nào — tải 1 bản cất vào Google Drive"), mui:true })}
   </div>`;
@@ -8428,7 +8297,7 @@ const Q8_PHONG = [
   { k:"nghiencuu", e:"🔬", ten:"Phòng Nghiên cứu",       mo:"Nhóm khách theo tháng · chuyển đổi dùng thử · kỳ gói" },
   { k:"taichinh",  e:"🧾", ten:"Phòng Tài chính",        mo:"Lãi lỗ · tiền khách trả trước · thuế ước tính · báo cáo tháng" },
   { k:"ruiro",     e:"🚨", ten:"Phòng Kiểm soát rủi ro", mo:"Tự bắt bất thường: đăng ký tụt, tiền về chậm, dồn hạn…" },
-  { k:"troly",     e:"🎙️", ten:"Văn phòng Giám đốc",     mo:"Trợ lý hỏi gì đáp nấy · giải thích từng con số" }
+  { k:"troly",     e:"🎙️", ten:"Trợ lý giám đốc",     mo:"Trợ lý hỏi gì đáp nấy · giải thích từng con số" }
 ];
 try{ Object.assign(TEN_VIEC, { dh_cau_hinh:"Tập đoàn: mục tiêu / chi phí / thuế", dh_gui_tin:"Tập đoàn: gửi tin chăm khách" }); }catch(e){ console.warn("q8 tên việc:", e); }
 
@@ -8492,7 +8361,7 @@ try{
   document.head.appendChild(st);
 }catch(e){ console.warn("q8 css:", e); }
 ICP.tapdoan = '<path d="M4 21V5.5L12 3v18"/><path d="M12 8.5l8 2.4V21"/><path d="M2.5 21h19"/><path d="M7.2 8h1.6M7.2 11.5h1.6M7.2 15h1.6M15.2 13.5h1.6M15.2 17h1.6"/>';
-TEN_VIEW.tapdoan = "Tập đoàn";
+TEN_VIEW.tapdoan = "Trợ lý giám đốc";
 /* thêm nút + màn "Tập đoàn" ngay sau "Hôm nay" — dựng bằng mã, HTML gốc không đổi */
 try{
   const nav = $("#nav"), hn = nav && nav.querySelector('button[data-v="homnay"]');
@@ -8517,7 +8386,6 @@ const q8TenThang = ma => { const p = String(ma || "").split("-"); return p.lengt
 function q8TrungVi(a){ if(!a.length) return null; const s = a.slice().sort((x, y) => x - y), g = Math.floor(s.length / 2); return s.length % 2 ? s[g] : (s[g - 1] + s[g]) / 2; }
 const q8KyChuan = th => th >= 9 ? 12 : th >= 5 ? 6 : th >= 2 ? 3 : 1;
 const q8Nhan = uid => LIC.some(x => x.uid === uid && CFG.apps.includes(x.app));   /* [5.5.1] cả 7 app có kênh tin */   /* y nhomCham: app có kênh tin từ xa */
-const q8LaVV = (uid, app) => LIC.some(l => l.uid === uid && l.app === app && l.vinhVien === true && l.active !== false);
 const q8Ten = uid => emailCua(uid) || uid;
 const q8So = (v, tien_) => `data-v="${q8Tron(v)}" title="${esc(tien_ === false ? String(q8Tron(v)) : tienD(q8Tron(v)))}"`;
 /* 13 mốc tháng (cũ → mới). Mốc = cuối tháng; riêng tháng đang chạy = bây giờ */
@@ -9264,7 +9132,7 @@ const Q8_GT = [
   [/\bsuc khoe\b|\bdiem\b/, "Điểm sức khoẻ khách (0–100): đang trả tiền gốc 70 · dùng thử 50 · vừa rớt hạn 25. Cộng: đã gia hạn nhiều lần, gói dài, có đơn chờ, dùng app đều, mở app gần đây. Trừ: trả từng tháng, từng gia hạn trễ, sắp hết hạn chưa gia hạn, ít dùng / lâu không mở app, gặp lỗi app, hỏi chưa được trả lời. ≥70 Khoẻ · 40–69 Cần chăm · <40 Nguy cơ. Mỗi khách có ghi rõ từng điểm cộng / trừ."],
   [/\bnhom khach\b|\bcohort\b/, "Nhóm khách theo tháng: gom khách theo tháng TRẢ TIỀN LẦN ĐẦU, rồi xem sau 1, 2, 3… tháng còn bao nhiêu % đang trả tiền. Hàng nào tụt nhanh là nhóm đó bỏ sớm — xem tháng đó app có lỗi / đổi giá gì."],
   [/\bdu bao\b/, "Dự báo = từng gói tới hạn × giá gia hạn của đúng khách đó × xác suất gia hạn học từ lịch sử (theo kỳ gói 1/3/6/12 tháng). Trễ hạn ≤15 ngày: xác suất chia đôi. Dùng thử: tỷ lệ chuyển đổi × số tiền lần trả đầu thường gặp. Đơn đã báo chuyển khoản: 95%."],
-  [/\bbat thuong\b|\brui ro\b/, "Phòng Kiểm soát rủi ro tự so tuần này với trung bình 4 tuần trước (đăng ký mới, tiền về), nhịp thu so cùng kỳ tháng trước, tỷ lệ gia hạn, phụ thuộc 1 khách, dồn hạn, rời bỏ tăng vọt, app tụt khách, khách đã chuyển tiền chưa được mở hạn, câu hỏi chờ lâu."]
+  [/\bbat thuong\b|\brui ro\b/, "App tự so tuần này với trung bình 4 tuần trước (đăng ký mới, tiền về), nhịp thu so cùng kỳ tháng trước, tỷ lệ gia hạn, phụ thuộc 1 khách, dồn hạn, rời bỏ tăng vọt, app tụt khách, khách đã chuyển tiền chưa được mở hạn, câu hỏi chờ lâu."]
 ];
 function q8GiaiThich(n){ const x = Q8_GT.find(([re]) => re.test(n)); return x ? x[1] : ""; }
 const Q8_MAU_HOI = ["Hôm nay thế nào?", "Tháng này thu bao nhiêu?", "Doanh thu đều là bao nhiêu?", "Ai sắp hết hạn tuần này?", "Khách nào có nguy cơ bỏ?",
@@ -9353,7 +9221,7 @@ const q8NutAttr = n => !n ? "" : [["v", n.v], ["den", n.den], ["k", n.k], ["nhom
 function q8TlHtml(x, i){
   return `<div class="q8-tl"><div class="q">❓ ${esc(x.q)}</div><div class="a">${esc(x.t)}</div>
     ${x.ds && x.ds.length ? `<div class="nhom">${x.ds.map(r => dongHtml({ the: "button", act: "mo-khach", data: `data-uid="${esc(r.uid)}"`, ic: "khach", t: esc(r.t), d: esc(r.d), mui: true })).join("")}</div>` : ""}
-    <div class="hang-nut">${(x.nut || []).map(n => `<button class="nut nho" data-act="${esc(n.act)}" ${n.data || ""}>${esc(n.chu)}</button>`).join("")}<button class="nut nho" data-act="q8-doc" data-i="${i}">🔊 Đọc</button></div></div>`;
+    <div class="hang-nut">${(x.nut || []).filter(n => !(n.act === "q8-phong" && !/troly/.test(n.data || ""))).map(n => `<button class="nut nho" data-act="${esc(n.act)}" ${n.data || ""}>${esc(n.chu)}</button>`).join("")}<button class="nut nho" data-act="q8-doc" data-i="${i}">🔊 Đọc</button></div></div>`;
 }
 function q8HoiHtml(id){
   id = id || "q8Hoi";
@@ -9372,10 +9240,9 @@ function q8VeTab(){
   if(o){ Q8S.go = o.value; if(dangGo) ca = [o.selectionStart, o.selectionEnd]; }
   const thang = new Date(T.now).getMonth() + 1, bt = q8BanTin(T, c, mt);
   const thanh = mt.muc ? Math.max(2, Math.min(100, Math.round((mt.pct || 0) * 100))) : 0;
-  const pb = q8TomPhong(T, c, mt);
   el.innerHTML = `
     <div class="q8-hero">
-      <div class="nhan">🏢 Ban giám đốc ảo · doanh thu đều mỗi tháng</div>
+      <div class="nhan">💰 Tiền thu đều mỗi tháng (tính theo sổ thu)</div>
       <div class="to so" data-k="mrr" ${q8So(T.mrr)}>${tien(q8Tron(T.mrr))}<i>đ/tháng</i></div>
       <div class="phu">${T.tangMrr != null ? esc(q8Lech(T.tangMrr)) + " so với 30 ngày trước · " : ""}≈ ${q8Gon(T.mrr * 12)}/năm · tính theo sổ thu</div>
       <div class="ba">
@@ -9396,9 +9263,6 @@ function q8VeTab(){
     <div class="nhom" id="q8Viec">${T.viec.length ? T.viec.slice(0, 6).map((v, i) => dongHtml({ ic: v.ic, lop: v.lop, t: v.t, d: v.d,
         ph: `<button class="nut nho ${i === 0 ? "chinh" : ""}" data-act="${esc(v.nut.act)}" ${q8NutAttr(v.nut)}>${esc(v.nut.chu)}</button>` })).join("")
       : trong("Không có việc gấp", "Đơn đã duyệt hết, khách khoẻ, không có bất thường.")}</div>
-    ${mucHtml("🏢 8 phòng ban", "bấm để mở báo cáo")}
-    <div class="q8-pb">${Q8_PHONG.map(P => { const s = pb[P.k] || {}; return `<button data-act="q8-phong" data-k="${P.k}" data-pb="${P.k}"><span class="e">${P.e}</span><span class="t">${esc(P.ten)}</span>
-        <span class="s ${s.lop || ""}">${esc(s.s || "")}</span><span class="d">${esc(s.d || P.mo)}</span></button>`; }).join("")}</div>
     <div class="bao ngoc" style="margin-top:14px">Số liệu tải lúc ${esc(gioVN(new Date(LUC_NAP || T.now)))} · ${PAY.length} dòng sổ thu · ${LIC.length} giấy phép.
       Mức dùng app (để chấm sức khoẻ khách chính xác hơn): <b>${Array.isArray(Q6D.ds) ? "đã đọc " + esc(lauRoi(Q6D.luc)) : "chưa đọc"}</b>
       <button class="nut nho" style="margin-left:4px" data-act="q8-doc-dung" ${Q8S.dangDung ? "disabled" : ""}>${Q8S.dangDung ? "Đang đọc…" : Array.isArray(Q6D.ds) ? "Đọc lại" : "Đọc mức dùng app"}</button>
@@ -9406,24 +9270,14 @@ function q8VeTab(){
       ${Q8S.chNguon === "may" ? `<br>Mục tiêu / chi phí đang lưu trên máy này (máy chủ chưa cho đọc ghi: ${esc(Q8S.chLoi || "")}).` : ""}</div>`;
   if(ca){ const n = $("#q8Hoi"); if(n){ try{ n.focus(); n.setSelectionRange(ca[0], ca[1]); }catch(e){} } }
 }
-function q8TomPhong(T, c, mt){
-  const m = T.TH[T.TH.length - 1], xau = T.bt.filter(x => x.muc === "xau").length, canh = T.bt.filter(x => x.muc !== "xau").length;
-  const nCH = T.coHoi.nam.length + T.coHoi.thu.length + T.coHoi.lai.length + T.coHoi.pos.length, nNguy = T.demSk ? T.demSk.nguy : 0;
-  return {
-    phantich: { s: q8Gon(T.mrr) + "/tháng", lop: T.tangMrr == null ? "" : T.tangMrr >= 0 ? "tot" : "canh", d: `${T.nTra} khách trả tiền${T.tangMrr != null ? " · " + q8Lech(T.tangMrr) : ""}` },
-    kehoach: { s: mt.muc ? `Đạt ${q8Pct(mt.pct, 0)} mục tiêu` : "Chưa đặt mục tiêu", lop: mt.tt, d: `Ước cả tháng ${q8Gon(mt.uoc)}` },
-    chamsoc: { s: T.nguy.length ? `${T.nguy.length} khách cần chăm` : "Khách đều khoẻ", lop: nNguy ? "xau" : T.nguy.length ? "canh" : "tot", d: T.mat30 ? `${q8Gon(T.mat30)} có thể mất 30 ngày tới` : `${T.demSk ? T.demSk.khoe : 0} khách khoẻ` },
-    kinhdoanh: { s: nCH ? `${nCH} cơ hội` : "Chưa có cơ hội mới", lop: nCH ? "tot" : "", d: nCH ? `≈ ${q8Gon(T.coHoiTien)} nếu chốt hết` : "" },
-    nghiencuu: { s: T.gh90.tong ? `Gia hạn ${q8Pct(T.gh90.p, 0)}` : "Chưa đủ lượt gia hạn", lop: T.gh90.tong >= 8 ? (T.gh90.p >= 0.7 ? "tot" : T.gh90.p >= 0.5 ? "canh" : "xau") : "", d: `Chuyển đổi dùng thử ${T.cdP != null ? q8Pct(T.cdP, 0) : "—"}` },
-    taichinh: { s: `Lãi tháng ${q8Gon(m.lai)}`, lop: m.lai >= 0 ? "tot" : "xau", d: `Khách trả trước ${q8Gon(T.traTruoc)}` },
-    ruiro: { s: xau || canh ? `${xau} đỏ · ${canh} vàng` : "Không có bất thường", lop: xau ? "xau" : canh ? "canh" : "tot", d: T.bt[0] ? T.bt[0].ten : "Đăng ký, tiền về, gia hạn đều bình thường" },
-    troly: { s: "Hỏi gì đáp nấy", lop: "", d: "Câu mẫu · giải thích từng con số" }
-  };
-}
 
 /* ─────────── 16. TẤM TỪNG PHÒNG ─────────── */
+/* [5.6.59] phòng ban đã bỏ: nút cũ "Xem / Mở Phòng …" ⇒ hỏi trợ lý đúng câu đó rồi mở trợ lý */
+const Q8_PHONG_HOI = { phantich:"doanh thu đều tháng này", kehoach:"dự báo tháng này", chamsoc:"khách nào có nguy cơ bỏ", kinhdoanh:"cơ hội bán thêm",
+  nghiencuu:"tỷ lệ gia hạn", taichinh:"lãi lỗ tháng này", ruiro:"có bất thường gì không" };
 function q8MoPhong(k){
-  const P = Q8_PHONG.find(x => x.k === k) || Q8_PHONG[0];
+  if(k !== "troly" && Q8_PHONG_HOI[k]){ try{ q8HoiVa(Q8_PHONG_HOI[k]); }catch(e){} k = "troly"; }
+  const P = Q8_PHONG.find(x => x.k === "troly") || Q8_PHONG[0];
   const t = moTam({ tieuDe: `${P.e} ${P.ten}`, lamMoi: () => q8VePhong(t) });
   t.S = { q8: P.k, loc: "nguy" };
   q8VePhong(t);
@@ -9431,7 +9285,7 @@ function q8MoPhong(k){
 }
 function q8VePhong(t){
   let T, c; try{ T = q8Tinh(); c = T.c; }catch(e){ t.than.innerHTML = `<div class="bao xau">Chưa tính được: ${esc(maLoi(e))}</div>`; t.chan.innerHTML = ""; return; }
-  const f = { phantich: q8PhanTich, kehoach: q8KeHoach, chamsoc: q8ChamSoc, kinhdoanh: q8KinhDoanh, nghiencuu: q8NghienCuu, taichinh: q8TaiChinh, ruiro: q8RuiRo, troly: q8TroLy }[t.S.q8] || q8PhanTich;
+  const f = q8TroLy;   /* [5.6.59] chỉ còn trợ lý */
   let r = ["", ""];
   try{ r = f(T, c, t); }catch(e){ console.warn("q8 phòng:", e); r = [`<div class="bao xau">Lỗi khi vẽ báo cáo: ${esc(maLoi(e))}</div>`, ""]; }
   const o = t.than.querySelector("#q8HoiT"), dangGo = !!(o && document.activeElement === o); let ca = null;
@@ -9439,181 +9293,7 @@ function q8VePhong(t){
   t.than.innerHTML = r[0]; t.chan.innerHTML = r[1] || "";
   if(ca){ const n = t.than.querySelector("#q8HoiT"); if(n){ try{ n.focus(); n.setSelectionRange(ca[0], ca[1]); }catch(e){} } }
 }
-const q8O = (nhan, v, nho, lop, k, raw, dem) => `<div class="o ${lop || ""}"><b class="so" ${k ? `data-k="${k}"` : ""} ${raw != null ? q8So(raw, dem ? false : undefined) : ""}>${v}</b><span>${esc(nhan)}</span>${nho ? `<small>${esc(nho)}</small>` : ""}</div>`;
-function q8CauHtml(cau, ten){
-  if(!cau) return "";
-  const d = v => tienD(q8Tron(v));
-  return `<div class="nhom"><div class="q8-cau" data-cau="${esc(ten)}">
-    <span>Đầu kỳ (${cau.nDau} khách)</span><span>${d(cau.dau)}</span>
-    <span>+ Khách mới (${cau.nMoi})</span><span class="duong" data-c="moi" ${q8So(cau.moi)}>+${d(cau.moi)}</span>
-    <span>+ Khách cũ quay lại (${cau.nLai})</span><span class="duong" data-c="lai" ${q8So(cau.lai)}>+${d(cau.lai)}</span>
-    <span>+ Mua thêm / lên gói</span><span class="duong" data-c="them" ${q8So(cau.them)}>+${d(cau.them)}</span>
-    <span>− Giảm gói</span><span class="am" data-c="giam" ${q8So(cau.giam)}>−${d(cau.giam)}</span>
-    <span>− Rời bỏ (${cau.nBo})</span><span class="am" data-c="bo" ${q8So(cau.bo)}>−${d(cau.bo)}</span>
-    <span class="ke"></span><span class="ke"></span>
-    <span><b>Cuối kỳ (${cau.nCuoi} khách)</b></span><span data-c="cuoi" ${q8So(cau.cuoi)}>${d(cau.cuoi)}</span></div></div>`;
-}
-const q8DsKhach = (uids, d) => uids.length ? `<div class="nhom">${uids.slice(0, 20).map(u => dongHtml({ the: "button", act: "mo-khach", data: `data-uid="${esc(u)}"`, ic: "khach", t: esc(q8Ten(u)), d: esc(typeof d === "function" ? d(u) : d || ""), mui: true })).join("")}${uids.length > 20 ? `<div class="trong">…và ${uids.length - 20} khách nữa</div>` : ""}</div>` : "";
-function q8PhanTich(T, c){
-  const nay = T.TH[T.TH.length - 1], tr = T.TH[T.TH.length - 2], max = Math.max(1, ...T.TH.map(m => m.mrr));
-  const apps = Object.entries(T.theoApp).sort((a, b) => b[1].r - a[1].r);
-  return [`
-    <div class="luoi bon">
-      ${q8O("Doanh thu đều (sổ thu)", q8Gon(T.mrr), `≈ ${q8Gon(T.mrr * 12)}/năm`, "tot", "mrr", T.mrr)}
-      ${q8O("Theo bảng giá", q8Gon(c.mrr), "giấy phép còn hạn × giá hiện tại", "", "mrrGia", c.mrr)}
-      ${q8O("Khách đang trả tiền", String(T.nTra), T.nTre ? `${T.nTre} đang trễ hạn ≤15 ngày` : "theo sổ thu", "", "nTra", T.nTra, true)}
-      ${q8O("Bình quân mỗi khách", q8Gon(T.arpu), "mỗi tháng", "", "arpu", T.arpu)}
-      ${q8O("Doanh thu giữ lại 30 ngày", q8Pct(T.nrr, 0), "của nhóm khách 30 ngày trước", T.nrr != null && T.nrr < 0.9 ? "canh" : "", "nrr")}
-      ${q8O("Rời bỏ / tháng", T.boTB != null ? q8Pct(T.boTB) : "—", "trung bình 6 tháng đã xong", T.boTB > 0.08 ? "canh" : "", "boTB")}
-      ${q8O("Giá trị vòng đời", T.ltv != null ? q8Gon(T.ltv) : "—", T.tuoiTho ? `≈ ${Math.round(T.tuoiTho)} tháng mỗi khách` : "chưa đủ dữ liệu rời bỏ", "", "ltv", T.ltv != null ? T.ltv : null)}
-      ${q8O("Gia hạn 90 ngày", T.gh90.tong ? q8Pct(T.gh90.p, 0) : "—", `${T.gh90.co}/${T.gh90.tong} gói tới hạn`, T.gh90.tong >= 8 && T.gh90.p < 0.6 ? "canh" : "", "gh90")}
-    </div>
-    ${mucHtml("Doanh thu đều 12 tháng", "cuối mỗi tháng")}
-    <div class="nhom"><div class="q8-bd">${T.TH.map(m => `<div title="${esc(q8TenThang(m.ma))}: ${esc(tienD(q8Tron(m.mrr)))} · ${m.n} khách"><span class="c ${m.nay ? "nay" : ""}" style="height:${Math.max(2, Math.round(m.mrr / max * 100))}%"></span><span class="x">${m.m + 1}</span></div>`).join("")}</div></div>
-    ${mucHtml(`Biến động tháng ${q8TenThang(nay.ma)}`, "đang chạy")}
-    ${q8CauHtml(nay.cau, "nay")}
-    ${nay.cau.dsMoi.length ? mucHtml("Khách mới tháng này", `${nay.cau.dsMoi.length}`) + q8DsKhach(nay.cau.dsMoi, "trả tiền lần đầu") : ""}
-    ${nay.cau.dsLai.length ? mucHtml("Khách cũ quay lại", `${nay.cau.dsLai.length}`) + q8DsKhach(nay.cau.dsLai, "trả tiền lại sau khi đã nghỉ") : ""}
-    ${nay.cau.dsBo.length ? mucHtml("Rời bỏ tháng này", `${nay.cau.dsBo.length}`) + q8DsKhach(nay.cau.dsBo, u => T.sk.get(u) ? `nên: ${T.sk.get(u).viec.t}` : "ngưng trả tiền") : ""}
-    ${mucHtml(`Biến động tháng ${q8TenThang(tr.ma)}`)}
-    ${q8CauHtml(tr.cau, "truoc")}
-    ${mucHtml("12 tháng")}
-    <div class="q8-bang"><table data-bang="mrr"><tr><th>Tháng</th><th>Doanh thu đều</th><th>Khách</th><th>Mới</th><th>Quay lại</th><th>Rời bỏ</th><th>Rời bỏ %</th></tr>
-      ${T.TH.slice().reverse().map(m => `<tr><td>${esc(q8TenThang(m.ma))}${m.nay ? " *" : ""}</td><td>${tien(q8Tron(m.mrr))}</td><td>${m.n}</td><td>${m.cau ? m.cau.nMoi : ""}</td><td>${m.cau ? m.cau.nLai : ""}</td><td>${m.cau ? m.cau.nBo : ""}</td><td>${m.cau && m.cau.nDau ? q8Pct(m.cau.nBo / m.cau.nDau) : "—"}</td></tr>`).join("")}</table></div>
-    <p class="nho">* tháng đang chạy. Gia hạn trễ ≤15 ngày không tính là rời bỏ; số liệu tháng vừa qua có thể đổi trong 15 ngày đầu tháng sau.</p>
-    ${mucHtml("Doanh thu đều theo app")}
-    <div class="nhom">${apps.length ? apps.map(([a, v]) => { const tr_ = T.appTruoc[a]; return dongHtml({ ic: "cot", t: esc(tenApp(a)), d: `${v.n} khách${tr_ ? ` · 60 ngày trước ${tr_.n} khách` : ""}`, ph: `<span class="ti so">${tien(q8Tron(v.r))}</span><span class="nho">${T.mrr ? q8Pct(v.r / T.mrr, 0) : ""}</span>` }); }).join("") : trong("Chưa có khách nào đang trả tiền", "")}</div>`, ""];
-}
-function q8KeHoach(T, c){
-  const mt = q8MucTieu(T, c), d = new Date(T.now), maSau = q8MaThang(new Date(d.getFullYear(), d.getMonth() + 1, 1).getFullYear(), new Date(d.getFullYear(), d.getMonth() + 1, 1).getMonth());
-  const ch = Q8S.ch || q8ChMacDinh(), cuoi = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
-  const k30 = q8DuBao(T, T.now, T.now + 30 * Q8.NGAY), k90 = q8DuBao(T, T.now, T.now + 90 * Q8.NGAY), sau = q8DuBao(T, cuoi, new Date(d.getFullYear(), d.getMonth() + 2, 1).getTime());
-  const a = q8AppChinh(T), g = giaApp(a), gNam = giaGiaHan(g, 12), thieu = mt.thieuUoc;
-  const p = T.pGH(1), p12 = T.pGH(12);
-  return [`
-    ${mucHtml(`🎯 Mục tiêu tháng ${q8TenThang(mt.ma)}`)}
-    <div class="the">
-      <label class="o-nhap"><span>Mục tiêu thu tháng ${q8TenThang(mt.ma)} (đồng)</span><input id="q8MtNay" inputmode="numeric" value="${mt.muc ? esc(tien(mt.muc)) : ""}" placeholder="VD: 5.000.000"></label>
-      <label class="o-nhap"><span>Mục tiêu tháng ${q8TenThang(maSau)} (tuỳ chọn)</span><input id="q8MtSau" inputmode="numeric" value="${num(ch.mucTieu[maSau]) ? esc(tien(num(ch.mucTieu[maSau]))) : ""}" placeholder="để trống = chưa đặt"></label>
-      <button class="nut chinh rong" data-act="q8-luu-mt">Lưu mục tiêu</button>
-      ${mt.muc ? `<div class="bao ${mt.tt === "tot" ? "tot" : mt.tt === "canh" ? "canh" : "xau"}" style="margin-bottom:0">Đã thu <b>${tienD(mt.da)}</b> = ${q8Pct(mt.pct, 0)} · còn ${mt.conNgay} ngày${mt.thieu > 0 ? ` · cần <b>${tienD(q8Tron(mt.mucNgay))}/ngày</b>` : " · <b>ĐÃ ĐẠT</b>"}<br>
-        Ước cả tháng theo hạn khách: <b data-k="uoc" ${q8So(mt.uoc)}>${tienD(q8Tron(mt.uoc))}</b> (${q8Pct(mt.pctUoc, 0)})${thieu > 0 && g > 0 ? `<br>Còn thiếu ≈ <b>${tienD(q8Tron(thieu))}</b> ⇒ cần thêm ≈ <b>${Math.ceil(thieu / gNam)}</b> khách gói năm ${esc(tenApp(a))} (${tienD(gNam)}) hoặc <b>${Math.ceil(thieu / g)}</b> khách gói tháng.` : ""}</div>` : ""}
-    </div>
-    ${mucHtml("🔮 Dự báo tiền về", "theo hạn thật của từng khách")}
-    <div class="luoi bon">
-      ${q8O(`Còn lại tháng ${d.getMonth() + 1}`, q8Gon(mt.db.tong), `tối đa ${q8Gon(mt.db.max)}`, "", "dbThang", mt.db.tong)}
-      ${q8O("30 ngày tới", q8Gon(k30.tong), `tối đa ${q8Gon(k30.max)}`, "", "db30", k30.tong)}
-      ${q8O(`Tháng ${q8TenThang(maSau)}`, q8Gon(sau.tong), `tối đa ${q8Gon(sau.max)}`, "", "dbSau", sau.tong)}
-      ${q8O("90 ngày tới", q8Gon(k90.tong), `tối đa ${q8Gon(k90.max)}`, "", "db90", k90.tong)}
-    </div>
-    <div class="nhom" style="margin-top:10px"><div class="q8-cau">
-      <span>Gia hạn đúng hạn (30 ngày)</span><span ${q8So(k30.theo.gh)}>${tienD(q8Tron(k30.theo.gh))}</span>
-      <span>Khách trễ hạn quay lại</span><span ${q8So(k30.theo.muon)}>${tienD(q8Tron(k30.theo.muon))}</span>
-      <span>Dùng thử mua gói</span><span ${q8So(k30.theo.thu)}>${tienD(q8Tron(k30.theo.thu))}</span>
-      <span>Đơn đã báo chuyển khoản</span><span ${q8So(k30.theo.don)}>${tienD(q8Tron(k30.theo.don))}</span></div></div>
-    <p class="nho">Xác suất học từ lịch sử: gói tháng ${q8Pct(p.p, 0)} (${esc(p.nguon)}) · gói năm ${q8Pct(p12.p, 0)} (${esc(p12.nguon)}) · dùng thử ${q8Pct(T.cdP != null ? T.cdP : 0.15, 0)}${T.cdP == null ? " (giả định)" : ""}. Không tính khách mới chưa đăng ký nên dự báo thường THẤP hơn thực tế.</p>
-    ${mucHtml("Khoản lớn nhất 30 ngày tới", `${k30.ds.length} khoản`)}
-    <div class="nhom">${k30.ds.length ? k30.ds.slice(0, 25).map(x => dongHtml({ the: "button", act: "mo-khach", data: `data-uid="${esc(x.uid)}"`, ic: x.loai === "thu" ? "qua" : x.loai === "don" ? "don" : "lich", lop: x.p < 0.5 ? "dong-c" : "",
-        t: esc(q8Ten(x.uid)), d: esc(`${tenApp(x.app)} · ${x.loai === "thu" ? "hết thử" : x.loai === "don" ? "báo CK" : x.loai === "muon" ? "trễ hạn từ" : "hạn"} ${ngayVN(new Date(x.han))} · ${x.nguon}`),
-        ph: `<span class="ti so">${tien(q8Tron(x.gia))}</span><span class="nho">${q8Pct(x.p, 0)}</span>` })).join("") : trong("30 ngày tới không có gói nào tới hạn", "")}</div>`, ""];
-}
-function q8ChamSoc(T, c, t){
-  const loc = t.S.loc || "nguy", tatCa = [...T.sk.values()];
-  const ds = (loc === "nguy" ? T.nguy : loc === "tra" ? tatCa.filter(x => x.loai === "tra").sort((a, b) => a.d - b.d) : tatCa.filter(x => x.loai === loc).sort((a, b) => (a.d ?? 0) - (b.d ?? 0)));
-  const hoiTham = T.nguy.filter(x => x.viec.mau === "hoitham" && x.nhan), sap = T.nguy.filter(x => x.con != null && x.con <= 7 && x.nhan);
-  const dem = k => tatCa.filter(x => x.loai === k).length;
-  return [`
-    <div class="luoi" style="grid-template-columns:repeat(3,1fr)">
-      ${q8O("Khoẻ (≥70)", String(T.demSk.khoe), "khách trả tiền", "tot", "skKhoe", T.demSk.khoe, true)}
-      ${q8O("Cần chăm", String(T.demSk.cham), "40–69 điểm", T.demSk.cham ? "canh" : "", "skCham", T.demSk.cham, true)}
-      ${q8O("Nguy cơ (<40)", String(T.demSk.nguy), "dưới 40 điểm", T.demSk.nguy ? "xau" : "", "skNguy", T.demSk.nguy, true)}
-    </div>
-    ${T.mat30 ? `<div class="bao canh">Tiền gia hạn 30 ngày tới của nhóm cần chăm & nguy cơ: <b data-k="mat30" ${q8So(T.mat30)}>${tienD(q8Tron(T.mat30))}</b> — chăm sớm để giữ.</div>` : ""}
-    <div class="bao ngoc">Điểm có lý do rõ ràng (cộng / trừ từng mục). ${T.coDung ? `Đã tính mức dùng app 14 ngày (đọc ${esc(lauRoi(Q6D.luc))}).` : T.coMo ? "Đang dùng nhịp mở app; bấm đọc mức dùng để chính xác hơn." : "Chưa có số liệu mức dùng app."}
-      <button class="nut nho" data-act="q8-doc-dung" ${Q8S.dangDung ? "disabled" : ""}>${Q8S.dangDung ? "Đang đọc…" : "Đọc mức dùng app"}</button></div>
-    <div class="loc">${[["nguy", "Cần chăm & nguy cơ", T.nguy.length], ["tra", "Tất cả khách trả tiền", dem("tra")], ["thu", "Dùng thử", dem("thu")], ["rot", "Vừa rớt hạn", dem("rot")], ["vv", "Trọn đời", dem("vv")]]
-      .map(([k, n, s]) => `<button data-act="q8-loc" data-k="${k}" class="${loc === k ? "on" : ""}">${n}<i>${s}</i></button>`).join("")}</div>
-    <div class="nhom" id="q8DsSk">${ds.length ? ds.slice(0, 150).map(x => `<div class="dong" style="align-items:flex-start" data-sk="${esc(x.uid)}">
-        <span class="q8-diem ${x.muc}">${x.d == null ? "∞" : x.d}</span>
-        <span class="gi"><button class="t" style="display:block;background:none;border:0;padding:0;text-align:left;width:100%" data-act="mo-khach" data-uid="${esc(x.uid)}">${esc(q8Ten(x.uid))}</button>
-          <span class="d" style="display:block">${esc(Q8_LOAI[x.loai] || "")}${x.con != null ? ` · ${x.con >= 0 ? "còn " + x.con + " ngày" : "hết " + (-x.con) + " ngày"}` : ""}${x.mrr ? ` · ${tienD(q8Tron(x.mrr))}/tháng` : ""}${x.tre ? " · trễ hạn" : ""}</span>
-          <span class="q8-ly">${esc(x.ly.join(" · "))}</span>
-          <span class="d" style="display:block;margin-top:3px">👉 <b>${esc(x.viec.t)}</b></span></span>
-        <span class="ph">${x.viec.mau && x.nhan ? `<button class="nut nho" data-act="q8-gui1" data-uid="${esc(x.uid)}" data-mau="${esc(x.viec.mau)}">Nhắn</button>` : x.viec.act && x.viec.act !== "mo-khach" ? `<button class="nut nho" data-act="${esc(x.viec.act)}" ${x.viec.v ? `data-v="${esc(x.viec.v)}"` : ""}>Làm</button>` : ""}</span></div>`).join("")
-      + (ds.length > 150 ? `<div class="trong">…và ${ds.length - 150} khách nữa</div>` : "")
-      : trong(loc === "nguy" ? "Không có khách nào cần chăm" : "Không có khách nào trong nhóm này", "")}</div>`,
-    `${hoiTham.length ? `<button class="nut" data-act="q8-gui" data-nhom="hoitham">${ic("tin")}Hỏi thăm ${hoiTham.length} khách ít dùng</button>` : ""}
-     ${sap.length ? `<button class="nut chinh" data-act="q8-gui" data-nhom="nguysap">${ic("lich")}Nhắc ${sap.length} khách nguy cơ sắp hết hạn</button>` : ""}`];
-}
-function q8KinhDoanh(T){
-  const C = T.coHoi, tong = ds => ds.reduce((s, x) => s + x.gia, 0);
-  const khoi = (nhom, tieu, ds, d, mau, ghi) => `${mucHtml(tieu, ds.length ? `${ds.length} khách · ${q8Gon(tong(ds))}` : "0")}
-    ${ghi ? `<p class="nho" style="margin-top:0">${ghi}</p>` : ""}
-    <div class="nhom" data-ch="${nhom}">${ds.length ? ds.slice(0, 30).map(x => dongHtml({ the: "button", act: "mo-khach", data: `data-uid="${esc(x.uid)}"`, ic: "khach", t: esc(q8Ten(x.uid)), d: esc(d(x)), ph: `<span class="ti so">${tien(q8Tron(x.gia))}</span>` })).join("")
-      + (ds.length > 30 ? `<div class="trong">…và ${ds.length - 30} khách nữa</div>` : "") : trong("Chưa có khách nào", "")}</div>
-    ${ds.some(x => q8Nhan(x.uid)) ? `<div class="hang-nut" style="margin-top:8px"><button class="nut" data-act="q8-gui" data-nhom="${nhom}">${ic("tin")}${mau}</button></div>` : ""}`;
-  return [`
-    <div class="bao tot">Tổng cơ hội: <b data-k="coHoiTien" ${q8So(T.coHoiTien)}>${tienD(q8Tron(T.coHoiTien))}</b> nếu chốt hết. Tin mời gửi thẳng vào app khách (cả 7 app).</div>
-    ${khoi("nam", "📅 Lên gói năm", C.nam, x => `${tenApp(x.app)} · đã trả ${x.lan} lần, gói ${x.thang} tháng · gói năm tiết kiệm cho khách ${tienD(q8Tron(x.tiet))}`, "Soạn tin mời gói năm", thangTang(12) ? `Khách trả từng tháng / 3 tháng đã gia hạn ≥ 2 lần. Gói 12 tháng tính tiền ${thangTinhTien(12)} tháng (tặng ${thangTang(12)}) — thu trước cả năm.` : "Chưa đặt khuyến mãi gói năm (Bảng giá) — vẫn mời được, nhưng không có ưu đãi để nói.")}
-    ${khoi("thu", "🎁 Dùng thử sắp hết (≤ 7 ngày)", C.thu, x => `${tenApp(x.app)} · còn ${x.con} ngày${x.nd != null ? ` · dùng ${x.nd}/14 ngày` : ""}`, "Soạn tin mời mua", "Lúc chốt đơn tốt nhất. Đã đọc mức dùng app thì khách dùng nhiều xếp trước.")}
-    ${khoi("lai", "👋 Khách cũ giá trị cao đã nghỉ", C.lai, x => `${tenApp(x.app)} · nghỉ ${x.qua} ngày · từng trả ${tienD(q8Tron(x.da))}`, "Soạn tin mời quay lại", "Không còn gói nào chạy, hết hạn 31–365 ngày, từng trả nhiều hơn nửa số khách. Mời quay lại rẻ hơn tìm khách mới.")}
-    ${giaApp("sono_pos") > 0 ? khoi("pos", "🛒 Sổ Nợ chưa có Bán hàng (POS)", C.pos, x => `${x.dem ? `${x.dem} thao tác sổ nợ 30 ngày · ` : ""}đã trả ${tienD(q8Tron(x.da))} · POS mỗi tháng`, "Soạn tin giới thiệu POS", "Khách đang dùng Sổ Nợ còn hạn, chưa có POS còn hạn.") : ""}`, ""];
-}
-function q8NghienCuu(T){
-  const mau = v => v == null ? "" : v >= 0.7 ? "background:var(--lanhat);color:var(--la)" : v >= 0.4 ? "background:var(--dongnhat);color:var(--dong)" : "background:var(--donhat);color:var(--do)";
-  const coh = T.coh.filter(x => x.n > 0);
-  const kys = [1, 3, 6, 12].filter(k => T.kyGoi[k] || T.gh365.ky[k]);
-  return [`
-    <div class="luoi bon">
-      ${q8O("Gia hạn 90 ngày", T.gh90.tong ? q8Pct(T.gh90.p, 0) : "—", `${T.gh90.co}/${T.gh90.tong} gói tới hạn`, "", "gh90")}
-      ${q8O("Gia hạn 12 tháng", T.gh365.tong ? q8Pct(T.gh365.p, 0) : "—", `${T.gh365.co}/${T.gh365.tong} gói tới hạn`, "", "gh365")}
-      ${q8O("Chuyển đổi dùng thử", T.cd.n ? q8Pct(T.cd.co / T.cd.n, 0) : "—", `${T.cd.co}/${T.cd.n} đăng ký 30–120 ngày trước`, "", "cd")}
-      ${q8O("Đăng ký → trả tiền", T.cdNgay != null ? `${Math.round(T.cdNgay)} ngày` : "—", `trung vị · lần trả đầu ${T.tienDauTV ? q8Gon(T.tienDauTV) : "—"}`, "", "cdNgay")}
-    </div>
-    ${mucHtml("Nhóm khách theo tháng trả tiền đầu", "% còn trả tiền sau N tháng")}
-    ${coh.length ? `<div class="q8-bang"><table data-bang="coh"><tr><th>Tháng đầu</th><th>Khách</th>${Array.from({ length: 12 }, (_, i) => `<th>T${i}</th>`).join("")}</tr>
-      ${coh.slice().reverse().map(x => `<tr><td>${esc(q8TenThang(x.ma))}</td><td>${x.n}</td>${Array.from({ length: 12 }, (_, i) => { const v = x.hang[i]; return `<td>${v == null ? "" : `<span class="q8-o" style="${mau(v)}">${Math.round(v * 100)}%</span>`}</td>`; }).join("")}</tr>`).join("")}</table></div>
-      <p class="nho">T0 = cuối tháng trả tiền đầu, T1 = cuối tháng sau đó… Hàng tụt nhanh là nhóm bỏ sớm — xem tháng đó app có lỗi / đổi giá gì.</p>` : `<div class="nhom">${trong("Chưa có khách trả tiền trong 12 tháng", "")}</div>`}
-    ${mucHtml("Chuyển đổi theo tháng đăng ký")}
-    <div class="q8-bang"><table data-bang="cd"><tr><th>Tháng</th><th>Đăng ký</th><th>Trả ≤30 ngày</th><th>%</th><th>Đã trả tới nay</th></tr>
-      ${T.cdThang.slice().reverse().map(x => `<tr><td>${esc(q8TenThang(x.ma))}</td><td>${x.n}</td><td>${x.co30}</td><td>${x.n ? q8Pct(x.co30 / x.n, 0) + (x.chin ? "" : " *") : "—"}</td><td>${x.coHet}</td></tr>`).join("")}</table></div>
-    <p class="nho">* tháng chưa đủ 30 ngày, con số còn tăng.</p>
-    ${mucHtml("Kỳ gói khách chọn (12 tháng)")}
-    <div class="q8-bang"><table data-bang="ky"><tr><th>Kỳ gói</th><th>Lần trả</th><th>Tiền</th><th>Tỷ lệ gia hạn</th></tr>
-      ${kys.length ? kys.map(k => { const a = T.kyGoi[k] || { n: 0, tien: 0 }, g = T.gh365.ky[k]; return `<tr><td>${k} tháng</td><td>${a.n}</td><td>${tien(q8Tron(a.tien))}</td><td>${g ? q8Pct(g.co / g.tong, 0) + ` (${g.tong})` : "—"}</td></tr>`; }).join("") : `<tr><td colspan="4">Chưa có</td></tr>`}</table></div>`, ""];
-}
-function q8TaiChinh(T){
-  const ch = Q8S.ch || q8ChMacDinh(), nay = T.TH[T.TH.length - 1];
-  return [`
-    <div class="luoi bon">
-      ${q8O(`Lãi tháng ${q8TenThang(nay.ma)}`, q8Gon(nay.lai), `thu ${q8Gon(nay.thu)} − chi ${q8Gon(nay.cp)} − thuế ${q8Gon(nay.thue)}`, nay.lai >= 0 ? "tot" : "xau", "laiThang", nay.lai)}
-      ${q8O(`Thu năm ${T.tcNam.y}`, q8Gon(T.tcNam.thu), `${T.tcNam.n} tháng`, "", "thuNam", T.tcNam.thu)}
-      ${q8O(`Lãi năm ${T.tcNam.y}`, q8Gon(T.tcNam.lai), `thuế ước ${q8Gon(T.tcNam.thue)}`, T.tcNam.lai >= 0 ? "tot" : "xau", "laiNam", T.tcNam.lai)}
-      ${q8O("Khách trả trước chưa dùng", q8Gon(T.traTruoc), "phần tháng còn phải phục vụ", "", "traTruoc", T.traTruoc)}
-    </div>
-    ${mucHtml("Chi phí & thuế suất")}
-    <div class="the">
-      <div class="hai"><label class="o-nhap"><span>Chi phí cố định mỗi tháng</span><input id="q8CpThang" inputmode="numeric" value="${num(ch.chiPhiThang) ? esc(tien(ch.chiPhiThang)) : ""}" placeholder="Firebase, điện thoại…"></label>
-        <label class="o-nhap"><span>Chi phí riêng tháng ${q8TenThang(nay.ma)}</span><input id="q8CpNay" inputmode="numeric" value="${ch.chiPhi[nay.ma] != null ? esc(tien(ch.chiPhi[nay.ma])) : ""}" placeholder="trống = như cố định"></label></div>
-      <label class="o-nhap"><span>Thuế suất ước tính (% trên tiền thu)</span><input id="q8Thue" inputmode="decimal" value="${ch.thue ? esc(String(ch.thue).replace(".", ",")) : ""}" placeholder="VD: 0"></label>
-      <p class="nho" style="margin-top:-4px">Thuế suất do bạn tự nhập theo hướng dẫn của kế toán / cơ quan thuế cho hộ kinh doanh của mình — app chỉ nhân giúp trên tiền thu mỗi tháng.</p>
-      <button class="nut chinh rong" data-act="q8-luu-tc">Lưu chi phí & thuế suất</button>
-    </div>
-    ${mucHtml("Lãi lỗ 12 tháng", "đồng")}
-    <div class="q8-bang"><table data-bang="tc"><tr><th>Tháng</th><th>Tiền thu</th><th>Ghi nhận</th><th>Chi phí</th><th>Thuế ước</th><th>Lãi</th></tr>
-      ${T.TH.slice().reverse().map(m => `<tr><td>${esc(q8TenThang(m.ma))}</td><td>${tien(q8Tron(m.thu))}</td><td>${tien(q8Tron(m.gn))}</td><td>${tien(q8Tron(m.cp))}</td><td>${tien(q8Tron(m.thue))}</td><td class="${m.lai < 0 ? "am" : "duong"}">${tien(q8Tron(m.lai))}</td></tr>`).join("")}
-      <tr class="tong"><td>12 tháng</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.thu, 0)))}</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.gn, 0)))}</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.cp, 0)))}</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.thue, 0)))}</td><td>${tien(q8Tron(T.TH.reduce((s, m) => s + m.lai, 0)))}</td></tr></table></div>
-    <p class="nho">Tiền thu = sổ thu (gồm dòng điều chỉnh). Ghi nhận = tiền rải đều theo tháng khách được dùng. Tổng thu từ trước tới nay: ${tienD(q8Tron(T.tongThu))}.</p>`,
-    `<button class="nut" data-act="q8-tai-csv">${ic("taive")}Xuất CSV 12 tháng</button><button class="nut chinh" data-act="q8-tai-bc">${ic("so")}Tải báo cáo tháng</button>`];
-}
-function q8RuiRo(T){
-  return [`<p class="nho" style="margin-top:0">Tự soát mỗi lần mở: đăng ký mới & tiền về tuần này so với 4 tuần trước, nhịp thu cùng kỳ, tỷ lệ gia hạn, phụ thuộc 1 khách, dồn hạn, rời bỏ tăng vọt, app tụt khách, khách chuyển tiền chưa được mở hạn, câu hỏi chờ lâu.</p>
-    ${T.bt.length ? T.bt.map(x => `<div class="the" style="margin-bottom:10px;border-left:4px solid ${x.muc === "xau" ? "var(--do)" : "var(--dong)"}" data-bt="${esc(x.ma)}">
-      <b style="font-size:14.5px">${x.muc === "xau" ? "🔴" : "🟠"} ${esc(x.ten)}</b><div class="nho" style="margin-top:4px;color:var(--muc)">${esc(x.chi)}</div>
-      <div class="nho" style="margin-top:4px">👉 ${esc(x.nen)}</div>
-      ${x.nut ? `<div class="hang-nut" style="margin-top:8px"><button class="nut nho" data-act="${esc(x.nut.act)}" ${q8NutAttr(x.nut)}>${esc(x.nut.chu)}</button></div>` : ""}</div>`).join("")
-    : `<div class="nhom">${trong("Không phát hiện bất thường", "Đăng ký, tiền về, gia hạn, khách trả tiền đều trong mức bình thường.")}</div>`}`, ""];
-}
+/* [5.6.59] đã bỏ 7 phòng ban (phân tích · kế hoạch · chăm sóc · kinh doanh · nghiên cứu · tài chính · rủi ro) — trợ lý hỏi đáp trả lời các số này */
 function q8TroLy(T){
   return [`${q8HoiHtml("q8HoiT")}
     ${Q8S.hoi.map((x, i) => q8TlHtml(x, i)).join("")}
@@ -9678,44 +9358,7 @@ function q8VeGui(t){
   if(giu){ const n = t.than.querySelector('textarea[data-in="q8mau"]'); if(n){ try{ n.focus(); n.setSelectionRange(giu[0], giu[1]); n.scrollTop = giu[2]; }catch(e){} } }
 }
 
-/* ─────────── 18. BÁO CÁO THÁNG (tệp HTML tự in / gửi được) + CSV ─────────── */
-function q8BaoCaoHtml(T, c){
-  const now = new Date(T.now), mt = q8MucTieu(T, c), nay = T.TH[T.TH.length - 1], d = v => tienD(q8Tron(v));
-  const bang = (dau, hang) => `<table><tr>${dau.map(x => `<th>${esc(x)}</th>`).join("")}</tr>${hang.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</table>`;
-  const cau = nay.cau;
-  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Báo cáo điều hành ${esc(q8TenThang(nay.ma))}</title>
-<style>body{font:14px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#0f2a26;max-width:900px;margin:0 auto;padding:18px}h1{font-size:22px;margin:0}h2{font-size:16px;margin:22px 0 8px;border-bottom:2px solid #0e6b69;padding-bottom:4px}
-table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #d8e3df;padding:6px 8px;text-align:right}th{background:#eef3f1}td:first-child,th:first-child{text-align:left}
-.phu{color:#56706a;font-size:12.5px}.in{margin:10px 0;padding:8px 14px;border-radius:10px;border:1px solid #0e6b69;background:#0e6b69;color:#fff;font-weight:600}pre{white-space:pre-wrap;font:inherit;background:#f6f9f8;border:1px solid #d8e3df;border-radius:10px;padding:10px}
-@media print{.in{display:none}body{padding:0}}</style></head><body>
-<h1>🏢 Báo cáo điều hành — tháng ${esc(q8TenThang(nay.ma))}</h1>
-<div class="phu">Sổ doanh thu · Quản trị ${esc(CFG.ver)} · lập lúc ${esc(gioVN(now))} · số liệu tính theo sổ thu</div>
-<button class="in" onclick="print()">🖨 In / lưu PDF</button>
-<h2>Bản tin</h2><pre>${esc(q8BanTin(T, c, mt))}</pre>
-<h2>Chỉ số chính</h2>${bang(["Chỉ số", "Giá trị"], [
-  ["Doanh thu đều mỗi tháng (sổ thu)", d(T.mrr)], ["Quy ra năm", d(T.mrr * 12)], ["Khách đang trả tiền", String(T.nTra) + (T.nTre ? ` (${T.nTre} trễ hạn)` : "")],
-  ["Bình quân mỗi khách / tháng", d(T.arpu)], ["Thay đổi so với 30 ngày trước", T.tangMrr != null ? q8Lech(T.tangMrr) : "—"], ["Doanh thu giữ lại 30 ngày", q8Pct(T.nrr, 0)],
-  ["Rời bỏ trung bình / tháng", T.boTB != null ? q8Pct(T.boTB) : "—"], ["Giá trị vòng đời mỗi khách", T.ltv != null ? d(T.ltv) : "—"],
-  ["Tỷ lệ gia hạn 90 ngày", T.gh90.tong ? `${q8Pct(T.gh90.p, 0)} (${T.gh90.co}/${T.gh90.tong})` : "—"], ["Chuyển đổi dùng thử 30 ngày", T.cd.n ? `${q8Pct(T.cd.co / T.cd.n, 0)} (${T.cd.co}/${T.cd.n})` : "—"],
-  ["Đã thu tháng này", d(c.thuThang)], ["Mục tiêu tháng", mt.muc ? `${d(mt.muc)} — đạt ${q8Pct(mt.pct, 0)}` : "chưa đặt"], ["Ước cả tháng", d(mt.uoc)],
-  ["Khách trả trước chưa dùng", d(T.traTruoc)], ["Tổng thu từ trước tới nay", d(T.tongThu)]])}
-<h2>Biến động khách tháng này</h2>${bang(["Mục", "Khách", "Tiền / tháng"], [["Đầu kỳ", String(cau.nDau), d(cau.dau)], ["+ Khách mới", String(cau.nMoi), d(cau.moi)], ["+ Quay lại", String(cau.nLai), d(cau.lai)],
-  ["+ Mua thêm", "", d(cau.them)], ["− Giảm gói", "", d(cau.giam)], ["− Rời bỏ", String(cau.nBo), d(cau.bo)], ["Cuối kỳ", String(cau.nCuoi), d(cau.cuoi)]])}
-<h2>Tiền & lãi lỗ 12 tháng</h2>${bang(["Tháng", "Tiền thu", "Ghi nhận", "Chi phí", "Thuế ước", "Lãi", "Doanh thu đều", "Khách trả tiền"], T.TH.slice().reverse().map(m => [q8TenThang(m.ma), tien(q8Tron(m.thu)), tien(q8Tron(m.gn)), tien(q8Tron(m.cp)), tien(q8Tron(m.thue)), tien(q8Tron(m.lai)), tien(q8Tron(m.mrr)), String(m.n)]))}
-<h2>Doanh thu đều theo app</h2>${bang(["App", "Khách", "Tiền / tháng"], Object.entries(T.theoApp).sort((a, b) => b[1].r - a[1].r).map(([a, v]) => [tenApp(a), String(v.n), tien(q8Tron(v.r))]))}
-<h2>Rủi ro & bất thường</h2>${T.bt.length ? bang(["Mức", "Việc", "Chi tiết", "Nên làm"], T.bt.map(x => [x.muc === "xau" ? "Đỏ" : "Vàng", x.ten, x.chi, x.nen])) : "<p>Không phát hiện bất thường.</p>"}
-<h2>Khách cần chăm (${T.nguy.length})</h2>${T.nguy.length ? bang(["Khách", "Điểm", "Lý do", "Nên làm"], T.nguy.slice(0, 40).map(x => [q8Ten(x.uid), String(x.d), x.ly.join(" · "), x.viec.t])) : "<p>Không có.</p>"}
-<h2>Cơ hội</h2>${bang(["Nhóm", "Khách", "Ước tiền"], [["Lên gói năm", String(T.coHoi.nam.length), d(T.coHoi.nam.reduce((s, x) => s + x.gia, 0))], ["Dùng thử sắp hết", String(T.coHoi.thu.length), d(T.coHoi.thu.reduce((s, x) => s + x.gia, 0))],
-  ["Khách cũ mời quay lại", String(T.coHoi.lai.length), d(T.coHoi.lai.reduce((s, x) => s + x.gia, 0))], ["Sổ Nợ chưa có POS", String(T.coHoi.pos.length), d(T.coHoi.pos.reduce((s, x) => s + x.gia, 0)) + "/tháng"]])}
-</body></html>`;
-}
-function q8Csv(T){
-  const h = ["thang", "tien_thu", "doanh_thu_ghi_nhan", "chi_phi", "thue_uoc", "lai", "doanh_thu_deu_cuoi_thang", "khach_tra_tien", "khach_moi", "quay_lai", "roi_bo"];
-  const r = T.TH.map(m => [m.ma, q8Tron(m.thu), q8Tron(m.gn), q8Tron(m.cp), q8Tron(m.thue), q8Tron(m.lai), q8Tron(m.mrr), m.n, m.cau ? m.cau.nMoi : "", m.cau ? m.cau.nLai : "", m.cau ? m.cau.nBo : ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
-  return "﻿" + [h.join(","), ...r].join("\n");
-}
-/* thẻ sức khoẻ trong hồ sơ khách */
+/* [5.6.59] đã bỏ báo cáo tháng + CSV của Phòng Tài chính */
 function q8SkHoSo(uid){
   const T = q8Tinh(), x = T.sk.get(uid); if(!x) return "";
   return `<div class="nhom" style="margin-bottom:10px" data-q8sk="${esc(uid)}"><div class="dong" style="align-items:flex-start"><span class="q8-diem ${x.muc}">${x.d == null ? "∞" : x.d}</span>
@@ -9763,26 +9406,15 @@ try{
     const r = goc.apply(this, arguments);
     try{
       if(!$('#v-caidat [data-act="nav"][data-v="tapdoan"]')){
-        const moc = $('#v-caidat [data-act="nav"][data-v="suckhoe"]') || $('#v-caidat [data-act="v4-ban-do"]');
-        const h = dongHtml({ the: "button", act: "nav", data: 'data-v="tapdoan"', ic: "tapdoan", t: "Tập đoàn — Ban giám đốc ảo", d: "8 phòng ban: phân tích · kế hoạch · chăm sóc khách · kinh doanh · nghiên cứu · tài chính · kiểm soát rủi ro · trợ lý hỏi gì đáp nấy", mui: true });
+        const moc = $('#v-caidat [data-act="nav"][data-v="suckhoe"]') || $('#v-caidat [data-act="v4-an-toan"]');
+        const h = dongHtml({ the: "button", act: "nav", data: 'data-v="tapdoan"', ic: "tapdoan", t: "Trợ lý giám đốc — hỏi số liệu", d: "Tiền thu đều mỗi tháng · bản tin hôm nay · việc quan trọng nhất · hỏi gì đáp nấy", mui: true });
         if(moc) moc.insertAdjacentHTML("beforebegin", h);
       }
-      const p = [...$$("#v-caidat p.nho")].pop(); if(p && /Sổ doanh thu/.test(p.textContent) && !/Tập đoàn/.test(p.textContent)) p.insertAdjacentText("beforeend", " · có tab Tập đoàn");
+      const p = [...$$("#v-caidat p.nho")].pop(); if(p && /Sổ doanh thu/.test(p.textContent) && !/Tập đoàn/.test(p.textContent)) /* [5.6.59] bỏ chữ "có tab Tập đoàn" */ void 0;
     }catch(e){ console.warn("q8 cài đặt:", e); }
     return r;
   };
 }catch(e){ console.warn("q8 móc cài đặt:", e); }
-try{
-  const goc = v4MoBanDo;
-  v4MoBanDo = function(){
-    const r = goc.apply(this, arguments);
-    try{ const t = TAM[TAM.length - 1], nh = t && t.than.querySelector(".nhom");
-      if(nh) nh.insertAdjacentHTML("afterbegin", `<div class="dong" style="flex-wrap:wrap"><span class="gi"><span class="t" style="display:block">Tập đoàn · ban giám đốc ảo</span><span class="d" style="display:block">Doanh thu đều theo sổ thu, khách mới / quay lại / rời bỏ, tỷ lệ gia hạn, chuyển đổi dùng thử, vòng đời, dự báo theo hạn, mục tiêu, điểm sức khoẻ từng khách, cơ hội bán thêm, lãi lỗ, bất thường, trợ lý hỏi bằng lời</span>
-        <span class="d" style="display:block;opacity:.8">Ở đâu: tab Tập đoàn · Hồ sơ → Giấy phép (điểm sức khoẻ)</span></span><span class="hang-nut" style="width:100%;margin-top:8px"><button class="nut nho" data-act="nav" data-v="tapdoan">Tập đoàn</button></span></div>`); }
-    catch(e){ console.warn("q8 bản đồ:", e); }
-    return r;
-  };
-}catch(e){ console.warn("q8 móc bản đồ:", e); }
 try{
   const goc = quetPhienBan;
   quetPhienBan = async function(){ const r = await goc.apply(this, arguments); try{ if(VIEW === "tapdoan" && !TAM.length && !(document.activeElement && document.activeElement.id === "q8Hoi")) q8VeTab(); else TAM.forEach(t => { if(t.S && t.S.q8 === "chamsoc") q8VePhong(t); }); }catch(e){ console.warn("q8 quét bản:", e); } return r; };
@@ -9822,24 +9454,12 @@ Object.assign(ACT, {
     const v = Math.max(0, soTienNhap(r));
     try{ await q8LuuCH({ mucTieu: { [ma]: v } }, v ? `mục tiêu ${ma}: ${tienD(v)}` : `bỏ mục tiêu ${ma}`); }catch(e){ bao("Chưa lưu được: " + maLoi(e), 1); }
   },
-  "q8-luu-mt": async b => { const t = tamCua(b); if(!t) return;
-    const d = new Date(q8Gio()), sau = new Date(d.getFullYear(), d.getMonth() + 1, 1), ma = q8MaThang(d.getFullYear(), d.getMonth()), ma2 = q8MaThang(sau.getFullYear(), sau.getMonth());
-    const v1 = Math.max(0, soTienNhap((t.than.querySelector("#q8MtNay") || {}).value)), v2 = Math.max(0, soTienNhap((t.than.querySelector("#q8MtSau") || {}).value));
-    await chay(b, () => q8LuuCH({ mucTieu: { [ma]: v1, [ma2]: v2 } }, `mục tiêu ${ma}: ${tienD(v1)} · ${ma2}: ${tienD(v2)}`), "Đang lưu…"); },
-  "q8-luu-tc": async b => { const t = tamCua(b); if(!t) return;
-    const d = new Date(q8Gio()), ma = q8MaThang(d.getFullYear(), d.getMonth());
-    const cp = Math.max(0, soTienNhap((t.than.querySelector("#q8CpThang") || {}).value)), oNay = String((t.than.querySelector("#q8CpNay") || {}).value || "").trim();
-    const thueS = String((t.than.querySelector("#q8Thue") || {}).value || "").trim().replace(",", "."), thue = thueS === "" ? 0 : Number(thueS);
-    if(!isFinite(thue) || thue < 0 || thue > 50) return bao("Thuế suất phải từ 0 tới 50 (%)", 1);
-    await chay(b, () => q8LuuCH({ chiPhiThang: cp, chiPhi: { [ma]: oNay === "" ? null : Math.max(0, soTienNhap(oNay)) }, thue },
-      `chi phí cố định ${tienD(cp)} · tháng ${ma}: ${oNay === "" ? "như cố định" : tienD(Math.max(0, soTienNhap(oNay)))} · thuế ${thue}%`), "Đang lưu…"); },
   "q8-doc-dung": async b => {
     if(Q8S.dangDung) return; Q8S.dangDung = true; Q8S.dungLoi = ""; q8VeLai();
     try{ await q6DocDung(); }catch(e){ Q8S.dungLoi = maLoi(e); }   /* 1 lượt đọc cả kho; nhịp mở app thì app đã tự quét nền mỗi phiên (không quét lần 2) */
     Q8S.dangDung = false; q8BoNho(); q8VeLai();
     bao(Q8S.dungLoi ? "Đọc mức dùng lỗi: " + Q8S.dungLoi : `Đã đọc mức dùng app (${Array.isArray(Q6D.ds) ? Q6D.ds.length : 0} máy)`, !!Q8S.dungLoi);
   },
-  "q8-loc": b => { const t = tamCua(b); if(!t) return; t.S.loc = b.dataset.k; q8VePhong(t); },
   "q8-gui": b => { let T; try{ T = q8Tinh(); }catch(e){ return bao("Chưa tính được: " + maLoi(e), 1); }
     const g = q8DsNhom(T, b.dataset.nhom); if(!g.ds.length) return bao("Không có khách nào trong nhóm này"); q8MoGui(g.ds, g.loai); },
   "q8-gui1": b => { const u = b.dataset.uid, mau = b.dataset.mau || "hoitham";
@@ -9863,10 +9483,6 @@ Object.assign(ACT, {
       bao(`Đã gửi ${n} tin`); dongTam(t); await taiLai(true);
     }, "Đang gửi…");
   },
-  "q8-tai-bc": () => { try{ const T = q8Tinh(), c = T.c, d = new Date(T.now);
-      q6TaiVe(`bao-cao-tap-doan-${q8MaThang(d.getFullYear(), d.getMonth())}.html`, q8BaoCaoHtml(T, c), "text/html;charset=utf-8"); bao("Đã tải báo cáo — mở tệp để in / lưu PDF / gửi Zalo"); }
-    catch(e){ bao("Chưa tạo được báo cáo: " + maLoi(e), 1); } },
-  "q8-tai-csv": () => { try{ const T = q8Tinh(); q6TaiVe(`tap-doan-12-thang-${hnay()}.csv`, q8Csv(T), "text/csv;charset=utf-8"); }catch(e){ bao("Chưa xuất được: " + maLoi(e), 1); } }
 });
 /* ══════════════════════════ [5.5.1] KIỂM SOÁT ĐỦ 7 APP — CHUYỂN / SAO LƯU / NẠP DỮ LIỆU CẢ CAFE · TRỌSAFE · NHÀXE · XE HĐ · GÀ NÒI QT ══════════════════════════
    LỖ CŨ: "Chuyển dữ liệu sang tài khoản mới" CHỈ chép kho Sổ Nợ nhưng vẫn chuyển + KHOÁ giấy phép MỌI app ở tài khoản cũ
@@ -10778,7 +10394,7 @@ function q12TheHtml(){
     ${Q12.z14 === false || B === undefined ? "" : q12ChonHtml("_tatca", B)}
     ${dongHtml({ the:"button", act:"q12-gan-day", ic:"lich", t:"Phiên ghi màn hình gần đây", d:"Mọi shop — bấm ▶ xem lại như video", mui:true })}
     ${dongHtml({ the:"button", act:"q12-shop-vua", ic:"khach", t:"Shop vừa dùng app", d:"Nhật ký thao tác mới nhất của mọi shop · 8 app", mui:true })}
-    ${dongHtml({ the:"button", act:"q12-don", ic:"taive", t:"Dọn bản ghi cũ", d: esc(`Ghi màn hình quá ${Q12_GIU_GHI} ngày, nhật ký quá ${Q12_GIU_NK} ngày (tự dọn mỗi 12 giờ · bật TTL thì máy chủ tự xoá nhật ký)${dn ? ` · lần cuối ${lauRoi(dn.luc)}: ${dn.phien} phiên, ${dn.nk} khúc nhật ký${dn.loi ? " — lỗi " + dn.loi : ""}` : ""}`), mui:true })}
+    ${dongHtml({ the:"button", act:"q12-don", ic:"taive", t:"Dọn bản ghi cũ", d: esc(`Ghi màn hình quá ${Q12_GIU_GHI} ngày, nhật ký quá ${Q12_GIU_NK} ngày (tự dọn mỗi 12 giờ)${dn ? ` · lần cuối ${lauRoi(dn.luc)}: ${dn.phien} phiên, ${dn.nk} khúc nhật ký${dn.loi ? " — lỗi " + dn.loi : ""}` : ""}`), mui:true })}
   </div>`;
 }
 function q12VeThe(){ try{ const el = $("#q12GhiTT"); if(el) el.innerHTML = q12TheHtml(); }catch(e){} }
@@ -10827,7 +10443,7 @@ async function q12VeShopVua(t){
     const ds = [...m.values()].sort((a, b) => b.luc - a.luc);
     t.than.innerHTML = ds.length ? `<div class="nhom">${ds.map(g => dongHtml({ the:"button", act:"q12-ho", data:`data-uid="${esc(g.uid)}"`, ic:"khach", lop: g.loi ? "do-c" : "",
         t: esc(emailCua(g.uid) || g.uid), d: esc(`${[...g.apps].map(q12TenApp).join(", ")} · gửi ${lauRoi(g.luc)}${g.loi ? ` · ${g.loi} lỗi` : ""} · ${g.cuoi.slice(0, 80)}`), mui:true })).join("")}</div>`
-      : `<div class="nhom">${trong("Chưa có nhật ký nào", "Máy khách phải lên bản có khối [GTT] — và Rules Z14 đã Publish.")}</div>`;
+      : `<div class="nhom">${trong("Chưa có nhật ký nào", "App của khách phải là bản mới, và luật Firebase mới đã dán.")}</div>`;
   }catch(e){ t.than.innerHTML = `<div class="bao xau">${esc(maLoi(e))}${e && e.code === "permission-denied" ? " — Publish Firestore Rules Z14" : ""}</div>`; }
 }
 
@@ -11145,7 +10761,7 @@ try{
     try{
       const them = (ten, tt_, chi, nut) => r.K.push({ nhom:"Ghi thao tác (nhật ký · ghi màn hình)", ten, tt: tt_, chi: String(chi || ""), nut: nut || null });
       let z = true; try{ await q12DocLenh("", true); }catch(e){ z = !(e && e.code === "permission-denied"); }
-      them("Kho nhật ký / ghi màn hình trên máy chủ (Rules Z14)", z ? "ok" : "xau", z ? "đã nhận" : "chưa Publish Firestore Rules Z14 — app khách chưa gửi được nhật ký, chưa ghi màn hình được");
+      them("Kho nhật ký / ghi màn hình trên máy chủ", z ? "ok" : "xau", z ? "đã nhận" : "chưa dán luật Firebase mới — app khách chưa gửi được nhật ký, chưa ghi màn hình được");
       them("Công tắc nhận nhật ký (choNhatKy)", CFGDB.choNhatKy === false ? "canh" : "ok", CFGDB.choNhatKy === false ? "đang TẮT — máy chủ chối mọi nhật ký" : "đang bật", CFGDB.choNhatKy === false ? { act:"nav", data:'data-v="caidat"', chu:"Mở công tắc" } : null);
       them("Công tắc nhận ghi màn hình (choGhiMH)", CFGDB.choGhiMH === false ? "canh" : "ok", CFGDB.choGhiMH === false ? "đang TẮT — máy chủ chối mọi bản ghi màn hình" : "đang bật", CFGDB.choGhiMH === false ? { act:"nav", data:'data-v="caidat"', chu:"Mở công tắc" } : null);
       if(z){
@@ -11154,12 +10770,12 @@ try{
           const s = await getDocs(query(collection(fdb, "nk"), orderBy("at", "desc"), limit(200)));
           const now = Date.now(), moi = s.docs.map(d => d.data() || {}).filter(x => now - q12Ms(x.at) < 24 * 3600e3);
           const apps = new Set(moi.map(x => x.app)), shop = new Set(moi.map(x => x.uid));
-          them("Máy khách gửi nhật ký 24 giờ qua", moi.length ? "ok" : "canh", moi.length ? `${shop.size} shop · ${[...apps].map(q12TenApp).join(", ")}` : "chưa máy nào gửi — khách chưa lên bản có khối [GTT]?");
+          them("Máy khách gửi nhật ký 24 giờ qua", moi.length ? "ok" : "canh", moi.length ? `${shop.size} shop · ${[...apps].map(q12TenApp).join(", ")}` : "chưa máy nào gửi — khách chưa cập nhật app bản mới?");
         }catch(e){ them("Máy khách gửi nhật ký 24 giờ qua", "canh", "chưa đọc được: " + maLoi(e)); }
         try{   /* [5.6.3] máy chủ đã tự xoá nhật ký cũ (TTL) chưa: khúc cũ nhất quá 32 ngày ⇒ chưa bật (TTL xoá trễ tối đa ~1 ngày) */
           const s2 = await getDocs(query(collection(fdb, "nk"), orderBy("at", "asc"), limit(1)));
           const cu = s2.docs.length ? q12Ms((s2.docs[0].data() || {}).at) : 0, ngay = cu ? Math.floor((Date.now() - cu) / 864e5) : 0;
-          them("Tự xoá nhật ký cũ quá 30 ngày (TTL)", !cu || ngay <= 32 ? "ok" : "canh",
+          them("Tự xoá nhật ký cũ quá 30 ngày", !cu || ngay <= 32 ? "ok" : "canh",
             !cu ? "chưa có nhật ký nào" : ngay <= 32 ? `khúc cũ nhất ${ngay} ngày — kho đang được dọn đúng hạn` : `khúc cũ nhất đã ${ngay} ngày — chưa bật TTL: Google Cloud → Firestore → Time-to-live → Create policy · nhóm nk · trường at · Expiration offset 30 ngày`);
         }catch(e){}
       }
@@ -11193,7 +10809,7 @@ function q12TraLoi(goc){
       + "• Nhật ký chữ — luôn có, không cần bật: mỗi lần khách mở app ghi lại bấm nút nào, chọn ô nào, ẩn / mở lại / đóng app, lỗi. KHÔNG ghi chữ khách gõ, mật khẩu, mã PIN. App khách gom 2 giờ mới gửi 1 lần (gặp lỗi, đóng app hoặc đang ghi màn hình thì gửi ngay) nên nhật ký hôm nay có thể trễ tới 2 giờ. Xem 1 khách: Khách → mở hồ sơ → tab Dùng app → chọn ngày. Mọi shop: Sức khoẻ → Shop vừa dùng app.\n"
       + "• Ghi màn hình (xem lại như video) — chỉ ghi khi bạn bật: hồ sơ khách → tab Dùng app → Bật 1 giờ / 24 giờ / 7 ngày (tuỳ chọn Che dữ liệu khách, Xem trực tiếp). Mọi shop: Sức khoẻ → khối Ghi màn hình. Khách đang mở app là bắt đầu ghi ngay, chưa mở thì ghi khi mở; bấm Tắt là dừng.\n"
       + "• Xem lại: bấm ▶ Xem ở phiên ghi — tua, ±10 giây, tốc độ 1× tới 8×, Bỏ đoạn chờ; bấm 1 dòng trong danh sách thao tác là nhảy tới lúc đó.\n"
-      + "• Ghi màn hình giữ 7 ngày, nhật ký 30 ngày (bật TTL thì máy chủ tự xoá nhật ký cũ; Quản Trị dọn thêm 12 giờ/lần). Hình camera, hình vẽ, video, trang nhúng chỉ hiện ô trống."
+      + "• Ghi màn hình giữ 7 ngày, nhật ký 30 ngày (Quản Trị tự dọn 12 giờ/lần). Hình camera, hình vẽ, video, trang nhúng chỉ hiện ô trống."
       + tt };
 }
 try{
@@ -11534,7 +11150,7 @@ try{
     try{
       if(!$('#v-caidat [data-act="nav"][data-v="smt"]')){
         const S = smqLic();
-        const moc = $('#v-caidat [data-act="nav"][data-v="tapdoan"]') || $('#v-caidat [data-act="nav"][data-v="suckhoe"]') || $('#v-caidat [data-act="v4-ban-do"]');
+        const moc = $('#v-caidat [data-act="nav"][data-v="tapdoan"]') || $('#v-caidat [data-act="nav"][data-v="suckhoe"]') || $('#v-caidat [data-act="v4-an-toan"]');
         const hh = dongHtml({ the:"button", act:"nav", data:'data-v="smt"', ic:"smt", t:"Siêu Máy Tính (app riêng + Cài đặt trong Cân Gà Pro, Gà Nòi QT, Gà Nòi QTC)",
           d: `${S.L.length} giấy phép · ${S.cho.length} đơn chờ · máy miễn phí, tắt máy, thông báo, số liệu luật, lượt dùng`, mui:true });
         if(moc) moc.insertAdjacentHTML("beforebegin", hh);
@@ -11944,7 +11560,7 @@ async function q21Ve(t){
     ${mucHtml("Tài khoản")}
     <div class="the">
       <div class="kv"><span>Email</span><span>${esc(u.email || "")}</span></div>
-      <div class="kv"><span>Mã tài khoản (UID)</span><span style="font-family:monospace;word-break:break-all">${esc(u.uid)}</span></div>
+      <div class="kv"><span>Mã tài khoản</span><span style="font-family:monospace;word-break:break-all">${esc(u.uid)}</span></div>
       <div class="kv"><span>Email đã xác minh</span><span>${u.emailVerified ? chip("đã xác minh","ok") : chip("chưa","xau")}</span></div>
       ${u.emailVerified ? "" : `<div class="hang-nut" style="padding:6px 0"><button class="nut" data-act="q21-xm">Gửi thư xác minh</button><button class="nut" data-act="q21-da-xm">Tôi đã bấm link trong thư</button></div>
         <p class="nho">Firebase bắt buộc email đã xác minh mới bật được mã 2 lớp.</p>`}
@@ -11957,11 +11573,11 @@ async function q21Ve(t){
     </div>
     ${may ? `<div class="nhom" style="margin-top:8px">${may}</div>` : ""}
     ${buocThem}
-    ${mucHtml("Khoá trên máy chủ (Firestore Rules)")}
+    ${mucHtml("Khoá trên máy chủ (luật Firebase)")}
     <div class="the" style="margin-top:10px">
-      <p class="nho" style="margin:0 0 8px">Thay hàm <b>isAdmin()</b> trong Firestore Rules bằng đoạn dưới để chỉ ĐÚNG tài khoản này có quyền quản trị (kể cả khi ai đó tạo được tài khoản khác cùng email). App không tự đổi Rules.</p>
-      <div class="hang-nut"><button class="nut" data-act="q21-chep" data-k="ghim">Chép Rules: ghim tài khoản</button>
-        ${ds.length && lop2 === "totp" ? `<button class="nut" data-act="q21-chep" data-k="buoc">Chép Rules: ghim + bắt buộc mã 2 lớp</button>` : ""}</div>
+      <p class="nho" style="margin:0 0 8px">Dán đoạn dưới vào luật Firebase (thay đoạn <b>isAdmin()</b> cũ) để chỉ ĐÚNG tài khoản này có quyền quản trị (kể cả khi ai đó tạo được tài khoản khác cùng email). App không tự đổi Rules.</p>
+      <div class="hang-nut"><button class="nut" data-act="q21-chep" data-k="ghim">Chép đoạn luật: ghim tài khoản</button>
+        ${ds.length && lop2 === "totp" ? `<button class="nut" data-act="q21-chep" data-k="buoc">Chép đoạn luật: ghim + bắt buộc mã 2 lớp</button>` : ""}</div>
       <p class="nho" style="margin:8px 0 0">${ds.length && lop2 === "totp" ? "Bản “bắt buộc mã 2 lớp”: sau khi dán, đăng nhập không có mã sẽ KHÔNG đọc / ghi được gì. Chỉ dán khi đã chép khoá thiết lập ra giấy."
         : "Bản “bắt buộc mã 2 lớp” chỉ hiện khi bạn đã bật mã 2 lớp VÀ đã đăng xuất, đăng nhập lại bằng mã — tránh tự khoá mình ngoài."}</p>
     </div>
@@ -12614,7 +12230,7 @@ try{
 function q25TraLoi(goc){
   return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.48 · app QT 2026-12-21-TGP16 · QTC 2026-12-21-TGP17):\n"
     + "• [Trại QT + QTC, Quản Trị 5.6.50–5.6.51] 🎟 MÃ GIẢM GIÁ [MG1]: màn mua gói / gia hạn có ô “Có mã giảm giá?”, mở bằng link người bán (…/?mg=MÃ) thì tự dùng mã; trợ lý Trại có bài “Mã giảm giá”. 📊 KHÁCH DÙNG APP [DT1] (chỉ Trại QT): app đếm lần mở + tên nút có hình, gửi về su_dung để Quản Trị xem ai lâu không mở; Trại QTC (của bạn) không đếm.\n"
-    + "• [Quản Trị 5.6.52] 🧹 DỌN SHOP ĐÃ NGHỈ — APP KHÁC [DN2]: khách Gà Nòi QT + Cân Gà Pro + Trại QT hết hạn cả 3 gói quá 180 ngày ⇒ Cài đặt → Dọn shop đã nghỉ — app khác → nhóm Gà: sao lưu file rồi xoá kho ganoi_dongbo · canga_truc · traiga của khách đó (Trại QTC không bao giờ bị đụng); khôi phục từ file được.\n"
+    + "• [Quản Trị 5.6.52] 🧹 DỌN SHOP ĐÃ NGHỈ — APP KHÁC [DN2]: khách Gà Nòi QT + Cân Gà Pro + Trại QT hết hạn cả 3 gói quá 180 ngày ⇒ Cài đặt → Dọn shop đã nghỉ → app khác → nhóm Gà: sao lưu file rồi xoá kho ganoi_dongbo · canga_truc · traiga của khách đó (Trại QTC không bao giờ bị đụng); khôi phục từ file được.\n"
     + "• [Trại QT, Quản Trị 5.6.53] 🗑️ KHÁCH TỰ XOÁ TÀI KHOẢN [XTK2]: chữ nhỏ “🗑️ Xoá tài khoản” dưới nút Đăng xuất (và link …/GA-NOI/trai/?xoatk=1); khách gõ XOA + mật khẩu ⇒ tài khoản bị xoá, đơn hiện ở Quản Trị → Khách xin xoá tài khoản để bạn xoá dữ liệu trong 30 ngày. Trại QTC không có nút.\n"
     + "• [Trại QT, Quản Trị 5.6.56] 📱 MÁY ĐANG DÙNG TÀI KHOẢN + CHẶN MÁY [MAY1]: mỗi máy đăng nhập Trại QT được ghi (điện thoại / máy tính, tên máy, lần dùng cuối); Quản Trị → hồ sơ khách → 📱 Máy đang dùng tài khoản này ⇒ Chặn máy này (máy đó tự đăng xuất). Máy của thợ cũng đăng nhập tài khoản chủ trại nên cũng hiện — hỏi khách trước khi chặn. Trợ lý Trại có bài 📱 Máy bị chặn / app tự đăng xuất.\n"
     + "• [Trại QT, app 2026-12-21-TGP18] BỎ KHUNG TRÙNG CẢ Ở TRẠI QT [BOKHUNG-QT]: Thêm bỏ khung 🔗 Một tài khoản, đủ 3 app vì trùng khung 🔗 Bộ 3 app gà ở Thêm → ⚙️ Cài đặt (vẫn có 🐓 Mở Gà Nòi và ⚖️ Mở Cân Gà Pro cho khách) và ô App Gà Nòi. Trợ lý Trại QT chỉ đường mới.\n"
@@ -14043,7 +13659,6 @@ const Q32_APPS = [["sono","Sổ Nợ + Bán hàng"],["cafe","Quản Lý Cafe"],[
   ["canga","Cân Gà Pro"],["trai","Trại Gà Pro"],["ganoi","Gà Nòi QT"],["qtc","Gà Nòi QTC"],["smt","Siêu Máy Tính"]];
 const Q32_NHAN_SAN = ["Cần gọi điện","Khách quen","Hay trễ hạn","Nghi lập nick ăn thử","Sắp mua","Đang giận, cần chăm","Không nhắc nữa"];
 const Q32_LOC = [["","Tất cả"],["tra","Đang trả"],["thu","Dùng thử"],["sap","Sắp hết hạn"],["het","Hết hạn"],["khoa","Bị khoá"],["loi","Hạn bị lỗi"]];
-const Q32_TT = { vv:"Vĩnh viễn", tra:"Đang trả", thu:"Dùng thử", khoa:"Bị khoá", het:"Hết hạn", loi:"Hạn bị lỗi" };
 const Q32 = { nhan:null, dangTai:null, loiNhan:"", locApp:"", locNhan:"" };
 const q32Ten = ma => (Q32_APPS.find(x => x[0] === ma) || [ma, tenApp(ma)])[1];
 const q32Hop = (app, ma) => ma === "sono" ? String(app || "").indexOf("sono") === 0 : String(app || "") === ma;
@@ -15289,7 +14904,7 @@ function q35TraLoi(goc){
   let so = ""; try{ so = Q35_NHOM.map(n => `${Q35[n].ten}: ${q35Dem(n)}`).join(" · "); }catch(e){}
   return { q: goc, ds: [], nut: [{ act: "q35-mo", chu: "🧹 Mở Dọn shop đã nghỉ — app khác", data: 'data-n="cafe"' }, { act: "mo-don-nghi", chu: "Dọn Sổ Nợ" }],
     t: "Dọn shop đã nghỉ — các app ngoài Sổ Nợ (bản 5.6.52):\n"
-    + "• Cài đặt → “Dọn shop đã nghỉ — app khác” (ngay dưới Dọn shop đã nghỉ của Sổ Nợ), hoặc tấm từng app → “🧹 Dọn khách đã nghỉ”.\n"
+    + "• Cài đặt → “Dọn shop đã nghỉ” → chọn dòng app khác (Cafe, TrọSafe, NhàXe, Xe HĐ, Gà), hoặc tấm từng app → “🧹 Dọn khách đã nghỉ”.\n"
     + "• 5 nhóm: Quản Lý Cafe · TrọSafe · NhàXe Pro · Xe Hợp Đồng · Gà Nòi QT + Cân Gà Pro + Trại Gà Pro (3 app gà dùng chung kho nên dọn chung). Gà Nòi QTC / Trại QTC của bạn không bao giờ bị đụng.\n"
     + `• Đủ điều kiện: mọi gói của nhóm hết hạn quá ${DN.NGAY} ngày, không vĩnh viễn, không đơn chờ, không trả tiền và không mở app trong ${DN.NGAY} ngày, chưa bấm Giữ.\n`
     + "• Dọn = tải file sao lưu về máy → bạn xác nhận đã có file → đọc lại giấy phép trên máy chủ → xoá dữ liệu app đó (NhàXe / Xe HĐ xoá cả link tài xế). Tài khoản, giấy phép, sổ doanh thu, dữ liệu app khác giữ nguyên.\n"
@@ -16254,10 +15869,11 @@ function q41TraLoi(goc){
   return { q: goc, ds: [], nut: [{ act:"q41-mo", chu:"💰 Mở Khách giới thiệu kiếm tiền" }],
     t: "Khách giới thiệu kiếm tiền (bản 5.6.58):\n"
     + "• Cài đặt → 💰 Khách giới thiệu kiếm tiền → Đổi mức chung (vd 20% hoặc 100000 mỗi người) → Bật chương trình.\n"
-    + "• Khách thấy nút “💰 Giới thiệu kiếm tiền” (trên nút Đăng xuất) ở 9 app: bấm là có link riêng (mã GT…), chia sẻ qua Zalo / Facebook, ghi tài khoản ngân hàng nhận tiền, xem đã giới thiệu mấy người, được bao nhiêu, đã nhận chưa.\n"
+    + "• Khách thấy nút “💰 Giới thiệu kiếm tiền” (trên nút Đăng xuất) ở 9 app: phải ghi ngân hàng, số tài khoản, tên chủ tài khoản trước (bắt buộc) rồi mới có link riêng (mã GT…), chia sẻ qua Zalo / Facebook, ghi tài khoản ngân hàng nhận tiền, xem đã giới thiệu mấy người, được bao nhiêu, đã nhận chưa.\n"
     + "• Người được giới thiệu vẫn trả đúng giá. Chỉ tính khi họ là KHÁCH MỚI trả tiền LẦN ĐẦU và anh duyệt đơn trong Quản Trị. Tự giới thiệu chính mình, khách cũ dùng link: không tính.\n"
     + "• Mỗi tháng: danh sách ai cần trả bao nhiêu + Mã QR trả (vào đúng tài khoản khách ghi) ⇒ chuyển xong bấm Đã trả, khách thấy ngay.\n"
     + "• Người mở tài khoản mới để tự mua cho mình qua link của mình vẫn được tính (giống được giảm đúng mức hoa hồng) — để ý khi số liệu lạ.\n"
+    + "• Từ bản 5.6.59: không còn tặng tháng cho người giới thiệu. Bảng 🎁 Giới thiệu tặng tháng cũ trong Sổ Nợ, Cafe, TrọSafe, NhàXe, Xe hợp đồng đã bỏ; nút 🎁 / mục Giới thiệu đều mở bảng 💰 này. Duyệt gói 12 tháng không tự cộng tháng nữa.\n"
     + (Q41.daNap && !Q41.loi ? `• Hiện: ${cau.bat ? "đang bật, " + q41ChuMuc(cau) : "đang tắt"} · ${Object.keys(Q41.ban).length} khách đã lấy link.\n` : "") };
 }
 try{
@@ -16269,6 +15885,92 @@ try{
   };
 }catch(e){ console.warn("[5.6.58] móc trợ lý:", e); }
 /* ══════════════════════════ HẾT [5.6.58] khách giới thiệu kiếm tiền ══════════════════════════ */
+/* ══════════════════════════ [5.6.59] q42 · GỌN LẠI — anh chọn cả 5 (22/12/2026) ══════════════════════════
+   1) Thanh dưới còn 5 nút: "Trợ lý giám đốc" (tab Tập đoàn cũ) và "Sức khoẻ app" vào Cài đặt → Công cụ (vẫn mở được như cũ).
+   2) Gộp 2 dòng "Dọn shop đã nghỉ" (Sổ Nợ + app khác) thành 1 dòng → bấm vào chọn Sổ Nợ hay app khác.
+   3) Lời giải thích các công tắc thu tiền: ngắn, chữ thường ngày. Công tắc giữ nguyên, không đổi cách chạy.
+   (4, 5: bỏ 7 phòng ban, bỏ Bản đồ kiểm soát — sửa thẳng trong khối cũ bằng apply_admin_gon2.py.)
+   Lỗi gì trong khối này ⇒ màn cũ vẫn chạy y như cũ. */
+try{
+  const st = document.createElement("style"); st.id = "q42-css";
+  st.textContent = `.nav button[data-v="suckhoe"],.nav button[data-v="tapdoan"]{display:none!important}
+@media (max-width:979.98px){.nav{grid-template-columns:repeat(5,1fr)!important}.nav button{font-size:11.5px!important;padding:0!important}}`;
+  document.head.appendChild(st);
+}catch(e){ console.warn("[5.6.59] q42 css:", e); }
+try{
+  const _q42cv = chuyenView;
+  chuyenView = function(v){
+    const r = _q42cv.apply(this, arguments);
+    try{ if(v === "suckhoe" || v === "tapdoan") $$(".nav button").forEach(b => b.classList.toggle("on", b.dataset.v === "caidat")); }catch(e){}
+    return r;
+  };
+}catch(e){ console.warn("[5.6.59] q42 nút dưới:", e); }
+/* 3) lời giải thích công tắc — ngắn, dễ hiểu */
+const Q42_CHU = {
+  enforce: "Tắt là mọi app cho dùng miễn phí hết.",
+  enforceCn: "Bật: cửa hàng thứ 2 trở đi phải mua thêm suất chi nhánh.",
+  enforceNganh: "Bật: hết hạn gói ngành thì khoá phần riêng của ngành đó (bàn, size màu, phòng giờ, giá sỉ). Sổ nợ, hàng hoá vẫn còn.",
+  cnChung: "Bật: một suất chi nhánh dùng được cho mọi ngành. Tắt: ngành nào mua suất của ngành đó.",
+  choThu: "Tắt khi có người lập nhiều tài khoản để dùng thử mãi. Ai đang thử dở vẫn dùng tiếp.",
+  choLog: "Tắt khi bị gửi rác. App khách vẫn chạy, chỉ không báo lỗi về.",
+  chanBiDanh: "Email có dấu + (vd ten+1@gmail.com) không được dùng thử. Vẫn mua gói được.",
+  chanChuKyCu: "Chặn kiểu chữ ký cũ (rất nặng) để không bị gửi rác làm tốn tiền máy chủ.",
+  thu1May: "Điện thoại đã có tài khoản khác đăng nhập thì tài khoản mới không được dùng thử.",
+  motThuMoiHop: "Một hộp thư Gmail chỉ được dùng thử một lần, dù viết email kiểu khác (có dấu chấm, dấu +).",
+  thuXacMinh: "Bật: tài khoản mới phải bấm link trong thư gửi tới email mới được dùng thử. Mua gói thì không cần.",
+  choBaoMay: "App khách báo về: đang chạy bản nào, mở lần cuối khi nào, máy gì. Tắt khi bị gửi rác.",
+  choNhatKy: "App khách gửi về khách bấm nút nào (không gửi chữ khách gõ). Tắt khi bị gửi rác.",
+  choGhiMH: "Tắt là dừng nhận mọi đoạn ghi màn hình máy khách ngay lập tức.",
+  thuQtc: "Bật thì Gà Nòi QTC cũng cho dùng thử như các app khác. Tắt: phải mua gói."
+};
+try{ CONG_TAC.forEach(d => { if(Q42_CHU[d[0]]) d[2] = Q42_CHU[d[0]]; }); }catch(e){ console.warn("[5.6.59] q42 chữ công tắc:", e); }
+/* 2) gộp 2 dòng Dọn shop đã nghỉ */
+function q42DemDon(){ let a = 0, b = 0; try{ a = dnDem(); }catch(e){} try{ b = Q35_NHOM.reduce((s, k) => s + q35Dem(k), 0); }catch(e){} return [a, b]; }
+try{
+  const _q42VeCD = veCaiDat;
+  veCaiDat = function(){
+    const r = _q42VeCD.apply(this, arguments);
+    try{
+      const a = $('#v-caidat [data-act="mo-don-nghi"]'), b = $('#v-caidat [data-act="q35-mo"]');
+      if(a && b){
+        const [n1, n2] = q42DemDon(), d = document.createElement("div");
+        d.innerHTML = dongHtml({ the: "button", act: "q42-don", ic: "taive", lop: n1 || n2 ? "do-c" : "", t: "Dọn shop đã nghỉ",
+          d: `Sổ Nợ: ${n1} shop · app khác: ${n2} khách — hết hạn quá ${DN.NGAY} ngày, sao lưu về máy rồi xoá cho đỡ tốn tiền`, mui: true });
+        a.parentNode.replaceChild(d.firstElementChild, a); b.remove();
+      }
+    }catch(e){ console.warn("[5.6.59] q42 gộp dọn shop:", e); }
+    return r;
+  };
+}catch(e){ console.warn("[5.6.59] q42 móc Cài đặt:", e); }
+Object.assign(ACT, {
+  "q42-don": () => {
+    const [n1, n2] = q42DemDon(), t = moTam({ tieuDe: "Dọn shop đã nghỉ" });
+    t.than.innerHTML = `<p class="nho" style="margin:4px 2px 10px">Khách hết hạn quá ${DN.NGAY} ngày: sao lưu dữ liệu về máy rồi xoá trên máy chủ cho đỡ tốn tiền. Chọn app:</p><div class="nhom">`
+      + dongHtml({ the: "button", act: "mo-don-nghi", ic: "taive", lop: n1 ? "do-c" : "", t: "Sổ Nợ + Bán hàng", d: `${n1} shop`, mui: true })
+      + dongHtml({ the: "button", act: "q35-mo", ic: "taive", lop: n2 ? "do-c" : "", t: "Cafe · TrọSafe · NhàXe · Xe HĐ · Gà Nòi, Cân Gà, Trại", d: `${n2} khách`, mui: true }) + `</div>`;
+    t.chan.innerHTML = "";
+  }
+});
+/* trợ lý (hỏi đáp) biết các chỗ đã dời / đã bỏ */
+function q42TraLoi(goc){
+  return { q: goc, ds: [], nut: [{ act: "nav", data: 'data-v="caidat"', chu: "Mở Cài đặt" }],
+    t: "App Quản Trị bản 5.6.59 đã gọn lại:\n"
+    + "• Thanh dưới còn 5 nút: Hôm nay, Khách, Tiền, Radar, Cài đặt.\n"
+    + "• Trợ lý giám đốc (tab Tập đoàn cũ) và Sức khoẻ app: vào Cài đặt → Công cụ.\n"
+    + "• 7 phòng ban ảo đã bỏ. Muốn biết doanh thu, dự báo, khách sắp bỏ, lãi lỗ, bất thường… cứ hỏi em ở đây.\n"
+    + "• Trang Bản đồ kiểm soát 100% Sổ Nợ đã bỏ.\n"
+    + "• Dọn shop đã nghỉ: còn 1 dòng trong Cài đặt, bấm vào rồi chọn Sổ Nợ hay app khác.\n"
+    + "• Công tắc thu tiền giữ nguyên, chỉ viết lại lời giải thích ngắn hơn." };
+}
+try{
+  const _q42Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{ const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && /\b(tap doan|phong ban|ban giam doc|ban do kiem soat|suc khoe app o dau|tro ly o dau|nut duoi|thanh duoi|gon lai|da bo gi|bo bot)\b/.test(n)) return q42TraLoi(goc); }catch(e){ console.warn("[5.6.59] trợ lý:", e); }
+    return _q42Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.59] móc trợ lý:", e); }
+/* ══════════════════════════ HẾT [5.6.59] q42 gọn lại ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
