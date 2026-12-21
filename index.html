@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.52"
+  ver:"5.6.53"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -12615,6 +12615,7 @@ function q25TraLoi(goc){
   return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.48 · app QT 2026-12-21-TGP16 · QTC 2026-12-21-TGP17):\n"
     + "• [Trại QT + QTC, Quản Trị 5.6.50–5.6.51] 🎟 MÃ GIẢM GIÁ [MG1]: màn mua gói / gia hạn có ô “Có mã giảm giá?”, mở bằng link người bán (…/?mg=MÃ) thì tự dùng mã; trợ lý Trại có bài “Mã giảm giá”. 📊 KHÁCH DÙNG APP [DT1] (chỉ Trại QT): app đếm lần mở + tên nút có hình, gửi về su_dung để Quản Trị xem ai lâu không mở; Trại QTC (của bạn) không đếm.\n"
     + "• [Quản Trị 5.6.52] 🧹 DỌN SHOP ĐÃ NGHỈ — APP KHÁC [DN2]: khách Gà Nòi QT + Cân Gà Pro + Trại QT hết hạn cả 3 gói quá 180 ngày ⇒ Cài đặt → Dọn shop đã nghỉ — app khác → nhóm Gà: sao lưu file rồi xoá kho ganoi_dongbo · canga_truc · traiga của khách đó (Trại QTC không bao giờ bị đụng); khôi phục từ file được.\n"
+    + "• [Trại QT, Quản Trị 5.6.53] 🗑️ KHÁCH TỰ XOÁ TÀI KHOẢN [XTK2]: chữ nhỏ “🗑️ Xoá tài khoản” dưới nút Đăng xuất (và link …/GA-NOI/trai/?xoatk=1); khách gõ XOA + mật khẩu ⇒ tài khoản bị xoá, đơn hiện ở Quản Trị → Khách xin xoá tài khoản để bạn xoá dữ liệu trong 30 ngày. Trại QTC không có nút.\n"
     + "• [Trại QT, app 2026-12-21-TGP18] BỎ KHUNG TRÙNG CẢ Ở TRẠI QT [BOKHUNG-QT]: Thêm bỏ khung 🔗 Một tài khoản, đủ 3 app vì trùng khung 🔗 Bộ 3 app gà ở Thêm → ⚙️ Cài đặt (vẫn có 🐓 Mở Gà Nòi và ⚖️ Mở Cân Gà Pro cho khách) và ô App Gà Nòi. Trợ lý Trại QT chỉ đường mới.\n"
     + "• [Trại QTC, app 2026-12-21-TGP18] BỎ KHUNG TRÙNG TRONG TRẠI QTC [BOKHUNG]: Thêm bỏ khung 🔗 Một tài khoản, đủ 3 app (nút 🐓 Mở riêng Gà Nòi) vì trùng ô App Gà Nòi (cùng mở Gà Nòi QTC). Giữ khung 🔗 Bộ 3 app gà ở Thêm → ⚙️ Cài đặt (nút 🐓 Mở Gà Nòi QTC). Trợ lý Trại QTC sửa đường bật thông báo. Trại QT không đổi.\n"
     + "• [5.6.48 · chỉ Trại QTC, app 2026-12-21-TGP17] BỎ NÚT MỞ CÂN GÀ PRO TRONG TRẠI QTC [BONUT]: Thêm → khung 🔗 Một tài khoản, đủ 3 app bỏ nút ⚖️ Mở riêng Cân Gà Pro; Thêm → ⚙️ Cài đặt → khung 🔗 Bộ 3 app gà bỏ nút ⚖️ Mở Cân Gà Pro. Lý do: app Cân Gà Pro dùng sổ cân của Gà Nòi QT, bấm từ Trại QTC dễ cân nhầm sổ. Cân cho QTC: nút ⚖️ Cân ở giữa hoặc Thêm → Cân gà bán (Gà Nòi QTC). Trại QT không đổi. Trợ lý Trại QTC sửa theo.\n"
@@ -15301,6 +15302,156 @@ try{
 }catch(e){ console.warn("[5.6.52] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Dọn dữ liệu khách Cafe đã nghỉ thế nào?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.52] dọn shop nghỉ app khác ══════════════════════════ */
+/* ══════════════════════════ [5.6.53] q36 · 🗑️ KHÁCH XIN XOÁ TÀI KHOẢN [XTK2] ══════════════════════════
+   8 app (Cafe · TrọSafe · NhàXe · Xe HĐ · Cân Gà Pro · Gà Nòi QT · Trại QT · Siêu Máy Tính) có chữ nhỏ "🗑️ Xoá tài khoản"
+   dưới nút Đăng xuất (và link ...?xoatk=1 cho Google Play). Khách gõ XOA + mật khẩu ⇒ app ghi đơn xoa_tk/{uid} rồi xoá
+   luôn tài khoản đăng nhập. Quản Trị: thấy đơn ở Hôm nay + Cài đặt, bấm "Xoá dữ liệu" (gõ XOA) ⇒ xoá dữ liệu MỌI app của
+   tài khoản đó trên Firestore (Cafe, TrọSafe, NhàXe + link tài xế, Xe HĐ + link tài xế, Gà Nòi/Cân Gà/Trại, Sổ Nợ + link,
+   số dùng app, mã giảm giá đang dùng). Giữ lại: giấy phép, sổ doanh thu, đơn gia hạn cũ (giấy tờ tiền). Hạn xử lý: 30 ngày.
+   Ảnh Sổ Nợ trên Storage: Storage Rules chỉ cho xoá khi hết hạn quá 180 ngày ⇒ để Dọn shop đã nghỉ làm sau.
+   Không sao lưu (khách đã xin xoá). Khối thêm riêng, không sửa dòng cũ. */
+const Q36 = { ds:{}, daNap:false, loi:"", nap:null };
+const Q36_HAN = 30;
+Object.assign(TEN_VIEC, { xoa_tk_khach:"Xoá dữ liệu khách đã xin xoá tài khoản" });
+async function q36Nap(){
+  if(Q36.nap) return Q36.nap;
+  Q36.nap = (async () => {
+    try{ const s = await getDocs(collection(fdb, "xoa_tk")); Q36.ds = {}; s.docs.forEach(d => { Q36.ds[d.id] = { ...(d.data() || {}), uid: d.id }; }); Q36.loi = ""; }
+    catch(e){ Q36.loi = e && e.code === "permission-denied" ? "rules" : maLoi(e); }
+    finally{ Q36.daNap = true; Q36.nap = null; }
+  })();
+  return Q36.nap;
+}
+try{ const _q36Nap = napDuLieu; napDuLieu = async function(){ const r = await _q36Nap.apply(this, arguments); try{ await q36Nap(); }catch(e){} return r; }; }catch(e){ console.warn("[5.6.53] móc nạp:", e); }
+const q36Cho = () => Object.values(Q36.ds).filter(x => !x.xong).sort((a, b) => q34Ms(a.at) - q34Ms(b.at));
+const q36Xong = () => Object.values(Q36.ds).filter(x => x.xong).sort((a, b) => q34Ms(b.xong) - q34Ms(a.xong));
+const q36ConNgay = x => { const t = q34Ms(x.at); return t ? Q36_HAN - Math.floor((Date.now() - t) / 864e5) : Q36_HAN; };
+async function q36XoaHet(x, log){
+  const uid = x.uid; let dem = 0, lk = 0;
+  if(!uid || uid === ((auth.currentUser && auth.currentUser.uid) || "") || String(x.email || "").toLowerCase() === CFG.admin) throw new Error("không xoá tài khoản quản trị");
+  for(const n of Q35_NHOM){ log(`• ${Q35[n].ten}…`); const r = await q35Xoa(uid, n, log); dem += r.dem; lk += r.lk; }
+  log("• Sổ Nợ + Bán hàng…");
+  const tok = new Set();
+  dem += await dnXoaDuLieu(uid, log, tok);
+  lk += await dnXoaLink(uid, log, tok);
+  log("• Số dùng app, mã giảm giá đang dùng…");
+  for(const a of ["sono","cafe","tro","xe","hd","canga","ganoi","trai","smt"]){
+    for(const c of ["su_dung","ma_giam_dung"]){
+      const r = doc(fdb, c, uid + "__" + a);
+      try{ const s = dnThat(await getDoc(r)); if(s.exists()){ await deleteDoc(r); dem++; } }catch(e){ if(!(e && e.code === "permission-denied")) throw e; }
+    }
+  }
+  await setDoc(doc(fdb, "xoa_tk", uid), { xong: new Date(), boi: toiLa(), soBanGhi: dem, soLink: lk }, { merge: true });
+  await setDoc(doc(fdb, "accounts", uid), { daXoaTK: { luc: new Date(), boi: toiLa(), app: x.app || "" } }, { merge: true });
+  const ghi = `${x.email || uid} · ${dem} bản ghi · ${lk} link`;
+  await ghiTK(uid, "xoa_tk_khach", { ghi });
+  await ghiChung("xoa_tk_khach", { ghi }, uid);
+  return { dem, lk };
+}
+function q36Mo(){
+  const t = moTam({ tieuDe: "Khách xin xoá tài khoản", lamMoi: () => q36Ve(t) });
+  t.S = { q36: true, dang: false, log: "" };
+  q36Ve(t); q36Nap().then(() => { try{ if(TAM.includes(t) && !t.S.dang) q36Ve(t); }catch(e){} });
+  return t;
+}
+function q36Ve(t){
+  if(!TAM.includes(t)) return;
+  const S = t.S, cho = q36Cho(), xong = q36Xong();
+  const coSono = uid => LIC.some(l => l && l.uid === uid && String(l.app || "").indexOf("sono") === 0);
+  t.than.innerHTML = Q36.loi === "rules"
+    ? `<div class="bao canh">Máy chủ chưa mở phần “Khách xin xoá tài khoản”. Bạn thay <b>trọn bộ luật Firestore</b> bằng file firestore-rules-moi-XTK2.txt.</div>`
+    : `<div class="bao">Khách bấm <b>🗑️ Xoá tài khoản</b> trong app (dưới nút Đăng xuất), gõ XOA + mật khẩu ⇒ tài khoản đăng nhập đã bị xoá ngay.
+        Việc của bạn: bấm <b>Xoá dữ liệu</b> trong vòng ${Q36_HAN} ngày (Google Play yêu cầu). Giữ lại giấy phép, sổ doanh thu, đơn gia hạn cũ.</div>
+      ${S.log ? `<div class="nhatky q36-log"></div>` : ""}
+      ${mucHtml("Đang chờ xoá dữ liệu", cho.length)}
+      <div class="nhom">${cho.length ? cho.map(x => { const con = q36ConNgay(x);
+        return dongHtml({ ic:"khach", lop: con <= 7 ? "do-c" : "dong-c", t: esc(x.email || x.uid),
+          d: esc(`Xin xoá ${gioVN(x.at)} từ ${tenApp(x.app)} · ${con > 0 ? `còn ${con} ngày` : `quá hạn ${-con} ngày`}${x.lyDo ? ` · “${x.lyDo}”` : ""}${coSono(x.uid) ? " · có cả Sổ Nợ" : ""}`),
+          ph: S.dang ? "" : `<button class="nut nho nguy" data-act="q36-xoa" data-uid="${esc(x.uid)}">Xoá dữ liệu</button>` }); }).join("")
+        : trong("Không có đơn nào", "Khách xin xoá tài khoản sẽ hiện ở đây")}</div>
+      ${xong.length ? mucHtml("Đã xoá xong", xong.length) + `<div class="nhom">${xong.slice(0, 50).map(x => dongHtml({ ic:"xong", lop:"la-c", t: esc(x.email || x.uid),
+        d: esc(`Xoá ${gioVN(x.xong)} · ${num(x.soBanGhi)} bản ghi${x.soLink ? ` · ${num(x.soLink)} link` : ""}`) })).join("")}</div>` : ""}`;
+  const lg = t.than.querySelector(".q36-log"); if(lg){ lg.textContent = S.log; lg.scrollTop = lg.scrollHeight; }
+  t.chan.innerHTML = "";
+}
+async function q36Chay(b){
+  const t = tamCua(b), uid = b.dataset.uid, x = Q36.ds[uid]; if(!t || !x || t.S.dang) return;
+  if(_dnKhoa) return bao("Đang có một lượt dọn — đợi xong đã", 1);
+  if(!navigator.onLine) return bao("Không có mạng", 1);
+  const coSono = LIC.some(l => l && l.uid === uid && String(l.app || "").indexOf("sono") === 0);
+  _dnKhoa = true; let ok = false;
+  try{
+    ok = await hoi({ tieuDe: "Xoá dữ liệu khách đã xin xoá", nutOk: "Xoá dữ liệu", nguy: true, go: "XOA",
+      noiDung: `${x.email || uid}\nXin xoá lúc ${gioVN(x.at)} từ ${tenApp(x.app)}${x.lyDo ? `\nLý do: ${x.lyDo}` : ""}\n\nSẽ XOÁ HẲN dữ liệu mọi app của tài khoản này: Cafe, TrọSafe, NhàXe, Xe HĐ, Gà Nòi / Cân Gà / Trại${coSono ? ", Sổ Nợ + Bán hàng" : ""}, link tài xế / link nợ, số dùng app. Không sao lưu.\nGiữ lại: giấy phép, sổ doanh thu, đơn gia hạn cũ.${coSono ? "\nẢnh Sổ Nợ (chứng từ, chữ ký) còn lại đến khi Dọn shop đã nghỉ xoá (sau 180 ngày hết hạn)." : ""}\n\nGõ XOA để xoá.` });
+  }finally{ if(!ok) _dnKhoa = false; }
+  if(!ok) return;
+  const S = t.S, log = m => { S.log += m + "\n"; const el = t.than.querySelector(".q36-log"); if(el){ el.textContent = S.log; el.scrollTop = el.scrollHeight; } else q36Ve(t); };
+  try{
+    S.dang = true; S.log = ""; q36Ve(t);
+    log(`▶ Xoá dữ liệu ${x.email || uid}`);
+    const r = await q36XoaHet(x, log);
+    Q36.ds[uid] = { ...x, xong: new Date(), soBanGhi: r.dem, soLink: r.lk };
+    log(`✅ Xong: ${r.dem} bản ghi · ${r.lk} link`);
+    bao("Đã xoá dữ liệu của khách");
+  }catch(e){ log(`❌ Dừng: ${dnLoi(e)} — bấm Xoá dữ liệu lại để làm tiếp`); bao("Xoá lỗi: " + dnLoi(e), 1); }
+  finally{ S.dang = false; _dnKhoa = false; try{ await napDuLieu(); veTatCa(); }catch(e){} try{ q36Ve(t); }catch(e){} }
+}
+Object.assign(ACT, { "q36-mo": () => q36Mo(), "q36-xoa": b => q36Chay(b) });
+/* Hôm nay: nhắc khi có đơn chờ */
+try{
+  const _q36VeHomNay = veHomNay;
+  veHomNay = function(){
+    _q36VeHomNay.apply(this, arguments);
+    try{
+      const cho = q36Cho(); if(!cho.length) return;
+      const v = $("#v-homnay"); if(!v || v.querySelector(".q36-khoi")) return;
+      const gan = Math.min(...cho.map(q36ConNgay));
+      const d = document.createElement("div"); d.className = "q36-khoi";
+      d.innerHTML = `<div class="nhom">${dongHtml({ the:"button", act:"q36-mo", ic:"canh", lop: gan <= 7 ? "do-c" : "dong-c",
+        t: `🗑️ ${cho.length} khách xin xoá tài khoản`, d: `Bấm để xoá dữ liệu — ${gan > 0 ? `đơn sớm nhất còn ${gan} ngày` : `có đơn đã quá ${-gan} ngày`}`, mui:true })}</div>`;
+      const ket = v.querySelector(".ket"); if(ket && ket.nextSibling) v.insertBefore(d, ket.nextSibling); else v.insertBefore(d, v.firstChild);
+    }catch(e){ console.warn("[5.6.53] Hôm nay:", e); }
+  };
+}catch(e){ console.warn("[5.6.53] móc Hôm nay:", e); }
+/* Cài đặt: dòng dưới "Dọn shop đã nghỉ — app khác" */
+try{
+  const _q36VeCD = veCaiDat;
+  veCaiDat = function(){
+    _q36VeCD.apply(this, arguments);
+    try{
+      const nut = $('#v-caidat [data-act="q35-mo"]') || $('#v-caidat [data-act="mo-don-nghi"]'); if(!nut || $('#v-caidat [data-act="q36-mo"]')) return;
+      const n = q36Cho().length, d = document.createElement("div");
+      d.innerHTML = dongHtml({ the:"button", act:"q36-mo", ic:"canh", lop: n ? "do-c" : "", t: "🗑️ Khách xin xoá tài khoản",
+        d: Q36.loi === "rules" ? "Máy chủ chưa mở — thay Firestore Rules bản XTK2" : `${n} đơn chờ xoá dữ liệu · ${q36Xong().length} đã xoá`, mui:true });
+      nut.parentNode.insertBefore(d.firstElementChild, nut.nextSibling);
+    }catch(e){ console.warn("[5.6.53] dòng Cài đặt:", e); }
+  };
+}catch(e){ console.warn("[5.6.53] móc Cài đặt:", e); }
+/* trợ lý giám đốc */
+function q36TraLoi(goc){
+  const n = q36Cho().length;
+  return { q: goc, ds: [], nut: [{ act:"q36-mo", chu:"🗑️ Mở Khách xin xoá tài khoản" }],
+    t: "Khách tự xoá tài khoản (bản 5.6.53):\n"
+    + "• 8 app (Cafe, TrọSafe, NhàXe, Xe HĐ, Cân Gà Pro, Gà Nòi QT, Trại QT, Siêu Máy Tính) có chữ nhỏ “🗑️ Xoá tài khoản” ngay dưới nút Đăng xuất. Sổ Nợ có sẵn từ trước (máy chủ tự xoá).\n"
+    + "• Link cho Google Play mục “URL xoá tài khoản”: địa chỉ app + ?xoatk=1 (vd …/cafe-tra-sua/?xoatk=1).\n"
+    + "• Khách gõ XOA + mật khẩu ⇒ tài khoản đăng nhập bị xoá ngay (dùng chung mọi app nên không đăng nhập app nào được nữa), đơn hiện ở Hôm nay + Cài đặt → “🗑️ Khách xin xoá tài khoản”.\n"
+    + `• Việc của bạn: bấm Xoá dữ liệu (gõ XOA) trong vòng ${Q36_HAN} ngày. Xoá dữ liệu mọi app của tài khoản đó; giữ giấy phép, sổ doanh thu, đơn gia hạn cũ. Ảnh Sổ Nợ để Dọn shop đã nghỉ xoá sau.\n`
+    + (Q36.loi === "rules" ? "• Máy chủ chưa mở: thay trọn bộ luật Firestore bằng file firestore-rules-moi-XTK2.txt.\n" : `• Đang chờ: ${n} đơn.\n`) };
+}
+try{
+  const _q36Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        if(/\b(5\.6\.53|xtk2|xoa tai khoan|xin xoa|tu xoa|url xoa|xoatk)\b/.test(n)) return q36TraLoi(goc);
+      }
+    }catch(e){ console.warn("[5.6.53] trợ lý:", e); }
+    return _q36Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.53] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Khách xin xoá tài khoản thì làm gì?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.53] khách xin xoá tài khoản ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
