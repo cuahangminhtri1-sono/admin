@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.50"
+  ver:"5.6.51"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -12613,6 +12613,7 @@ try{
 /* Trợ lý giám đốc biết app Trại Gà Pro */
 function q25TraLoi(goc){
   return { q: goc, ds: [], nut: [{ act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }], t: "Trại Gà Pro (bản 5.6.48 · app QT 2026-12-21-TGP16 · QTC 2026-12-21-TGP17):\n"
+    + "• [Trại QT + QTC, Quản Trị 5.6.50–5.6.51] 🎟 MÃ GIẢM GIÁ [MG1]: màn mua gói / gia hạn có ô “Có mã giảm giá?”, mở bằng link người bán (…/?mg=MÃ) thì tự dùng mã; trợ lý Trại có bài “Mã giảm giá”. 📊 KHÁCH DÙNG APP [DT1] (chỉ Trại QT): app đếm lần mở + tên nút có hình, gửi về su_dung để Quản Trị xem ai lâu không mở; Trại QTC (của bạn) không đếm.\n"
     + "• [Trại QT, app 2026-12-21-TGP18] BỎ KHUNG TRÙNG CẢ Ở TRẠI QT [BOKHUNG-QT]: Thêm bỏ khung 🔗 Một tài khoản, đủ 3 app vì trùng khung 🔗 Bộ 3 app gà ở Thêm → ⚙️ Cài đặt (vẫn có 🐓 Mở Gà Nòi và ⚖️ Mở Cân Gà Pro cho khách) và ô App Gà Nòi. Trợ lý Trại QT chỉ đường mới.\n"
     + "• [Trại QTC, app 2026-12-21-TGP18] BỎ KHUNG TRÙNG TRONG TRẠI QTC [BOKHUNG]: Thêm bỏ khung 🔗 Một tài khoản, đủ 3 app (nút 🐓 Mở riêng Gà Nòi) vì trùng ô App Gà Nòi (cùng mở Gà Nòi QTC). Giữ khung 🔗 Bộ 3 app gà ở Thêm → ⚙️ Cài đặt (nút 🐓 Mở Gà Nòi QTC). Trợ lý Trại QTC sửa đường bật thông báo. Trại QT không đổi.\n"
     + "• [5.6.48 · chỉ Trại QTC, app 2026-12-21-TGP17] BỎ NÚT MỞ CÂN GÀ PRO TRONG TRẠI QTC [BONUT]: Thêm → khung 🔗 Một tài khoản, đủ 3 app bỏ nút ⚖️ Mở riêng Cân Gà Pro; Thêm → ⚙️ Cài đặt → khung 🔗 Bộ 3 app gà bỏ nút ⚖️ Mở Cân Gà Pro. Lý do: app Cân Gà Pro dùng sổ cân của Gà Nòi QT, bấm từ Trại QTC dễ cân nhầm sổ. Cân cho QTC: nút ⚖️ Cân ở giữa hoặc Thêm → Cân gà bán (Gà Nòi QTC). Trại QT không đổi. Trợ lý Trại QTC sửa theo.\n"
@@ -14787,6 +14788,163 @@ try{
 }catch(e){ console.warn("[5.6.50] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Tạo mã giảm giá cho người bán hộ thế nào?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.50] mã giảm giá ══════════════════════════ */
+/* ══════════════════════════ [5.6.51] q34 · 📊 KHÁCH DÙNG APP THẾ NÀO [DT1] ══════════════════════════
+   Kho su_dung/{uid}__{app} (Firestore Rules VÁ DT1): app khách tự ghi lần mở cuối (cuoi), số lần dùng theo ngày (ngay),
+   tên nút có hình được bấm (tinh, vd "🧾 Hoá đơn"), điện thoại hay máy tính (may). Không có tên khách của shop, tiền, chữ gõ.
+   Quản Trị: trong tấm từng app có dòng "Khách dùng app này thế nào" ⇒ số khách mở hôm nay / 7 / 30 ngày,
+   khách đang trả mà lâu không mở (nên hỏi thăm trước khi họ bỏ), nút được dùng nhiều nhất, điện thoại / máy tính.
+   Hồ sơ khách: dòng "Dùng app" (lần mở cuối, số ngày dùng trong 30 ngày, từng app).
+   Đọc kho 1 lần khi mở (không đọc lúc mở Quản Trị). Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
+const Q34 = { ds:{}, daNap:false, loi:"", nap:null, luc:0 };
+const Q34_LAU = 14;  /* đang trả mà không mở từ 14 ngày ⇒ "lâu không mở" */
+const q34Ms = v => { const d = ngay(v); return d ? d.getTime() : 0; };
+const q34NgayTruoc = n => { const d = dauNgay(); d.setDate(d.getDate() - n); return dToS(d); };
+async function q34Nap(ep){
+  if(Q34.nap) return Q34.nap;
+  if(Q34.daNap && !ep) return;
+  Q34.nap = (async () => {
+    try{
+      const s = await getDocs(collection(fdb, "su_dung"));
+      Q34.ds = {}; s.docs.forEach(d => { const x = d.data() || {}; if(x.uid && x.app) Q34.ds[d.id] = x; });
+      Q34.loi = ""; Q34.luc = Date.now();
+    }catch(e){ console.warn("q34 nạp:", e); Q34.loi = e && e.code === "permission-denied" ? "rules" : maLoi(e); }
+    finally{ Q34.daNap = true; Q34.nap = null; }
+  })();
+  return Q34.nap;
+}
+const q34Cua = (uid, ma) => Q34.ds[uid + "__" + ma] || null;
+/* số ngày có dùng trong n ngày gần nhất (tính cả hôm nay) */
+function q34SoNgay(x, n){ if(!x || !x.ngay) return 0; const tu = q34NgayTruoc(n - 1); return Object.keys(x.ngay).filter(k => k >= tu && Number(x.ngay[k]) > 0).length; }
+function q34CoTrong(x, n){ if(!x) return false; if(q34Ms(x.cuoi) >= dauNgay().getTime() - (n - 1) * 864e5) return true; return q34SoNgay(x, n) > 0; }
+function q34TomApp(ma){
+  const ds = Object.values(Q34.ds).filter(x => x.app === ma && !q32LaToi(x.uid));
+  const tinh = {};
+  ds.forEach(x => Object.keys(x.tinh || {}).forEach(k => { tinh[k] = (tinh[k] || 0) + (Number(x.tinh[k]) || 0); }));
+  const kh = q32KhachApp(ma).filter(k => !q32LaToi(k.uid));
+  const dangDung = kh.filter(k => ["tra","vv","thu"].includes(k.tt));
+  const lau = [], chua = [];
+  dangDung.forEach(k => {
+    const x = q34Cua(k.uid, ma);
+    if(!x) chua.push(k);
+    else if(Date.now() - q34Ms(x.cuoi) >= Q34_LAU * 864e5) lau.push({ ...k, x, cuoi: q34Ms(x.cuoi) });
+  });
+  lau.sort((a, b) => (a.tt === "thu") - (b.tt === "thu") || a.cuoi - b.cuoi);
+  return { ma, so: ds.length, homNay: ds.filter(x => q34CoTrong(x, 1)).length, n7: ds.filter(x => q34CoTrong(x, 7)).length,
+    n30: ds.filter(x => q34CoTrong(x, 30)).length, pc: ds.filter(x => x.may === "pc").length, dt: ds.filter(x => x.may !== "pc").length,
+    tinh: Object.entries(tinh).sort((a, b) => b[1] - a[1]), lau, chua, dangDung: dangDung.length };
+}
+function q34Ve(t){
+  const S = t.S, ma = S.ma;
+  const dau = `<button class="nut nho" data-act="q32-ve-ds" style="margin-bottom:8px">← Về ${esc(q32Ten(ma))}</button>`;
+  if(!Q34.daNap){ t.than.innerHTML = dau + `<div class="trong"><b>Đang đọc số liệu dùng app…</b></div>`; t.chan.innerHTML = ""; q34Nap().then(() => { if(t.S.xem === "dung") q34Ve(t); }); return; }
+  if(Q34.loi){
+    t.than.innerHTML = dau + `<div class="bao canh">${Q34.loi === "rules"
+      ? "Máy chủ chưa mở phần “Khách dùng app”. Bạn thay <b>trọn bộ luật Firestore</b> bằng file firestore-rules-moi-DT1.txt rồi bấm Tải lại."
+      : "Chưa đọc được số liệu: " + esc(Q34.loi)}</div><button class="nut" data-act="q34-tai" style="margin-top:8px">Tải lại</button>`;
+    t.chan.innerHTML = ""; return;
+  }
+  const x = q34TomApp(ma), max = x.tinh.length ? x.tinh[0][1] : 1;
+  const dongLau = k => dongHtml({ the:"button", act:"mo-khach", data:`data-uid="${esc(k.uid)}"`, ic:"khach", lop: k.tt === "thu" ? "dong-c" : "do-c",
+    t: esc(k.email || k.uid), d: `${k.tt === "thu" ? "Đang dùng thử" : "Đang trả tiền"} · mở lần cuối ${esc(lauRoi(k.cuoi))}${k.han ? ` · hạn ${esc(ngayVN(k.han))}` : ""}${q32NhanCua(k.uid).length ? " · 🏷 " + esc(q32NhanCua(k.uid).join(", ")) : ""}`, mui:true });
+  t.than.innerHTML = dau + `
+    ${mucHtml("Khách dùng app này thế nào", Q34.luc ? "đọc " + lauRoi(Q34.luc) : "", `<button class="lk" data-act="q34-tai">Tải lại</button>`)}
+    <div class="luoi bon">
+      <div class="o tot"><b class="so">${x.homNay}</b><span>Mở hôm nay</span></div>
+      <div class="o"><b class="so">${x.n7}</b><span>Mở trong 7 ngày</span></div>
+      <div class="o"><b class="so">${x.n30}</b><span>Mở trong 30 ngày</span></div>
+      <div class="o ${x.lau.length ? "xau" : ""}"><b class="so">${x.lau.length}</b><span>Lâu không mở</span><small>${Q34_LAU} ngày trở lên</small></div>
+    </div>
+    <p class="nho">Đang dùng (trả tiền + dùng thử): <b>${x.dangDung}</b> khách · có số liệu: <b>${x.so}</b> tài khoản · 📱 điện thoại ${x.dt} · 💻 máy tính ${x.pc}.
+      Số liệu bắt đầu có từ khi máy khách mở bản app mới (có khối đo) — khách chưa mở lại app thì chưa có.</p>
+    ${mucHtml("Đang trả mà lâu không mở", x.lau.length, x.lau.length ? `<button class="lk" data-act="q34-chon-lau">Chọn để nhắn tin</button>` : "")}
+    <p class="nho" style="margin-top:0">Khách trả tiền mà không mở app từ ${Q34_LAU} ngày là dễ bỏ không gia hạn. Gọi hỏi thăm, chỉ cách dùng, hoặc gắn nhãn “Cần gọi điện”.</p>
+    <div class="nhom">${x.lau.length ? x.lau.slice(0, 100).map(dongLau).join("") : trong("Không có khách nào lâu không mở", "")}</div>
+    ${mucHtml("Nút được bấm nhiều nhất", x.tinh.length ? x.tinh.length + " nút" : "")}
+    <p class="nho" style="margin-top:0">Cộng dồn của mọi khách app này, từ khi bắt đầu đo. Nút ít ai bấm = tính năng khách chưa biết hoặc không cần.</p>
+    <div class="nhom">${x.tinh.length ? x.tinh.slice(0, 25).map(([k, n]) => `<div class="dong"><span class="gi" style="flex:1;min-width:0"><span class="t" style="display:block">${esc(k)}</span>
+      <span style="display:block;height:6px;border-radius:3px;background:var(--ngoc);opacity:.75;margin-top:4px;width:${Math.max(3, Math.round(n / max * 100))}%"></span></span><b style="margin-left:10px">${num(n).toLocaleString("vi-VN")}</b></div>`).join("")
+      : trong("Chưa có số liệu", "Khách mở bản app mới và bấm nút thì số mới hiện.")}</div>
+    ${x.chua.length ? mucHtml("Chưa có số liệu", x.chua.length) + `<p class="nho" style="margin-top:0">${x.chua.length} khách đang dùng nhưng máy chưa gửi số nào (chưa mở lại app từ khi có bản mới, hoặc máy mất mạng).</p>` : ""}`;
+  t.chan.innerHTML = "";
+}
+/* dòng trong tấm app + màn "dung" */
+try{
+  const _q34Ve = q32Ve;
+  q32Ve = function(t){
+    if(t && t.S && t.S.xem === "dung"){ try{ q34Ve(t); return; }catch(e){ console.warn("[5.6.51] màn dùng app:", e); t.S.xem = "ds"; } }
+    _q34Ve.apply(this, arguments);
+    try{
+      if(!t || !t.S || t.S.xem !== "ds") return;
+      const nh = t.than.querySelector(".nhom"); if(!nh || nh.querySelector('[data-act="q34-dung"]')) return;
+      const lau = Q34.daNap && !Q34.loi ? q34TomApp(t.S.ma).lau.length : 0;
+      const d = document.createElement("div");
+      d.innerHTML = dongHtml({ the:"button", act:"q34-dung", ic:"khach", lop: lau ? "do-c" : "", t:`📊 Khách dùng app này thế nào${lau ? ` (${lau} lâu không mở)` : ""}`,
+        d:"Ai mở hôm nay / 7 / 30 ngày, ai trả tiền mà lâu không mở, nút nào được bấm nhiều", mui:true });
+      if(d.firstElementChild) nh.insertBefore(d.firstElementChild, nh.firstChild);
+    }catch(e){ console.warn("[5.6.51] dòng dùng app:", e); }
+  };
+}catch(e){ console.warn("[5.6.51] móc tấm app:", e); }
+/* hồ sơ khách: dòng "Dùng app" */
+function q34HoHtml(uid){
+  if(Q34.loi) return "";
+  const ds = Object.values(Q34.ds).filter(x => x.uid === uid);
+  if(!ds.length) return `<div class="nho">📊 Dùng app: chưa có số liệu (máy khách chưa mở bản app mới).</div>`;
+  return `<div class="nho">📊 Dùng app: ` + ds.sort((a, b) => q34Ms(b.cuoi) - q34Ms(a.cuoi)).map(x =>
+    `<b>${esc(q32Ten(x.app))}</b> mở ${esc(lauRoi(x.cuoi))}, ${q34SoNgay(x, 30)}/30 ngày có dùng${x.may === "pc" ? " (máy tính)" : ""}`).join(" · ") + `</div>`;
+}
+try{
+  const _q34VeHoSo = veHoSo;
+  veHoSo = function(t){
+    _q34VeHoSo.apply(this, arguments);
+    try{
+      const S = t && t.S; if(!S || !S.uid) return;
+      const the = t.than.querySelector(".the-khach"); if(!the) return;
+      let d = t.than.querySelector(".q34-ho");
+      if(!d){ d = document.createElement("div"); d.className = "q34-ho"; d.style.cssText = "margin:-4px 0 10px"; const sau = t.than.querySelector(".q32-nhan-ho") || the; sau.parentNode.insertBefore(d, sau.nextSibling); }
+      const ve = () => { try{ if(d.isConnected) d.innerHTML = q34HoHtml(S.uid); }catch(e){} };
+      if(Q34.daNap) ve(); else { d.innerHTML = `<div class="nho">📊 Dùng app: đang đọc…</div>`; q34Nap().then(ve); }
+    }catch(e){ console.warn("[5.6.51] hồ sơ dùng app:", e); }
+  };
+}catch(e){ console.warn("[5.6.51] móc hồ sơ:", e); }
+Object.assign(ACT, {
+  "q34-dung": b => { const t = tamCua(b); if(!t) return; t.S.xem = "dung"; q32Ve(t); t.than.scrollTop = 0; },
+  "q34-tai": async b => { const t = tamCua(b); await chay(b, async () => { await q34Nap(true); }); if(t && t.S && t.S.xem === "dung") q34Ve(t); },
+  "q34-chon-lau": b => { const t = tamCua(b); if(!t) return; const x = q34TomApp(t.S.ma);
+    t.S.xem = "ds"; t.S.chonMode = true; t.S.chon = new Set(x.lau.map(k => k.uid)); t.S.loc = ""; t.S.nhan = ""; t.S.tim = "";
+    q32Ve(t); bao(`Đã chọn ${t.S.chon.size} khách lâu không mở — bấm Nhắn tin hoặc Gắn nhãn ở dưới`); }
+});
+/* trợ lý giám đốc */
+function q34TraLoi(goc){
+  let them = "";
+  try{
+    if(Q34.daNap && !Q34.loi){
+      const ds = Q32_APPS.map(([ma]) => ({ ma, x: q34TomApp(ma) })).filter(o => o.x.so || o.x.lau.length);
+      if(ds.length) them = "\nSố đang có:\n" + ds.map(o => `• ${q32Ten(o.ma)}: mở hôm nay ${o.x.homNay}, 7 ngày ${o.x.n7}, lâu không mở ${o.x.lau.length}${o.x.tinh.length ? `, nút bấm nhiều nhất “${o.x.tinh[0][0]}”` : ""}`).join("\n");
+    } else if(Q34.loi === "rules") them = "\nMáy chủ chưa mở phần này: thay trọn bộ luật Firestore bằng file firestore-rules-moi-DT1.txt.";
+  }catch(e){}
+  return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"📊 Xem ở Sổ Nợ + Bán hàng", data:'data-ma="sono"' }],
+    t: "Khách dùng app thế nào (bản 5.6.51):\n"
+    + "• Mở ô app ở “Kiểm soát từng app” (màn Hôm nay) ⇒ dòng “📊 Khách dùng app này thế nào”.\n"
+    + "• Thấy: số khách mở app hôm nay / 7 ngày / 30 ngày; khách ĐANG TRẢ TIỀN mà " + Q34_LAU + " ngày không mở (dễ bỏ không gia hạn — nên gọi hỏi thăm); nút được bấm nhiều nhất (nút ít ai bấm = tính năng khách chưa biết); điện thoại hay máy tính.\n"
+    + "• “Chọn để nhắn tin”: chọn sẵn hết khách lâu không mở ⇒ Nhắn tin / Gắn nhãn / Cộng ngày như thường.\n"
+    + "• Hồ sơ từng khách có dòng “📊 Dùng app”: mở lần cuối, bao nhiêu ngày có dùng trong 30 ngày.\n"
+    + "• App khách chỉ đếm số lần mở và tên nút có hình (vd “🧾 Hoá đơn”), bỏ hết chữ số; KHÔNG gửi tên khách của shop, số tiền hay chữ gõ. Gom khoảng 10 phút mới gửi 1 lần.\n"
+    + "• Số liệu có từ khi máy khách mở bản app mới và bạn đã thay trọn bộ luật Firestore bằng file firestore-rules-moi-DT1.txt." + them };
+}
+try{
+  const _q34Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{
+      const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, ""))){
+        if(/\b(5\.6\.51|dt1|dung app|su dung app|lau khong mo|khong mo app|it dung|sap bo|bo app|tinh nang nao|nut nao|bam nhieu|mo app hom nay|bao nhieu khach mo|khach con dung)\b/.test(n)){ if(!Q34.daNap) q34Nap(); return q34TraLoi(goc); }
+      }
+    }catch(e){ console.warn("[5.6.51] trợ lý:", e); }
+    return _q34Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.51] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Khách nào trả tiền mà lâu không mở app?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.51] khách dùng app ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
