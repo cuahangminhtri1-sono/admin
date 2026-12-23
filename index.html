@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.60"
+  ver:"5.6.61"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -16209,6 +16209,106 @@ try{
   };
 }catch(e){ console.warn("[5.6.60] móc trợ lý:", e); }
 /* ══════════════════════════ HẾT [5.6.60] q43 sửa 8 chỗ ══════════════════════════ */
+/* ══════════════════════════ [5.6.61] q44 · 🩺 KHÁM BỆNH GÀ BẰNG ẢNH (AI Gemini) — CHỈ Trại QTC (anh chốt 23/12: Trại QT của khách không có) ══════════════════════════
+   Doc billing/ai { traiqtc (bật / tắt), key (khoá Gemini), model, moiNgay (số lần mỗi máy mỗi ngày), url (link hàm máy chủ — để trống), luc, boi }.
+   Luật billing/{doc} có sẵn: đăng nhập đọc, admin ghi ⇒ KHÔNG đổi Firestore Rules.
+   Khoá Gemini nằm trong doc này ⇒ máy khách đọc được ⇒ CHỈ dùng khoá của dự án Google RIÊNG, KHÔNG gắn thẻ (gói miễn phí):
+   lỡ bị chép thì chỉ hết lượt miễn phí trong ngày, không mất tiền. Khối thêm riêng; lỗi trong khối chỉ làm mất phần mới. */
+const Q44 = { d:{}, nap:0, loi:"" };
+async function q44Nap(){
+  try{ const s = await getDoc(doc(fdb, "billing", "ai")); Q44.d = s.exists() ? (s.data() || {}) : {}; Q44.loi = ""; }
+  catch(e){ Q44.loi = String((e && (e.code || e.message)) || e).slice(0, 80); }
+  Q44.nap = 1;
+}
+function q44Html(){
+  const d = Q44.d || {}, coKhoa = typeof d.key === "string" && d.key.length >= 20;
+  const gat = (k, t, mo) => `<div class="cong"><div class="gi"><div class="t">${esc(t)}</div><div class="d">${esc(mo)}</div></div>
+    <button class="gat ${d[k] === true ? "on" : ""}" role="switch" aria-checked="${d[k] === true}" aria-label="${esc(t)}" data-act="q44-gat" data-k="${k}"></button></div>`;
+  return `<div id="q44">${mucHtml("🩺 Khám bệnh gà bằng ảnh (AI)")}<div class="nhom">
+    ${gat("traiqtc", "Trại QTC (trại của anh): AI xem ảnh", "Bật: trong 🩺 Khám bệnh gà của Trại QTC có thêm mục “Nhờ AI xem ảnh” — chụp dáng gà, phân, chỗ mổ, AI Gemini gợi ý bệnh. Tắt (mặc định): chỉ dùng cách bấm chọn dấu hiệu. Trại QT của khách không có phần này.")}
+    <div class="cong"><div class="gi" style="width:100%"><div class="t">Khoá Gemini ${coKhoa ? chip("đã có khoá", "ok") : chip("chưa có khoá", "xau")}</div>
+      <div class="d">Lấy khoá ở trang aistudio.google.com → Get API key → Create API key → chọn TẠO DỰ ÁN MỚI. Dự án đó đừng bao giờ gắn thẻ thanh toán (gói miễn phí). Khoá này máy khách đọc được: lỡ bị chép thì chỉ hết lượt miễn phí trong ngày, không mất tiền. Ảnh gửi đi, Google được dùng để cải thiện AI (app có ghi rõ).</div>
+      <label class="o-nhap" style="margin:8px 0 0"><span>Dán khoá Gemini</span><input data-q44="key" type="password" autocomplete="off" spellcheck="false" placeholder="${coKhoa ? "Đã có khoá — dán khoá mới để thay" : "AIza…"}"></label>
+      <label class="o-nhap" style="margin:8px 0 0"><span>Mỗi máy được nhờ AI mấy lần mỗi ngày</span><input data-q44="moiNgay" inputmode="numeric" value="${esc(String(d.moiNgay || 5))}"></label>
+      <label class="o-nhap" style="margin:8px 0 0"><span>Loại AI (để nguyên nếu không rõ)</span><input data-q44="model" autocomplete="off" spellcheck="false" value="${esc(d.model || "gemini-2.5-flash")}"></label>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="nut chinh" data-act="q44-luu">Lưu</button>${coKhoa ? `<button class="nut" data-act="q44-xoa">Xoá khoá</button>` : ""}</div></div></div>
+  </div>${Q44.loi ? `<p class="nho" style="margin:8px 2px 0">Chưa đọc được cài đặt AI (${esc(Q44.loi)}).</p>` : ""}</div>`;
+}
+function q44Ve(){
+  try{
+    const v = $("#v-caidat"); if(!v) return;
+    const cu = $("#q44", v), moi = document.createElement("div"); moi.innerHTML = q44Html();
+    if(cu) cu.replaceWith(moi.firstElementChild); else v.appendChild(moi.firstElementChild);
+  }catch(e){ console.warn("[5.6.61] vẽ:", e); }
+}
+try{
+  const _q44VeCD = veCaiDat;
+  veCaiDat = function(){
+    _q44VeCD.apply(this, arguments);
+    q44Ve();
+    if(!Q44.nap){ Q44.nap = 1; q44Nap().then(q44Ve); }
+  };
+}catch(e){ console.warn("[5.6.61] móc Cài đặt:", e); }
+async function q44Ghi(goi, viec){
+  goi.luc = new Date(); goi.boi = toiLa();
+  await setDoc(doc(fdb, "billing", "ai"), goi, { merge:true });
+  Object.assign(Q44.d, goi);
+  try{ await ghiChung("ai_kham_ga", { ghi:viec }); }catch(e){}
+}
+Object.assign(ACT, {
+  "q44-gat": async b => {
+    try{
+      const k = b.dataset.k; if(k !== "traiqtc") return;
+      const moi = Q44.d[k] !== true;
+      if(moi && !(typeof Q44.d.key === "string" && Q44.d.key.length >= 20) && !Q44.d.url) return bao("Dán khoá Gemini rồi bấm Lưu trước, sau đó mới bật", 1);
+      await q44Ghi({ [k]: moi }, `Trại QTC: ${moi ? "bật" : "tắt"} AI xem ảnh`);
+      q44Ve(); bao(moi ? "Đã bật AI xem ảnh" : "Đã tắt AI xem ảnh");
+    }catch(e){ bao("Không lưu được: " + ((e && (e.code || e.message)) || e), 1); }
+  },
+  "q44-luu": async () => {
+    try{
+      const v = $("#q44"); if(!v) return;
+      const key = String(($('[data-q44="key"]', v) || {}).value || "").trim();
+      const model = String(($('[data-q44="model"]', v) || {}).value || "").trim() || "gemini-2.5-flash";
+      const n = Math.round(Number(String(($('[data-q44="moiNgay"]', v) || {}).value || "5").replace(/[^\d]/g, "")));
+      if(key && !/^[A-Za-z0-9_\-]{20,80}$/.test(key)) return bao("Khoá không đúng dạng — chép lại nguyên khoá (thường bắt đầu bằng AIza)", 1);
+      if(!/^[a-z0-9.\-]{3,60}$/.test(model)) return bao("Loại AI không đúng — để gemini-2.5-flash", 1);
+      if(!(n >= 1 && n <= 50)) return bao("Số lần mỗi ngày từ 1 tới 50", 1);
+      const goi = { model, moiNgay:n }; if(key) goi.key = key;
+      await q44Ghi(goi, key ? "Lưu khoá Gemini mới" : "Lưu cài đặt AI xem ảnh");
+      q44Ve(); bao(key ? "Đã lưu khoá Gemini" : "Đã lưu");
+    }catch(e){ bao("Không lưu được: " + ((e && (e.code || e.message)) || e), 1); }
+  },
+  "q44-xoa": async () => {
+    try{
+      if(!confirm("Xoá khoá Gemini và tắt AI xem ảnh ở Trại QTC?")) return;
+      await q44Ghi({ key:"", trai:false, traiqtc:false }, "Xoá khoá Gemini, tắt AI xem ảnh");
+      q44Ve(); bao("Đã xoá khoá, đã tắt");
+    }catch(e){ bao("Không xoá được: " + ((e && (e.code || e.message)) || e), 1); }
+  }
+});
+try{ Object.assign(TEN_VIEC, { ai_kham_ga:"AI khám bệnh gà bằng ảnh" }); }catch(e){}
+/* trợ lý giám đốc biết bản 5.6.61 */
+function q44TraLoi(goc){
+  return { q: goc, ds: [], nut: [{ act:"nav", chu:"Mở Cài đặt", data:'data-v="caidat"' }], t: "Khám bệnh gà bằng ảnh (bản 5.6.61 · Trại Gà Pro TGP31):\n"
+    + "• Trại QT và Trại QTC có 🩺 Khám bệnh gà: khách bấm chọn dấu hiệu bên ngoài + “mổ ra thấy gì”, app gợi ý 3 bệnh dễ gặp nhất (không cần mạng, luôn có).\n"
+    + "• Mục “Nhờ AI xem ảnh” (AI Gemini) CHỈ có ở Trại QTC của anh, hiện khi anh bật ở Cài đặt → 🩺 Khám bệnh gà bằng ảnh (AI). Trại QT của khách không có phần này.\n"
+    + "• Cần dán khoá Gemini: aistudio.google.com → Get API key → Create API key → tạo dự án MỚI. Dự án đó đừng gắn thẻ (gói miễn phí) — máy khách đọc được khoá, lỡ bị chép chỉ hết lượt miễn phí trong ngày, không mất tiền.\n"
+    + "• Mỗi máy nhờ AI tối đa mấy lần mỗi ngày: anh đặt ở cùng chỗ (mặc định 5). Hết lượt miễn phí của Google thì app báo, vẫn dùng cách bấm chọn.\n"
+    + "• Ảnh gửi đi, Google được dùng để cải thiện AI — app có ghi rõ. AI không chắc 100%, không ghi liều thuốc.\n"
+    + "• Không đổi Firestore Rules (dùng doc billing/ai, luật billing có sẵn)." };
+}
+try{
+  const _q44Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{ const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && /\b(5\.6\.61|gemini|ai xem anh|kham benh|benh ga|khoa ai|api key|aistudio|tgp31)\b/.test(n)) return q44TraLoi(goc); }
+    catch(e){ console.warn("[5.6.61] trợ lý:", e); }
+    return _q44Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.61] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Bật AI khám bệnh gà bằng ảnh thế nào?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.61] khám bệnh gà bằng ảnh ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
