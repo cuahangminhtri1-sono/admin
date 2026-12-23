@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.61"
+  ver:"5.6.62"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -16228,7 +16228,7 @@ function q44Html(){
     ${gat("traiqtc", "Trại QTC (trại của anh): AI xem ảnh", "Bật: trong 🩺 Khám bệnh gà của Trại QTC có thêm mục “Nhờ AI xem ảnh” — chụp dáng gà, phân, chỗ mổ, AI Gemini gợi ý bệnh. Tắt (mặc định): chỉ dùng cách bấm chọn dấu hiệu. Trại QT của khách không có phần này.")}
     <div class="cong"><div class="gi" style="width:100%"><div class="t">Khoá Gemini ${coKhoa ? chip("đã có khoá", "ok") : chip("chưa có khoá", "xau")}</div>
       <div class="d">Lấy khoá ở trang aistudio.google.com → Get API key → Create API key → chọn TẠO DỰ ÁN MỚI. Dự án đó đừng bao giờ gắn thẻ thanh toán (gói miễn phí). Khoá này máy khách đọc được: lỡ bị chép thì chỉ hết lượt miễn phí trong ngày, không mất tiền. Ảnh gửi đi, Google được dùng để cải thiện AI (app có ghi rõ).</div>
-      <label class="o-nhap" style="margin:8px 0 0"><span>Dán khoá Gemini</span><input data-q44="key" type="password" autocomplete="off" spellcheck="false" placeholder="${coKhoa ? "Đã có khoá — dán khoá mới để thay" : "AIza…"}"></label>
+      <label class="o-nhap" style="margin:8px 0 0"><span>Dán khoá Gemini</span><input data-q44="key" type="password" autocomplete="off" spellcheck="false" placeholder="${coKhoa ? "Đã có khoá — dán khoá mới để thay" : "Dán nguyên dãy khoá"}"></label>
       <label class="o-nhap" style="margin:8px 0 0"><span>Mỗi máy được nhờ AI mấy lần mỗi ngày</span><input data-q44="moiNgay" inputmode="numeric" value="${esc(String(d.moiNgay || 5))}"></label>
       <label class="o-nhap" style="margin:8px 0 0"><span>Loại AI (để nguyên nếu không rõ)</span><input data-q44="model" autocomplete="off" spellcheck="false" value="${esc(d.model || "gemini-2.5-flash")}"></label>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="nut chinh" data-act="q44-luu">Lưu</button>${coKhoa ? `<button class="nut" data-act="q44-xoa">Xoá khoá</button>` : ""}</div></div></div>
@@ -16271,7 +16271,7 @@ Object.assign(ACT, {
       const key = String(($('[data-q44="key"]', v) || {}).value || "").trim();
       const model = String(($('[data-q44="model"]', v) || {}).value || "").trim() || "gemini-2.5-flash";
       const n = Math.round(Number(String(($('[data-q44="moiNgay"]', v) || {}).value || "5").replace(/[^\d]/g, "")));
-      if(key && !/^[A-Za-z0-9_\-]{20,80}$/.test(key)) return bao("Khoá không đúng dạng — chép lại nguyên khoá (thường bắt đầu bằng AIza)", 1);
+      if(key && !/^[A-Za-z0-9_.\-]{20,200}$/.test(key)) return bao("Khoá không đúng dạng — bấm nút sao chép cạnh khoá rồi dán lại nguyên dãy", 1);
       if(!/^[a-z0-9.\-]{3,60}$/.test(model)) return bao("Loại AI không đúng — để gemini-2.5-flash", 1);
       if(!(n >= 1 && n <= 50)) return bao("Số lần mỗi ngày từ 1 tới 50", 1);
       const goi = { model, moiNgay:n }; if(key) goi.key = key;
