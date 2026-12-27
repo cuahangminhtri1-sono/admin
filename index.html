@@ -449,7 +449,7 @@ const CFG = {
   ten:{ sono:"Sổ Nợ", sono_pos:"Bán hàng (POS)", sono_cn:"Chi nhánh thêm", sono_cn_fnb:"Chi nhánh · F&B",
         sono_cn_fs:"Chi nhánh · Thời trang", sono_cn_rm:"Chi nhánh · Karaoke/Spa", sono_cn_kg:"Chi nhánh · Cân ký",
         sono_fnb:"Gói F&B", sono_fs:"Gói Thời trang", sono_rm:"Gói Karaoke/Spa", sono_kg:"Gói Cân ký",
-        sono_qr:"Gói Bán online", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", trai:"Trại Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC", smt:"Siêu Máy Tính" },   /* [5.6.1] Gà Nòi QTC (kho MINH-TRI) tính phí như Gà Nòi QT — có trong apps + oGia (bỏ kiểu miễn phí của 5.5.3) */
+        sono_qr:"Gói Bán online", sono_2p:"Sổ Nợ + Bán hàng (trả chung)", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", trai:"Trại Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC", smt:"Siêu Máy Tính" },   /* [5.6.1] Gà Nòi QTC (kho MINH-TRI) tính phí như Gà Nòi QT — có trong apps + oGia (bỏ kiểu miễn phí của 5.5.3) */
   apps:["sono","sono_pos","sono_cn","sono_cn_fnb","sono_cn_fs","sono_cn_rm","sono_cn_kg",
         "sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt"],
   /* Tên ô giá và giá mặc định — chép đúng priceFor() của các app khách.
@@ -476,7 +476,7 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.63"
+  ver:"5.6.65"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -548,7 +548,8 @@ function giaApp(a){ const o = CFG.oGia[a]; if(!o) return 0;
   return num(BILL[o[0]]) || (o[1] ? num(BILL[o[1]]) : 0) || o[2]; }
 /* Giá THẬT của 1 khách: giá riêng (accounts/{uid}.giaRieng) nếu có, không thì giá chung — y như priceFor() app khách */
 function giaRieng(uid, a){ const g = (ACC[uid] || {}).giaRieng; const v = (g && typeof g === "object" && !Array.isArray(g)) ? num(g[a]) : 0; return v > 0 ? Math.round(v) : 0; }
-const giaCua = (uid, a) => giaRieng(uid, a) || giaApp(a);
+const giaCua = (uid, a) => { if(a === "sono_2p"){ const s = giaCua(uid, "sono"), p = giaCua(uid, "sono_pos"); return s > 0 && p > 0 ? s + p : 0; }   /* [5.6.65] trả chung = giá 2 phần cộng lại */
+  return giaRieng(uid, a) || giaApp(a); };
 /* [3.5] CÔNG TẮC THU PHÍ THEO ĐÚNG LUẬT MÁY CHỦ (Rules VÁ LỖ Z2): THIẾU Ô = THU TIỀN.
    enforceCn · enforceNganh: thiếu ô = BẬT. cnChung: thiếu ô = TẮT. Chỉ ghi rõ false / true mới nới ra. */
 const batCnMC = c => (c || {}).enforceCn !== false;
@@ -1010,7 +1011,7 @@ function chiSo(){
 function donCho(){
   return REQ.filter(rCho).map(r => {
     const uid = r._uid, app = r._app;
-    const biet = CFG.apps.includes(app);
+    const biet = CFG.apps.includes(app) || app === "sono_2p";   /* [5.6.65] */
     /* [3.1] ck = lúc khách bấm "Tôi đã chuyển khoản" + đúng số tháng/suất/tiền đã chọn khi chuyển.
        Đơn KHÔNG có ck chỉ nghĩa là khách đã MỞ màn thanh toán — chưa chắc đã trả tiền. */
     const ck = (r.ck && typeof r.ck === "object") ? r.ck : null;
@@ -1025,7 +1026,7 @@ function donCho(){
     else if(khai === chuan) co.push({ lop:"ok", t: giaRieng(uid, app) ? "Khớp giá riêng của khách" : "Khớp bảng giá" });
     else if(khai < chuan) co.push({ lop:"canh", t:`Khai thiếu ${tienD(chuan - khai)}` });
     else co.push({ lop:"", t:`Khai dư ${tienD(khai - chuan)}` });
-    const vua = PAY.filter(p => p.uid === uid && p.app === app && pTien(p) > 0 && pNgay(p) && (Date.now() - pNgay(p)) < 3*864e5)
+    const vua = PAY.filter(p => p.uid === uid && (p.app === app || (app === "sono_2p" && (p.app === "sono" || p.app === "sono_pos"))) && pTien(p) > 0 && pNgay(p) && (Date.now() - pNgay(p)) < 3*864e5)
                    .sort((a,b) => pNgay(b) - pNgay(a))[0];
     if(vua) co.push({ lop:"xau", t:`Đã thu gói này ${lauRoi(pNgay(vua))} (${tienD(pTien(vua))}) — coi chừng duyệt 2 lần` });
     if(!PAY.some(p => p.uid === uid && pTien(p) > 0)) co.push({ lop:"ngoc", t:"Khách trả tiền lần đầu" });
@@ -1244,7 +1245,44 @@ function doanThang(uid, app, tien, qty){
    • Giấy phép đổi sau lúc mở màn này ⇒ DỪNG, bắt tính lại (không lấy hạn cũ đã lỗi thời làm mốc).
    • Khoản tiền lấy từ sao kê có vân tay ⇒ dòng thu mang mã payments/sk_<vân tay>: một khoản tiền
      chỉ duyệt được ĐÚNG MỘT LẦN, kể cả khi mở 2 máy cùng lúc.                                     */
-async function capHan({ uid, app, thang, soTien, qty, hanMoi, ghiChu, r, vanTay, saoKe }){
+/* [5.6.65] TRẢ CHUNG: MỘT transaction ghi đủ 2 giấy phép + 2 dòng thu + đóng đơn, hoặc không ghi gì (không có chuyện mở được một phần).
+   Khoản tiền có vân tay ⇒ dòng Sổ Nợ mang mã sk_<vân tay>, dòng Bán hàng sk_<vân tay>_2p ⇒ một khoản chỉ duyệt đúng một lần.
+   Đơn lẻ Sổ Nợ / Bán hàng khách chỉ mở màn (chưa bấm "đã chuyển khoản") đóng luôn cho khỏi treo. */
+async function capHaiPhan({ uid, thang, soTien, ghiChu, r, saoKe, hai }){
+  if(!uid || !Array.isArray(hai) || hai.length !== 2 || hai[0].app !== "sono" || hai[1].app !== "sono_pos") throw new Error("Chưa chọn đúng gói");
+  if(hai.some(h => !(h.hanMoi instanceof Date) || isNaN(h.hanMoi))) throw new Error("Ngày hết hạn không hợp lệ");
+  if(num(hai[0].tien) + num(hai[1].tien) !== num(soTien)) throw new Error("Số tiền hai phần cộng lại không khớp, mở lại màn duyệt");
+  const lr = hai.map(h => doc(fdb,"accounts",uid,"lic",h.app));
+  const reqRef = r ? doc(fdb,"renewalRequests",r.id) : null, le = [doc(fdb,"renewalRequests",uid), doc(fdb,"renewalRequests",uid + "__sono_pos")];
+  const ckMa = (saoKe && saoKe.ma) ? String(saoKe.ma) : "", chac = !!(ckMa && !saoKe.yeu);
+  const pr = hai.map((h, i) => num(h.tien) !== 0 ? (chac ? doc(fdb,"payments","sk_" + ckMa + (i ? "_2p" : "")) : doc(collection(fdb,"payments"))) : null);
+  await runTransaction(fdb, async tx => {
+    const ls = []; for(const x of lr) ls.push(await tx.get(x));
+    const rs = reqRef ? await tx.get(reqRef) : null;
+    const ds = []; for(const x of le) ds.push(await tx.get(x));
+    if(chac) for(const x of [doc(fdb,"payments","sk_" + ckMa), doc(fdb,"payments","sk_" + ckMa + "_2p")]){ const s = await tx.get(x); if(s.exists()) throw new Error("Khoản tiền này ĐÃ dùng để duyệt rồi — không duyệt lần 2"); }
+    if(reqRef){
+      if(!rs.exists()) throw new Error("Đơn không còn trên máy chủ — tải lại số liệu");
+      if(!rCho(rs.data() || {})) throw new Error("Đơn này VỪA được duyệt hoặc ẩn ở nơi khác — không duyệt lần 2");
+    }
+    hai.forEach((h, i) => {
+      const Lc = ls[i].exists() ? (ls[i].data() || {}) : {};
+      if(vanTayLic(Lc) !== h.vanTay) throw new Error("Giấy phép của khách vừa thay đổi sau khi bạn mở màn này — đóng lại, bấm Tải lại rồi duyệt lại để tính đúng hạn");
+      if(Lc.vinhVien === true) throw new Error(`${tenApp(h.app)} của khách đang dùng trọn đời, không duyệt chung được`);
+      const hanCu = ngay(Lc.paidUntil) || null, ghi = ("Trả chung 2 phần. " + (ghiChu || "")).trim();
+      tx.set(lr[i], sach({ app: h.app, paidUntil: h.hanMoi, vinhVien:false, active:true, trial:false, trialUsed:true, capNhat:new Date(), updatedAt:new Date(),
+        lichSu: arrayUnion(buoc("gia_han", { tien: h.tien, thang, hanCu, hanMoi: h.hanMoi, ghi })) }), { merge:true });
+      if(pr[i]) tx.set(pr[i], sach({ uid, app: h.app, months: thang, amount: h.tien, at:new Date(), src: saoKe ? "sao_ke" : r ? "duyet" : "tay",
+        email:(r && r.email) || emailCua(uid) || "", hanCu, hanMoi: h.hanMoi, ghiChu: ghi, nguoiDuyet: toiLa(), traChung: num(soTien),
+        ...(ckMa ? { ckMa, saoKe:String(saoKe.text || "").slice(0,300) } : {}) }));
+    });
+    if(reqRef) tx.set(reqRef, { status:"done", ngStatus:"done", handledAt:new Date(), ck:deleteField() }, { merge:true });
+    ds.forEach((s, i) => { const d = s.exists() ? (s.data() || {}) : null;
+      if(d && rCho(d) && !(d.ck && typeof d.ck === "object")) tx.set(le[i], { status:"done", ngStatus:"done", handledAt:new Date(), ck:deleteField() }, { merge:true }); });
+  });
+}
+async function capHan({ uid, app, thang, soTien, qty, hanMoi, ghiChu, r, vanTay, saoKe, hai }){
+  if(app === "sono_2p") return capHaiPhan({ uid, thang, soTien, ghiChu, r, saoKe, hai });   /* [5.6.65] */
   if(!uid || !CFG.apps.includes(app)) throw new Error("Chưa chọn đúng gói");
   if(!(hanMoi instanceof Date) || isNaN(hanMoi)) throw new Error("Ngày hết hạn không hợp lệ");
   const cn = laCN(app), q = cn ? Math.min(50, Math.max(1, Math.floor(num(qty)) || 1)) : 0;
@@ -2251,8 +2289,8 @@ function moCapHan({ r = null, uid = "", app = "", saoKe = null } = {}){
   const ck = (r && r.ck && typeof r.ck === "object") ? r.ck : null;
   const thang0 = r ? Math.min(24, Math.max(1, Math.floor(num((ck && ck.thang) || r.months)) || 1)) : 1;
   const qty0 = laCN(a) ? Math.min(50, Math.max(1, Math.floor(num((ck && ck.sl) || (r && r.qty))) || Math.floor(num(l.qty)) || 1)) : 1;
-  const S = { r, uid:u, app: CFG.apps.includes(a) ? a : "", appGoc:a, thang:thang0, qty:qty0, tien:null, tienTay:!!r, han:"", hanTay:false, ghi:"",
-              vanTay: vanTayLic(licCua(u, a)), saoKe: saoKe || null };
+  const S = { r, uid:u, app: CFG.apps.includes(a) || a === "sono_2p" ? a : "", appGoc:a, thang:thang0, qty:qty0, tien:null, tienTay:!!r, han:"", hanTay:false, ghi:"",
+              vanTay: a === "sono_2p" ? vanTayLic(licCua(u, "sono")) + "&" + vanTayLic(licCua(u, "sono_pos")) : vanTayLic(licCua(u, a)), saoKe: saoKe || null };
   if(r) S.tien = num(ck && ck.tien != null ? ck.tien : (r.amount ?? r.soTien));
   if(saoKe){
     S.tien = num(saoKe.tien); S.tienTay = true;
@@ -2276,7 +2314,24 @@ function moCapHan({ r = null, uid = "", app = "", saoKe = null } = {}){
    NAY: thời gian còn lại của số suất CŨ được chia đều cho số suất MỚI, rồi mới cộng số tháng vừa mua.
    Bớt suất thì ngược lại: phần còn lại dồn cho ít suất hơn ⇒ khách không mất đồng nào đã trả.
    Không đổi số suất (hoặc không phải gói chi nhánh) ⇒ y hệt bản cũ: cộng nối tiếp hạn cũ.      */
+/* [5.6.65] TRẢ CHUNG Sổ Nợ + Bán hàng (đơn mã sono_2p, nội dung CK "email 2PHAN"): một khoản tiền = giá 2 phần cộng lại.
+   Mỗi phần cộng nối hạn của riêng nó, cùng số tháng. Tiền chia theo giá từng phần (phần lẻ dồn vào Bán hàng) để sổ thu từng gói vẫn đúng. */
+function tinhHaiPhan(S){
+  const bay = new Date(), gs = giaCua(S.uid, "sono"), gp = giaCua(S.uid, "sono_pos");
+  const chuan = gs > 0 && gp > 0 ? giaGiaHan(gs + gp, S.thang) : 0;
+  if(S.tien == null || !S.tienTay) S.tien = chuan;
+  const t1 = gs + gp > 0 ? Math.round(S.tien * gs / (gs + gp)) : 0;
+  const hai = ["sono", "sono_pos"].map((app, i) => {
+    const l = licCua(S.uid, app) || {}, hanCu = ngay(l.paidUntil), con = !!(hanCu && hanCu > bay && l.vinhVien !== true);
+    return { app, l, hanCu, noi: con ? "cộng nối tiếp hạn cũ" : "tính từ hôm nay", tien: i ? S.tien - t1 : t1,
+             vanTay: String(S.vanTay || "").split("&")[i] || "", hanMoi: new Date(dToS(themThang(con ? hanCu : bay, S.thang)) + "T23:59:00") };
+  });
+  const dau = hai.reduce((a, b) => b.hanMoi < a.hanMoi ? b : a);
+  S.hanTay = false; S.han = dToS(dau.hanMoi);
+  return { l: {}, hanCu: null, goc: bay, chuan, noi: "", chia: null, hai };
+}
 function tinhCapHan(S){
+  if(S.app === "sono_2p") return tinhHaiPhan(S);
   const l = licCua(S.uid, S.app) || {};
   const hanCu = ngay(l.paidUntil), bay = new Date();
   const conLai = (hanCu && hanCu > bay && l.vinhVien !== true) ? hanCu - bay : 0;
@@ -2305,7 +2360,8 @@ function veCapHan(t){
       <div class="kv"><span>Khách</span><span>${esc((S.r && S.r.email) || emailCua(S.uid) || S.uid)}</span></div>
       <div class="kv"><span>Gói</span><span>${S.app ? esc(tenApp(S.app)) : `<b style="color:var(--do)">chưa chọn</b>`}</span></div>
       ${S.app ? `<div class="kv"><span>${giaRieng(S.uid, S.app) ? "Giá riêng của khách" : "Giá niêm yết"}</span><span class="so">${tienD(giaCua(S.uid, S.app))}/tháng${laCN(S.app) ? " mỗi suất" : ""}${giaRieng(S.uid, S.app) ? ` <span class="nhat">(chung ${tienD(giaApp(S.app))})</span>` : ""}</span></div>
-      <div class="kv"><span>Hiện tại</span><span>${chip(x.ten, x.lop)}${c.hanCu ? " · hạn " + ngayVN(c.hanCu) : ""}</span></div>` : ""}
+      ${c.hai ? c.hai.map(h => { const y = tt(licCua(S.uid, h.app)); return `<div class="kv"><span>${esc(tenApp(h.app))}</span><span>${chip(y.ten, y.lop)}${h.hanCu ? " · hạn " + ngayVN(h.hanCu) : ""}</span></div>`; }).join("")
+        : `<div class="kv"><span>Hiện tại</span><span>${chip(x.ten, x.lop)}${c.hanCu ? " · hạn " + ngayVN(c.hanCu) : ""}</span></div>`}` : ""}
       ${S.r && S.r.noiDung ? `<div class="kv"><span>Nội dung CK</span><span>${esc(S.r.noiDung)}</span></div>` : ""}
     </div>
     ${dc ? `<div class="chips" style="margin:10px 0 2px">${dc.co.map(k => chip(k.t, k.lop)).join("")}</div>` : ""}
@@ -2325,11 +2381,12 @@ function veCapHan(t){
     <label class="o-nhap"><span>Số tiền thực nhận (đ) — bảng giá ${tienD(c.chuan)}</span>
       <input data-in="tien" inputmode="numeric" autocomplete="off" value="${tien(S.tien)}"></label>
     ${S.app && S.tien !== c.chuan ? `<div class="bao ${S.tien < c.chuan ? "canh" : ""}">${S.tien < c.chuan ? `Thu ít hơn bảng giá ${tienD(c.chuan - S.tien)}` : `Thu nhiều hơn bảng giá ${tienD(S.tien - c.chuan)}`} — đối chiếu sao kê trước khi duyệt.</div>` : ""}
-    <label class="o-nhap"><span>Ngày hết hạn mới (${S.hanTay ? "bạn tự chọn" : c.noi})</span>
-      <input type="date" data-in="han" value="${esc(S.han)}"></label>
+    ${c.hai ? `<div class="bao tot"><b>Duyệt một lần, mở cả hai phần:</b>${c.hai.map(h => `<br>${esc(tenApp(h.app))}: tới <b>${ngayVN(h.hanMoi)}</b> (${h.noi}), ghi sổ ${tienD(h.tien)}`).join("")}</div>`
+      : `<label class="o-nhap"><span>Ngày hết hạn mới (${S.hanTay ? "bạn tự chọn" : c.noi})</span>
+      <input type="date" data-in="han" value="${esc(S.han)}"></label>`}
     <label class="o-nhap"><span>Ghi chú vào sổ</span><input data-in="ghi" placeholder="đã nhận CK lúc 14:20…" value="${esc(S.ghi)}" autocomplete="off"></label>
     <p class="nho">Bấm duyệt sẽ: ghi hạn mới, mở khoá nếu đang khoá, ghi dòng doanh thu (khi tiền khác 0), đóng đơn ở mọi bảng và ghi nhật ký.${S.thang >= 12 ? " Đơn 12 tháng tự thưởng người giới thiệu (nếu có)." : ""}</p>`;
-  t.chan.innerHTML = S.app ? `
+  t.chan.innerHTML = c.hai ? `<button class="nut chinh" data-act="cap-ok" style="flex:2 1 auto">${ic("xong")}${S.r ? "Duyệt cả hai phần" : "Đặt hạn cả hai phần"}</button>` : S.app ? `
     <button class="nut" data-act="cap-vv">Vĩnh viễn</button>
     ${licCua(S.uid, S.app) ? `<button class="nut ${c.l.active === false ? "" : "nguy"}" data-act="cap-khoa">${c.l.active === false ? "Mở khoá" : "Khoá"}</button>` : ""}
     <button class="nut chinh" data-act="cap-ok" style="flex:2 1 auto">${ic("xong")}${S.r ? "Duyệt & ghi sổ" : "Đặt hạn & ghi sổ"}</button>` : "";
@@ -2402,7 +2459,7 @@ function goiTuND(sau){
   const s = String(sau || "").slice(0, 18);
   const bang = [["sonocnfnb","sono_cn_fnb"],["sonocnfs","sono_cn_fs"],["sonocnrm","sono_cn_rm"],["sonocnkg","sono_cn_kg"],
     ["cnfnb","sono_cn_fnb"],["cnfs","sono_cn_fs"],["cnrm","sono_cn_rm"],["cnkg","sono_cn_kg"],
-    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["canga","canga"],["trai","trai"],["ganoi","ganoi"],["qtc","qtc"],["smt","smt"]];
+    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["2phan","sono_2p"],["sono2p","sono_2p"],["canga","canga"],["trai","trai"],["ganoi","ganoi"],["qtc","qtc"],["smt","smt"]];
   for(const [k,a] of bang) if(s.indexOf(k) === 0) return a;
   if(/^(sono)?cn\d/.test(s)) return "sono_cn";
   return "";
@@ -3482,9 +3539,16 @@ async function capOk(t, btn){
   if(!S.han || isNaN(hanMoi)) return bao("Chưa chọn ngày hết hạn", 1);
   if(S.tien < 0) return bao("Số tiền không được âm — dùng dòng điều chỉnh ở tab Tiền", 1);
   const hoiLai = [];
+  if(c.hai){   /* [5.6.65] trả chung */
+    const vv = c.hai.find(h => h.l.vinhVien === true);
+    if(vv) return bao(`${tenApp(vv.app)} của khách đang dùng trọn đời, không duyệt chung được. Mở hồ sơ khách rồi đặt hạn riêng phần còn lại.`, 1);
+    if(!(c.chuan > 0)) return bao("Một trong hai phần chưa đặt giá, không duyệt chung được. Vào Bảng giá đặt giá trước.", 1);
+    c.hai.forEach(h => { if(h.l.active === false) hoiLai.push(`${tenApp(h.app)} đang bị KHOÁ, duyệt là mở lại.`);
+      if(soNgay(h.hanMoi) > 400) hoiLai.push(`${tenApp(h.app)} có hạn tới ${ngayVN(h.hanMoi)}, hơn 13 tháng.`); });
+  }
   if(hanMoi <= new Date()) hoiLai.push(`Ngày hết hạn ${ngayVN(hanMoi)} đã qua — khách bị chặn ngay.`);
-  if(soNgay(hanMoi) > 400) hoiLai.push(`Hạn tới ${ngayVN(hanMoi)}, hơn 13 tháng.`);
-  const vua = PAY.filter(p => p.uid === S.uid && p.app === S.app && pTien(p) > 0 && pNgay(p) && (Date.now() - pNgay(p)) < 3*864e5)[0];
+  if(!c.hai && soNgay(hanMoi) > 400) hoiLai.push(`Hạn tới ${ngayVN(hanMoi)}, hơn 13 tháng.`);
+  const vua = PAY.filter(p => p.uid === S.uid && (p.app === S.app || (c.hai && c.hai.some(h => h.app === p.app))) && pTien(p) > 0 && pNgay(p) && (Date.now() - pNgay(p)) < 3*864e5)[0];
   if(vua) hoiLai.push(`Gói này VỪA thu ${tienD(pTien(vua))} ${lauRoi(pNgay(vua))}. Chắc đây là khoản chuyển mới, không phải duyệt trùng?`);
   if(S.tien === 0) hoiLai.push("Số tiền 0đ: chỉ cấp hạn, KHÔNG ghi dòng doanh thu.");
   else if(S.tien < c.chuan) hoiLai.push(`Thu ${tienD(S.tien)}, ít hơn bảng giá ${tienD(c.chuan - S.tien)}.`);
@@ -3495,7 +3559,7 @@ async function capOk(t, btn){
   }
   if(S.r && S.tien > 0 && !(S.r.ck && typeof S.r.ck === "object") && !S.saoKe)
     hoiLai.push("Khách CHƯA bấm “Đã chuyển khoản” và bạn chưa đối soát sao kê. Chỉ duyệt khi ĐÃ THẤY TIỀN VỀ tài khoản.");
-  const tom = `${tenApp(S.app)} · ${S.thang} tháng${laCN(S.app) ? ` · ${S.qty} suất` : ""}\nHạn mới: ${ngayVN(hanMoi)}\nGhi sổ: ${tienD(S.tien)}`;
+  const tom = c.hai ? `${tenApp(S.app)} · ${S.thang} tháng\n${c.hai.map(h => `${tenApp(h.app)}: hạn mới ${ngayVN(h.hanMoi)}`).join("\n")}\nGhi sổ: ${tienD(S.tien)}` : `${tenApp(S.app)} · ${S.thang} tháng${laCN(S.app) ? ` · ${S.qty} suất` : ""}\nHạn mới: ${ngayVN(hanMoi)}\nGhi sổ: ${tienD(S.tien)}`;
   /* [3.3] Đơn mang email người khác / email sao kê gắn nhiều tài khoản ⇒ KHÔNG duyệt 1 chạm: phải gõ DUYET */
   const dcx = S.r ? donCho().find(d => d.r.id === S.r.id) : null;
   /* [3.7] THU THIẾU so với bảng giá (kể cả 0đ) ⇒ cũng phải gõ DUYET: cố ý giảm giá / tặng vẫn làm được, bấm vội thì không */
@@ -3510,12 +3574,12 @@ async function capOk(t, btn){
   }
   let xong = false;
   await chay(btn, async () => {
-    await capHan({ uid:S.uid, app:S.app, thang:S.thang, soTien:S.tien, qty:S.qty, hanMoi, ghiChu:S.ghi, r:S.r, vanTay:S.vanTay, saoKe:S.saoKe });
+    await capHan({ uid:S.uid, app:S.app, thang:S.thang, soTien:S.tien, qty:S.qty, hanMoi, ghiChu:S.ghi, r:S.r, vanTay:S.vanTay, saoKe:S.saoKe, ...(c.hai ? { hai: c.hai } : {}) });
     xong = true;
   }, "Đang ghi…");
   if(!xong) return;
   dongTam(t);
-  bao(S.tien !== 0 ? `Đã mở hạn tới ${ngayVN(hanMoi)} và ghi ${tienD(S.tien)}` : `Đã mở hạn tới ${ngayVN(hanMoi)}`);
+  bao(c.hai ? `Đã mở cả Sổ Nợ và Bán hàng thêm ${S.thang} tháng, ghi ${tienD(S.tien)}` : S.tien !== 0 ? `Đã mở hạn tới ${ngayVN(hanMoi)} và ghi ${tienD(S.tien)}` : `Đã mở hạn tới ${ngayVN(hanMoi)}`);
   await taiLai(true);
 }
 
@@ -7976,6 +8040,7 @@ function veQ7Sepay(t){
         t: q7Bat(sp, "tuDuyet", true) ? "Tự mở hạn khi chắc chắn: <b>BẬT</b>" : "Tự mở hạn: <b>TẮT</b> — chỉ báo về, bạn duyệt tay", d: "Bấm để " + (q7Bat(sp, "tuDuyet", true) ? "tắt" : "bật") })}
       ${dongHtml({ the: "button", act: "q7-sp-bat", data: `data-k="doiThang"`, ic: "lich", t: `Tiền khớp giá số tháng khác đơn ⇒ cấp theo tiền về: <b>${q7Bat(sp, "doiThang", true) ? "BẬT" : "TẮT"}</b>`, d: "Y như app Quản trị (đơn ghi 3 tháng mà tiền = giá gói năm ⇒ cấp 12 tháng)" })}
       ${dongHtml({ the: "button", act: "q7-sp-bat", data: `data-k="camOn"`, ic: "tin", t: `Gửi tin “✅ Đã nhận tiền” vào app khách: <b>${q7Bat(sp, "camOn", true) ? "BẬT" : "TẮT"}</b>`, d: "Không đè tin chung của bạn còn mới" })}
+      ${dongHtml({ the: "button", act: "q46-bat", ic: BILL.traChung === true ? "xong" : "khoa", lop: BILL.traChung === true ? "" : "dong-c", t: `Cho khách trả chung Sổ Nợ + Bán hàng: <b>${BILL.traChung === true ? "BẬT" : "TẮT"}</b>`, d: "Khách dùng cả hai phần có thêm nút trả chung một lần. Khách chỉ dùng Sổ Nợ vẫn trả như cũ" })}
       ${dongHtml({ the: "button", act: "q7-sp-tran", ic: "tien", t: `Trần tự duyệt: <b>${tienD(Number(sp.tran) > 0 ? sp.tran : 5000000)}</b> / khoản`, d: "Khoản lớn hơn ⇒ chờ bạn xem" })}
     </div>
     ${mucHtml("Tiền về", String(Q7.tx.length))}
@@ -8004,7 +8069,7 @@ try{
         if(dx){ it.khoan = { ...it.khoan, ma: "sepay_" + dx.id, yeu: false, tien: dx.tien }; it.daDung = PAY.find(p => p.ckMa && p.ckMa === it.khoan.ma) || null; return; }
         if(it.daDung) return;
         /* sao kê dán tay có khoản máy chủ ĐÃ tự duyệt (cùng khách, cùng số tiền, ≤ 7 ngày) ⇒ coi như đã dùng (khỏi duyệt 2 lần) */
-        const sp = PAY.find(p => p.may === "sepay" && p.uid === uid && (!app || p.app === app) && pTien(p) === num(it.khoan.tien) && pNgay(p) && Date.now() - pNgay(p) < 7 * 864e5);
+        const sp = PAY.find(p => p.may === "sepay" && p.uid === uid && (((!app || p.app === app) && pTien(p) === num(it.khoan.tien)) || num(p.traChung) === num(it.khoan.tien)) && pNgay(p) && Date.now() - pNgay(p) < 7 * 864e5);
         if(sp) it.daDung = sp;
       };
       k.khop.forEach(it => va(it, it.o.x.uid, it.o.x.app));
@@ -8651,8 +8716,10 @@ function q8DuBao(T, tu, den){
   const don = new Map(); REQ.filter(rCho).forEach(r => { const k = r._uid + "\u0001" + r._app; if(!don.has(k)) don.set(k, r); });
   const goiCuoi = (u, a) => { const ds = T.theoUA.get(u + "\u0001" + a); return ds && ds.length ? ds[ds.length - 1] : null; };
   const daDung = new Set();
+  const chung2p = new Set(REQ.filter(r => r._app === "sono_2p" && rCho(r) && r.ck && typeof r.ck === "object").map(r => r._uid));   /* [5.6.65] đơn trả chung đã báo chuyển: tính một dòng, khỏi tính thêm từng phần */
   LIC.forEach(l => {
     const s = tt(l), h = hanRules(l.paidUntil); if(h == null || l.active === false || l.vinhVien === true) return;
+    if((l.app === "sono" || l.app === "sono_pos") && chung2p.has(l.uid)) return;
     const k = l.uid + "\u0001" + l.app, g = goiCuoi(l.uid, l.app);
     let loai = "";
     if(s.ma === "tra" && h >= tu && h < den) loai = "gh";
@@ -16309,6 +16376,58 @@ try{
 }catch(e){ console.warn("[5.6.61] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Bật AI khám bệnh gà bằng ảnh thế nào?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.61] khám bệnh gà bằng ảnh ══════════════════════════ */
+
+/* ══════════════════════════ [5.6.65] q46 TRẢ CHUNG SỔ NỢ + BÁN HÀNG ══════════════════════════
+   Công tắc ghi billing/info.traChung (mặc định tắt). App khách chỉ hiện nút trả chung khi true.
+   Chỉ cho bật khi máy chủ tự duyệt đã hiểu đơn chung (quantri-5 trở lên): bản cũ có thể cấp nhầm nhiều tháng cho một phần. */
+function q46MayChuMoi(ban){ const m = /quantri-(\d+)/.exec(String(ban || "")); return !!(m && Number(m[1]) >= 5); }
+Object.assign(ACT, {
+  "q46-bat": async b => {
+    const moi = !(BILL.traChung === true), t = tamCua(b);
+    if(moi){
+      const gs = giaApp("sono"), gp = giaApp("sono_pos");
+      if(!(gs > 0 && gp > 0)) return bao("Chưa đặt giá Sổ Nợ hoặc Bán hàng. Vào Bảng giá đặt trước rồi bật", 1);
+      let c = null; await chay(b, async () => { c = await q7GoCua(); }, "Đang coi máy chủ…");
+      if(!c || !c.ok) return bao("Chưa gõ cửa được máy chủ nên chưa bật. Coi lại mạng rồi bấm lần nữa", 1);
+      if(!q46MayChuMoi(c.ban)) return bao("Máy chủ tự duyệt còn bản cũ, chưa hiểu đơn trả chung. Đưa máy chủ lên bản mới rồi bật", 1);
+      if(!(await hoi({ tieuDe:"Cho khách trả chung?", noiDung:`Khách dùng cả Sổ Nợ và Bán hàng sẽ có thêm nút “Trả chung một lần” ở màn Gia hạn.\n\nMột tháng: ${tienD(gs)} + ${tienD(gp)} = ${tienD(gs + gp)}\n\nKhách chỉ dùng Sổ Nợ vẫn trả một mình Sổ Nợ như cũ.`, nutOk:"Bật" }))) return;
+    } else {
+      const cho = REQ.filter(r => r._app === "sono_2p" && rCho(r) && r.ck && typeof r.ck === "object").length;
+      if(!(await hoi({ tieuDe:"Tắt trả chung?", noiDung:`Khách không còn thấy nút trả chung, trả từng phần như trước.${cho ? `\n\nĐang có ${cho} khách đã báo chuyển khoản chung, bạn vẫn duyệt được bình thường.` : ""}`, nutOk:"Tắt" }))) return;
+    }
+    await chay(b, async () => {
+      await setDoc(doc(fdb,"billing","info"), { traChung: moi }, { merge:true }); BILL.traChung = moi;
+      try{ await ghiChung("tra_chung", { ghi: moi ? "bật" : "tắt" }); }catch(e){}
+      bao(moi ? "Đã bật. Khách tắt app mở lại là thấy nút trả chung" : "Đã tắt trả chung");
+      if(t && TAM.includes(t)) veQ7Sepay(t);
+    }, "Đang lưu…");
+  }
+});
+try{ Object.assign(TEN_VIEC, { tra_chung:"Cho khách trả chung hai phần" }); }catch(e){}
+/* trợ lý giám đốc biết bản 5.6.65 */
+function q46TraLoi(goc){
+  const ds = REQ.filter(r => r._app === "sono_2p" && rCho(r) && r.ck && typeof r.ck === "object"), gs = giaApp("sono"), gp = giaApp("sono_pos");
+  return { q: goc, ds: [], nut: ds.slice(0, 4).map(r => ({ act:"mo-khach", chu:"Mở " + (r.email || emailCua(r._uid) || r._uid), data:`data-uid="${esc(r._uid)}"` })),
+    t: `Trả chung Sổ Nợ + Bán hàng đang ${BILL.traChung === true ? "BẬT" : "TẮT"}.${ds.length ? ` Có ${ds.length} khách đã báo chuyển khoản chung, chờ duyệt.` : ""}\n`
+    + "• Khách dùng cả hai phần chuyển khoản một lần, nội dung có thêm chữ 2PHAN sau email."
+    + (gs > 0 && gp > 0 ? ` Một tháng là ${tienD(gs + gp)}.` : "") + "\n"
+    + "• Bạn duyệt một lần là mở cả hai phần. Mỗi phần được cộng nối vào hạn của riêng nó, cùng số tháng.\n"
+    + "• Sổ thu ghi hai dòng, chia theo giá từng phần, cộng lại đúng số tiền khách chuyển.\n"
+    + "• Khách có một phần đang dùng trọn đời thì không trả chung được, trả riêng phần còn lại.\n"
+    + "• Khách chỉ dùng Sổ Nợ vẫn trả một mình Sổ Nợ như cũ.\n"
+    + "• Bật hay tắt: Sức khoẻ → 💸 Tiền về tự duyệt (SePay) → Cho khách trả chung Sổ Nợ + Bán hàng." };
+}
+try{
+  const _q46Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{ const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && /\b(5\.6\.65|tra chung|2phan|2 phan|hai phan|ca hai phan|tra gop hai|chuyen khoan chung|tra mot lan|tra 1 lan)\b/.test(n)) return q46TraLoi(goc); }
+    catch(e){ console.warn("[5.6.65] trợ lý:", e); }
+    return _q46Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.65] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Khách trả chung Sổ Nợ và Bán hàng thế nào?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.65] q46 trả chung ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
