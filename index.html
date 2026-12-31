@@ -449,9 +449,9 @@ const CFG = {
   ten:{ sono:"Sổ Nợ", sono_pos:"Bán hàng (POS)", sono_cn:"Chi nhánh thêm", sono_cn_fnb:"Chi nhánh · F&B",
         sono_cn_fs:"Chi nhánh · Thời trang", sono_cn_rm:"Chi nhánh · Karaoke/Spa", sono_cn_kg:"Chi nhánh · Cân ký",
         sono_fnb:"Gói F&B", sono_fs:"Gói Thời trang", sono_rm:"Gói Karaoke/Spa", sono_kg:"Gói Cân ký",
-        sono_qr:"Gói Bán online", sono_2p:"Sổ Nợ + Bán hàng (trả chung)", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", trai:"Trại Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC", smt:"Siêu Máy Tính" },   /* [5.6.1] Gà Nòi QTC (kho MINH-TRI) tính phí như Gà Nòi QT — có trong apps + oGia (bỏ kiểu miễn phí của 5.5.3) */
+        sono_qr:"Gói Bán online", sono_2p:"Sổ Nợ + Bán hàng (trả chung)", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", trai:"Trại Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC", smt:"Siêu Máy Tính", hui:"Sổ Hụi" },   /* [5.6.1] Gà Nòi QTC (kho MINH-TRI) tính phí như Gà Nòi QT — có trong apps + oGia (bỏ kiểu miễn phí của 5.5.3) */
   apps:["sono","sono_pos","sono_cn","sono_cn_fnb","sono_cn_fs","sono_cn_rm","sono_cn_kg",
-        "sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt"],
+        "sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui"],
   /* Tên ô giá và giá mặc định — chép đúng priceFor() của các app khách.
      Sai tên ô là app khách đọc ra 0đ, khách quét QR ra số tiền 0.
      [3.1] 4 gói ngành + Đơn QR: app khách CHỈ đọc đúng ô của gói, KHÔNG lùi về giá Sổ Nợ.
@@ -474,15 +474,17 @@ const CFG = {
          /* [5.6.1] Gà Nòi QTC (kho MINH-TRI): app khách CHỈ đọc priceQtc (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          qtc:["priceQtc","",0],
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
-         smt:["priceSmt","",0] },
+         smt:["priceSmt","",0],
+         /* [5.6.66] Sổ Hụi (kho so-hui): app khách CHỈ đọc priceHui (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
+         hui:["priceHui","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.65"
+  ver:"5.6.66"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
   { ten:"Chi nhánh thêm (bán theo suất)", apps:["sono_cn","sono_cn_fnb","sono_cn_fs","sono_cn_rm","sono_cn_kg"] },
   { ten:"Gói ngành & Bán online", apps:["sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr"] },
-  { ten:"App khác", apps:["cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt"] }
+  { ten:"App khác", apps:["cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui"] }
 ];
 /* KHUYẾN MÃI mặc định: mua 12 tháng TẶNG 2 (thu tiền 10) — y hệt KM_GIA_HAN của app khách.
    Có billing/info.kmGiaHan thì thay TRỌN bảng (app khách đọc cùng nguồn nên hai bên luôn khớp). */
@@ -1082,7 +1084,7 @@ function radar(){
   if(cnChungMC(CFGDB)) them("vua","cnChung","Gói chi nhánh chung đang mở cho mọi ngành","1 suất sono_cn dùng được ở cả 5 ngành. Muốn thu đủ từng ngành thì tắt công tắc này ở Cài đặt (app tự quét và cho ân hạn).",[{t:"Công tắc cnChung = bật"}],"cong-tac");
 
   /* [3.1] Gói CHƯA ĐẶT GIÁ: app khách hiện "liên hệ giá" — không mã QR, không ghi đơn ⇒ mất doanh thu âm thầm */
-  const chuaBan = CFG.apps.filter(a => (a.indexOf("sono") === 0 || a === "canga" || a === "trai" || a === "ganoi" || a === "smt") && giaApp(a) <= 0);
+  const chuaBan = CFG.apps.filter(a => (a.indexOf("sono") === 0 || a === "canga" || a === "trai" || a === "ganoi" || a === "smt" || a === "hui") && giaApp(a) <= 0);
   them(chuaBan.includes("sono_pos") ? "nang" : "vua", "chuaGia", "Gói chưa đặt giá — khách không mua được",
     "App khách hiện “liên hệ giá”: không có mã QR, không ghi đơn ⇒ khách muốn trả tiền cũng không trả được. Đặt giá ở Cài đặt → Bảng giá (cố ý chưa bán gói nào thì bỏ qua gói đó).",
     chuaBan.map(a => ({ t: tenApp(a), d: `ô ${CFG.oGia[a][0]} đang trống` })), "bang-gia");
@@ -1967,6 +1969,7 @@ const CONG_TAC = [
   ["chanChuKyCu","Chặn chữ ký kiểu cũ (ảnh nhúng)","Chữ ký nay nằm ở kho ảnh. Chặn kiểu nhúng thẳng tới 950KB mỗi chữ ký để kẻ phá không bơm rác vào link nợ công khai cho tốn tiền Firestore.", v => v !== false, true],
   ["thu1May","Mỗi máy chỉ dùng thử 1 tài khoản","Điện thoại đã có tài khoản chủ shop khác đăng nhập thì tài khoản mới KHÔNG tự mở dùng thử ở mọi app — Sổ Nợ, Cân Gà Pro, Gà Nòi QT, Cafe, TrọSafe, NhàXe, Xe HĐ (app báo đăng nhập lại tài khoản cũ hoặc gọi mua gói). Chặn đổi email ăn dùng thử trên cùng máy.", v => v !== false, true],
   ["motThuMoiHop","Mỗi hộp thư chỉ dùng thử 1 lần","Gmail coi ten@gmail.com, t.en@gmail.com, ten+1@gmail.com là CÙNG một hộp thư. Bật: chỉ tài khoản ĐẦU TIÊN của hộp thư đó được dùng thử (mọi app: Sổ Nợ + Bán hàng, Cafe, TrọSafe, NhàXe, Xe HĐ, Cân Gà Pro, Gà Nòi QT) — máy chủ chặn thật, đổi máy hay xoá dữ liệu trình duyệt cũng không lách được. Nick phụ vẫn mua gói bình thường.", v => v !== false, true],
+  ["choHui","Cho ghi Sổ Hụi","Tắt khi có người bơm rác vào Sổ Hụi. Tắt thì mọi khách Sổ Hụi chỉ xem được, không ghi, không ký, không bỏ kín được. Chỗ vừa ghi vẫn nằm trong máy khách, bật lại là tự gửi.", v => v !== false, false],   /* [5.6.66] */
   /* [4.0] MẶC ĐỊNH TẮT (y như trước giờ). Bật = khách mới phải bấm link trong thư xác minh rồi mới dùng thử được. */
   ["thuXacMinh","Xác minh email trước khi dùng thử","Bật: tài khoản mới phải bấm link trong thư xác minh rồi mới mở được dùng thử (mọi app: Sổ Nợ + Bán hàng, Cafe, TrọSafe, NhàXe, Xe HĐ, Cân Gà Pro, Gà Nòi QT) ⇒ mỗi lần dùng thử cần một hộp thư CÓ THẬT, hết đường gõ bừa email để thử mãi. Khách đang dùng / đã giữ khoá hộp thư KHÔNG bị hỏi lại; MUA gói không bao giờ cần xác minh. Chỉ bật SAU KHI app Sổ Nợ bản 2026-10-09-SN6 và 4 app Cafe · TrọSafe · NhàXe · Xe HĐ bản 2026-10-15 đã lên GitHub (bản cũ hơn vẫn chặn đúng nhưng báo sai lý do cho khách).", v => v === true, false]
 ];
@@ -2111,7 +2114,7 @@ async function napShopHoSo(t){
   if(TAM.includes(t)) veHoSo(t);
 }
 function hoGiayPhep(S, k){
-  const coKhac = k.lic.some(l => ["cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt"].includes(l.app));
+  const coKhac = k.lic.some(l => ["cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui"].includes(l.app));
   const gr = CFG.apps.filter(a => giaRieng(S.uid, a));
   return `<div class="nhom">` + dongHtml({ the:"button", act:"mo-gia-rieng", data:`data-uid="${esc(S.uid)}"`, ic:"tien", lop: gr.length ? "dong-c" : "",
       t:"Giá riêng cho khách này", d: gr.length ? esc(gr.map(a => `${tenApp(a)} ${tienD(giaRieng(S.uid, a))}`).join(" · ")) : "Chưa đặt — đang dùng bảng giá chung", mui:true }) + `</div>`
@@ -2459,7 +2462,7 @@ function goiTuND(sau){
   const s = String(sau || "").slice(0, 18);
   const bang = [["sonocnfnb","sono_cn_fnb"],["sonocnfs","sono_cn_fs"],["sonocnrm","sono_cn_rm"],["sonocnkg","sono_cn_kg"],
     ["cnfnb","sono_cn_fnb"],["cnfs","sono_cn_fs"],["cnrm","sono_cn_rm"],["cnkg","sono_cn_kg"],
-    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["2phan","sono_2p"],["sono2p","sono_2p"],["canga","canga"],["trai","trai"],["ganoi","ganoi"],["qtc","qtc"],["smt","smt"]];
+    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["2phan","sono_2p"],["sono2p","sono_2p"],["canga","canga"],["trai","trai"],["ganoi","ganoi"],["qtc","qtc"],["smt","smt"],["hui","hui"]];
   for(const [k,a] of bang) if(s.indexOf(k) === 0) return a;
   if(/^(sono)?cn\d/.test(s)) return "sono_cn";
   return "";
@@ -6522,6 +6525,7 @@ const Q5_TRANG = [
   { ma:"canga", ten:"Cân Gà Pro", p:"/can-ga-pro/", sw:"/can-ga-pro/sw.js" },
   { ma:"trai", ten:"Trại Gà Pro", p:"/GA-NOI/trai/", sw:"/GA-NOI/trai/sw.js" },   /* [5.6.17] app Trại Gà Pro (thư mục trai trong kho GA-NOI) */
   { ma:"smt", ten:"Siêu Máy Tính", p:"/sieu-may-tinh/", sw:"/sieu-may-tinh/sw.js" },   /* [5.6.10] app Siêu Máy Tính bán riêng (kho sieu-may-tinh) */
+  { ma:"hui", ten:"Sổ Hụi", p:"/so-hui/", sw:"/so-hui/sw.js" },   /* [5.6.66] app Sổ Hụi bán riêng (kho so-hui) */
   { ma:"ganoi", ten:"Gà Nòi QT", p:"/GA-NOI/", sw:"/GA-NOI/sw.js", phu:[["/GA-NOI/nhaclich-sw.js","SW nhắc lịch"],["/GA-NOI/nhan-lienhe-sw.js","SW nhận danh bạ"]] },
   { ma:"qtc", ten:"Gà Nòi QTC", p:"/MINH-TRI/", sw:"/MINH-TRI/sw.js", phu:[["/MINH-TRI/nhaclich-sw.js","SW nhắc lịch"],["/MINH-TRI/nhan-lienhe-sw.js","SW nhận danh bạ"]] },   /* [5.5.3] Gà Nòi QTC miễn phí (kho MINH-TRI) */
   { ma:"admin", ten:"Quản trị (app này)", p:"", sw:"" }
@@ -6976,7 +6980,7 @@ const q6Byte = n => (Number(n) || 0).toLocaleString("vi-VN") + " byte";
    ⇒ cảnh báo "file bị đổi ngoài Trạm". Kho trong máy giữ 4 bản gần nhất mỗi app ⇒ quay về bản trước = tải đúng file đó về. */
 const Q6_MAU_APP = [["sono", /BỘ THU LỖI[^\n]{0,90}app=sono\b/], ["admin", /BỘ THU LỖI[^\n]{0,90}app=admin\b/], ["cafe", /BỘ THU LỖI[^\n]{0,90}app=cafe\b/],
   ["tro", /BỘ THU LỖI[^\n]{0,90}app=tro\b/], ["xe", /BỘ THU LỖI[^\n]{0,90}app=xe\b/], ["hd", /BỘ THU LỖI[^\n]{0,90}app=hd\b/],
-  ["canga", /BỘ THU LỖI[^\n]{0,90}app=canga\b/], ["ganoi", /BỘ THU LỖI[^\n]{0,90}app=ganoi\b/], ["qtc", /BỘ THU LỖI[^\n]{0,90}app=qtc\b/], ["trai", /BỘ THU LỖI[^\n]{0,90}app=trai\b/]];   /* [5.5.3] */
+  ["canga", /BỘ THU LỖI[^\n]{0,90}app=canga\b/], ["ganoi", /BỘ THU LỖI[^\n]{0,90}app=ganoi\b/], ["qtc", /BỘ THU LỖI[^\n]{0,90}app=qtc\b/], ["trai", /BỘ THU LỖI[^\n]{0,90}app=trai\b/], ["hui", /BỘ THU LỖI[^\n]{0,90}app=hui\b/]];   /* [5.5.3] */
 function q6AppCuaFile(t){
   for(const [ma, re] of Q6_MAU_APP) if(re.test(t)) return ma;
   if(/\bAPP_BUILD\s*=\s*["'`][^"'`]*SN\d+/.test(t)) return "sono";
@@ -9022,7 +9026,7 @@ const Q8_APP_TU = [
   [/\bban online\b|\bgoi online\b|\bdon qr\b|\bqr tai ban\b/, ["sono_qr"]], [/\bgoi nganh\b/, ["sono_fnb", "sono_fs", "sono_rm", "sono_kg"]],
   [/\bfnb\b|\bf b\b|\bquan an\b|\bnha hang\b/, ["sono_fnb"]], [/\bthoi trang\b/, ["sono_fs"]], [/\bkaraoke\b|\bspa\b/, ["sono_rm"]], [/\bcan ky\b|\bcan ki\b/, ["sono_kg"]],
   [/\bcafe\b|\bca phe\b|\btra sua\b/, ["cafe"]], [/\btrosafe\b|\bnha tro\b|\bphong tro\b|\btro\b(?! (?:ly|giup))/, ["tro"]],
-  [/\bnha ?xe\b|\bxe khach\b|\bxe dich vu\b/, ["xe"]], [/\bhop dong\b|\bxe hd\b/, ["hd"]], [/\bcan ga\b/, ["canga"]], [/\bga noi\b(?! qtc)/, ["ganoi"]], [/\bga noi qtc\b|\bqtc\b/, ["qtc"]], [/\bsieu may tinh\b|\bsmt\b/, ["smt"]], [/\btrai ga\b|\btgp\b/, ["trai"]]
+  [/\bnha ?xe\b|\bxe khach\b|\bxe dich vu\b/, ["xe"]], [/\bhop dong\b|\bxe hd\b/, ["hd"]], [/\bcan ga\b/, ["canga"]], [/\bga noi\b(?! qtc)/, ["ganoi"]], [/\bga noi qtc\b|\bqtc\b/, ["qtc"]], [/\bsieu may tinh\b|\bsmt\b/, ["smt"]], [/\bso hui\b|\bapp hui\b/, ["hui"]], [/\btrai ga\b|\btgp\b/, ["trai"]]
 ];
 function q8AppTu(n){
   const s = new Set();
@@ -9783,7 +9787,7 @@ try{
 /* Thông báo toàn hệ: thêm hàng chọn APP ⇒ đẩy bản mới app nào thì bật thanh "Có bản mới" ĐÚNG khách app đó, tin bảo trì gửi
    đúng khách app đó. Nhóm (còn hạn · trả tiền · dùng thử · hết gói · tất cả) xét theo giấy phép CỦA APP ĐÃ CHỌN. "Mọi app" = y hệt cũ.
    Kênh tin là chung 1 tài khoản (accounts/{uid}.remote) ⇒ khách dùng nhiều app trên 1 tài khoản thấy tin ở mọi app của mình. */
-const Q9_BT_APP = [["", "Mọi app"], ["sono", "Sổ Nợ"], ["canga", "Cân Gà Pro"], ["trai", "Trại Gà Pro"], ["ganoi", "Gà Nòi QT"], ["qtc", "Gà Nòi QTC"], ["cafe", "Quản Lý Cafe"], ["tro", "TrọSafe"], ["xe", "NhàXe Pro"], ["hd", "Xe Hợp Đồng"]];
+const Q9_BT_APP = [["", "Mọi app"], ["sono", "Sổ Nợ"], ["canga", "Cân Gà Pro"], ["trai", "Trại Gà Pro"], ["ganoi", "Gà Nòi QT"], ["qtc", "Gà Nòi QTC"], ["cafe", "Quản Lý Cafe"], ["tro", "TrọSafe"], ["xe", "NhàXe Pro"], ["hd", "Xe Hợp Đồng"], ["hui", "Sổ Hụi"]];
 const Q9_BT = { app:"" };
 const q9HopApp = (l, a) => a === "sono" ? String(l.app).indexOf("sono") === 0 : l.app === a;
 try{
@@ -11770,8 +11774,8 @@ try{
      riêng khách: accounts/{uid}.remote.kx.<mã app> (cùng khuôn — riêng khách đè lên cả hệ)
    Khoá riêng "kx" ⇒ KHÔNG đụng công tắc Sổ Nợ (billing/config.tat · banToiThieu). Rules có sẵn đã cho admin ghi 2 doc này ⇒ không cần sửa Rules.
    Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
-const Q22_APPS = ["cafe", "tro", "xe", "hd", "canga", "ganoi", "qtc", "smt", "trai"];
-const Q22_KX = { cafe:"2026-12-16-CF35", tro:"2026-12-16-TS38", xe:"2026-12-16-NX32", hd:"2026-12-16-HD112", canga:"2026-12-16-CGP22", ganoi:"2026-12-16-GNP25", qtc:"2026-12-16-QTC33", smt:"2026-12-16-SMR5", trai:"2026-12-17-TGP1" };
+const Q22_APPS = ["cafe", "tro", "xe", "hd", "canga", "ganoi", "qtc", "smt", "trai", "hui"];
+const Q22_KX = { cafe:"2026-12-16-CF35", tro:"2026-12-16-TS38", xe:"2026-12-16-NX32", hd:"2026-12-16-HD112", canga:"2026-12-16-CGP22", ganoi:"2026-12-16-GNP25", qtc:"2026-12-16-QTC33", smt:"2026-12-16-SMR5", trai:"2026-12-17-TGP1", hui:"2026-12-31-HUI2" };
 const Q22_TN = { "*":"Cả app (màn “đang bảo trì”)", in:"Lệnh In", fn:"Nút theo tên" };
 const Q22_TN_GHI = {
   "*":"Che cả app bằng màn “đang bảo trì”, dữ liệu khách vẫn nguyên. Tài khoản của bạn không bị che để tự thử.",
@@ -13723,7 +13727,7 @@ Object.assign(ACT, {
    Số liệu tính từ dữ liệu đã tải sẵn ⇒ không tốn thêm lượt đọc. Không đổi Firestore Rules. Không sửa app khách.
    Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
 const Q32_APPS = [["sono","Sổ Nợ + Bán hàng"],["cafe","Quản Lý Cafe"],["tro","TrọSafe"],["xe","NhàXe Pro"],["hd","Xe Hợp Đồng"],
-  ["canga","Cân Gà Pro"],["trai","Trại Gà Pro"],["ganoi","Gà Nòi QT"],["qtc","Gà Nòi QTC"],["smt","Siêu Máy Tính"]];
+  ["canga","Cân Gà Pro"],["trai","Trại Gà Pro"],["ganoi","Gà Nòi QT"],["qtc","Gà Nòi QTC"],["smt","Siêu Máy Tính"],["hui","Sổ Hụi"]];
 const Q32_NHAN_SAN = ["Cần gọi điện","Khách quen","Hay trễ hạn","Nghi lập nick ăn thử","Sắp mua","Đang giận, cần chăm","Không nhắc nữa"];
 const Q32_LOC = [["","Tất cả"],["tra","Đang trả"],["thu","Dùng thử"],["sap","Sắp hết hạn"],["het","Hết hạn"],["khoa","Bị khoá"],["loi","Hạn bị lỗi"]];
 const Q32 = { nhan:null, dangTai:null, loiNhan:"", locApp:"", locNhan:"" };
@@ -14134,7 +14138,7 @@ try{ Q8_MAU_HOI.push("Làm sao cộng ngày cho nhiều khách một lúc?"); }c
    Quản Trị: soát đơn chờ "khớp giá sau mã", duyệt xong tự ghi 1 lượt dùng + hoa hồng cho người bán, gỡ mã khỏi tài khoản khách.
    Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
 const Q33 = { ma:{}, dung:{}, rieng:{}, daNap:false, loi:"", nap:null };
-const Q33_NHOM = ["sono","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt"];
+const Q33_NHOM = ["sono","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui"];
 const q33Nhom = app => String(app || "").indexOf("sono") === 0 ? "sono" : String(app || "");
 const q33TenNhom = n => (typeof q32Ten === "function" ? q32Ten(n) : tenApp(n));
 const q33Ms = v => { const d = ngay(v); return d ? d.getTime() : 0; };
@@ -14342,7 +14346,7 @@ function q33VeCt(t){
   t.chan.innerHTML = "";
 }
 /* link có sẵn mã cho từng app (Gà Nòi QTC là app riêng của bạn nên không có link bán) */
-const Q33_DUONG = { sono:"/SO---NO/", cafe:"/cafe-tra-sua/", tro:"/nha-tro/", xe:"/xe-dich-vu/", hd:"/hop-dong/", canga:"/can-ga-pro/", trai:"/GA-NOI/trai/", ganoi:"/GA-NOI/", smt:"/sieu-may-tinh/" };
+const Q33_DUONG = { sono:"/SO---NO/", cafe:"/cafe-tra-sua/", tro:"/nha-tro/", xe:"/xe-dich-vu/", hd:"/hop-dong/", canga:"/can-ga-pro/", trai:"/GA-NOI/trai/", ganoi:"/GA-NOI/", smt:"/sieu-may-tinh/", hui:"/so-hui/" };
 function q33Links(c){
   const goc = /(^|\.)github\.io$/.test(location.hostname) ? location.origin : "https://cuahangminhtri1-sono.github.io";
   const ds = (Array.isArray(c.apps) && c.apps.length ? c.apps : Q33_NHOM).filter(n => Q33_DUONG[n]);
@@ -15026,7 +15030,7 @@ async function q36XoaHet(x, log){
   dem += await dnXoaDuLieu(uid, log, tok);
   lk += await dnXoaLink(uid, log, tok);
   log("• Số dùng app, mã giảm giá đang dùng…");
-  for(const a of ["sono","cafe","tro","xe","hd","canga","ganoi","trai","smt"]){
+  for(const a of ["sono","cafe","tro","xe","hd","canga","ganoi","trai","smt","hui"]){
     for(const c of ["su_dung","ma_giam_dung"]){
       const r = doc(fdb, c, uid + "__" + a);
       try{ const s = dnThat(await getDoc(r)); if(s.exists()){ await deleteDoc(r); dem++; } }catch(e){ if(!(e && e.code === "permission-denied")) throw e; }
@@ -15325,7 +15329,7 @@ try{
    Lưu ý: khách xoá dữ liệu trình duyệt thì máy đó thành "máy mới" — chặn để răn, không phải khoá tuyệt đối.
    Đọc kho 1 lần khi mở (không đọc lúc mở Quản Trị). Khối thêm riêng, không sửa dòng cũ. */
 const Q39 = { ds:{}, gh:{}, daNap:false, loi:"", nap:null, luc:0 };
-const Q39_MAY_APPS = ["sono", "cafe", "tro", "xe", "hd", "canga", "ganoi", "trai", "smt"];   /* 9 app có khối [MAY1] (không có Gà Nòi QTC) */
+const Q39_MAY_APPS = ["sono", "cafe", "tro", "xe", "hd", "canga", "ganoi", "trai", "smt", "hui"];   /* 10 app có khối [MAY1] (không có Gà Nòi QTC) */
 const Q39_NHIEU = 3, Q39_NGAY = 30;
 const q39Ms = v => { try{ if(v && typeof v.toMillis === "function") return v.toMillis(); const d = ngay(v); return d ? d.getTime() : 0; }catch(e){ return 0; } };
 async function q39Nap(ep){
@@ -16016,7 +16020,7 @@ Object.assign(ACT, {
     const [n1, n2] = q42DemDon(), t = moTam({ tieuDe: "Dọn shop đã nghỉ" });
     t.than.innerHTML = `<p class="nho" style="margin:4px 2px 10px">Khách hết hạn quá ${DN.NGAY} ngày: sao lưu dữ liệu về máy rồi xoá trên máy chủ cho đỡ tốn tiền. Chọn app:</p><div class="nhom">`
       + dongHtml({ the: "button", act: "mo-don-nghi", ic: "taive", lop: n1 ? "do-c" : "", t: "Sổ Nợ + Bán hàng", d: `${n1} shop`, mui: true })
-      + dongHtml({ the: "button", act: "q35-mo", ic: "taive", lop: n2 ? "do-c" : "", t: "Cafe · TrọSafe · NhàXe · Xe HĐ · Gà Nòi, Cân Gà, Trại", d: `${n2} khách`, mui: true }) + `</div>`;
+      + dongHtml({ the: "button", act: "q35-mo", ic: "taive", lop: n2 ? "do-c" : "", t: "Cafe · TrọSafe · NhàXe · Xe HĐ · Gà Nòi, Cân Gà, Trại · Sổ Hụi", d: `${n2} khách`, mui: true }) + `</div>`;
     t.chan.innerHTML = "";
   }
 });
@@ -16065,8 +16069,8 @@ async function q43XoaThem(uid, log){
   let dem = 0;
   log("• Máy đang dùng, máy báo về, giới hạn số máy…");
   dem += await q43XoaQuery(query(collection(fdb, "may_tk"), where("uid", "==", uid)));
-  for(const a of ["canga", "ganoi", "qtc", "cafe", "tro", "xe", "hd", "trai", "smt"]) dem += await q43XoaDoc(doc(fdb, "may_app", uid + "__" + a));
-  for(const a of ["sono", "cafe", "tro", "xe", "hd", "canga", "ganoi", "trai", "smt"]) dem += await q43XoaDoc(doc(fdb, "may_gh", uid + "__" + a));
+  for(const a of ["canga", "ganoi", "qtc", "cafe", "tro", "xe", "hd", "trai", "smt", "hui"]) dem += await q43XoaDoc(doc(fdb, "may_app", uid + "__" + a));
+  for(const a of ["sono", "cafe", "tro", "xe", "hd", "canga", "ganoi", "trai", "smt", "hui"]) dem += await q43XoaDoc(doc(fdb, "may_gh", uid + "__" + a));
   log("• Siêu Máy Tính…");
   dem += await q43XoaDoc(doc(fdb, "smt_cfg", uid));
   dem += await q43XoaQuery(query(collection(fdb, "smt_tk"), where("uid", "==", uid)));
@@ -16428,6 +16432,602 @@ try{
 }catch(e){ console.warn("[5.6.65] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Khách trả chung Sổ Nợ và Bán hàng thế nào?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.65] q46 trả chung ══════════════════════════ */
+/* ══════════════════════════ [5.6.66] q47 · 📕 APP SỔ HỤI (mã 'hui' · kho so-hui · bản 2026-12-31-HUI2 · Firestore Rules QT62) ══════════════════════════
+   App bán riêng: sổ hụi cho chủ hụi, đồng bộ nhiều máy, link cho hụi viên xem và ký, bỏ kín tiền kêu.
+   Giấy phép accounts/{uid}/lic/hui · giá billing/info.priceHui (ô trống = CHƯA BÁN) · đơn renewalRequests/{uid}__hui · nội dung CK "email hui".
+   Dữ liệu trên máy chủ:
+     sohui/{uid}/doc/{mảnh}                     sổ của khách, chẻ mảnh { v, f, xoa, t, may, ban }
+     hui_link/{mã link} · /day/{dây} · /may/giu  link hụi viên (chỉ phần của người đó)
+     kho ảnh u/{uid}/hui/{dây}/{mã}.jpg          hình biên nhận khách kèm vào khoản tiền
+     hui_giu/{chủ}__{người}                      máy đang giữ link
+     hui_khui/{chủ}__{phiên} · /keu · /co        bỏ kín: số tiền chưa tới giờ mở thì Quản Trị cũng không đọc được
+   Bản này thêm 'hui' vào: tên app · danh sách app · ô giá · nhóm "App khác" · gói chưa đặt giá · mã gói trong nội dung CK · khám tổng quát ·
+   trạm phát hành · tin nhắn · công tắc khẩn cấp · kiểm soát từng app · máy đang dùng · nhật ký + ghi màn hình · hộp thư · xoá tài khoản ·
+   công tắc "Cho ghi Sổ Hụi" (billing/config.choHui).
+   Khối dưới: tab "Sổ hụi" trong hồ sơ (số tính bằng ĐÚNG bộ tính của app, chép nguyên văn) · "Dữ liệu app" · chuyển tài khoản / sao lưu / nạp file ·
+   dọn khách đã nghỉ + khôi phục · xoá dữ liệu khách xoá tài khoản (kể cả link) · trợ lý. Tiền tố q47. Móc bằng bọc hàm, không sửa dòng cũ. */
+const Q47 = (() => { const module = undefined;
+/* PHẦN TÍNH TIỀN VÀ LỊCH. Không đụng tới màn hình, để thử riêng được. */
+const HUI = (() => {
+  const F = Math.floor;
+
+  /* ---------- Lịch dương, lịch âm (giờ Việt Nam) ---------- */
+  function jd(d, m, y) {
+    const a = F((14 - m) / 12), yy = y + 4800 - a, mm = m + 12 * a - 3;
+    return d + F((153 * mm + 2) / 5) + 365 * yy + F(yy / 4) - F(yy / 100) + F(yy / 400) - 32045;
+  }
+  function tuJd(j) {
+    const a = j + 32044, b = F((4 * a + 3) / 146097), c = a - F((b * 146097) / 4);
+    const d = F((4 * c + 3) / 1461), e = c - F((1461 * d) / 4), m = F((5 * e + 2) / 153);
+    return { d: e - F((153 * m + 2) / 5) + 1, m: m + 3 - 12 * F(m / 10), y: b * 100 + d - 4800 + F(m / 10) };
+  }
+  const RAD = Math.PI / 180;
+  function trangMoi(k) {
+    const T = k / 1236.85, T2 = T * T, T3 = T2 * T;
+    let j = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3;
+    j += 0.00033 * Math.sin((166.56 + 132.87 * T - 0.009173 * T2) * RAD);
+    const M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3;
+    const Mp = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3;
+    const f = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;
+    let c = (0.1734 - 0.000393 * T) * Math.sin(M * RAD) + 0.0021 * Math.sin(2 * RAD * M);
+    c = c - 0.4068 * Math.sin(Mp * RAD) + 0.0161 * Math.sin(RAD * 2 * Mp) - 0.0004 * Math.sin(RAD * 3 * Mp);
+    c = c + 0.0104 * Math.sin(RAD * 2 * f) - 0.0051 * Math.sin(RAD * (M + Mp)) - 0.0074 * Math.sin(RAD * (M - Mp));
+    c = c + 0.0004 * Math.sin(RAD * (2 * f + M)) - 0.0004 * Math.sin(RAD * (2 * f - M)) - 0.0006 * Math.sin(RAD * (2 * f + Mp));
+    c = c + 0.001 * Math.sin(RAD * (2 * f - Mp)) + 0.0005 * Math.sin(RAD * (2 * Mp + M));
+    const dt = T < -11 ? 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3
+      : -0.000278 + 0.000265 * T + 0.000262 * T2;
+    return j + c - dt;
+  }
+  function kinhDo(j) {
+    const T = (j - 2451545.0) / 36525, T2 = T * T;
+    const M = 357.5291 + 35999.0503 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+    const L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+    let D = (1.9146 - 0.004817 * T - 0.000014 * T2) * Math.sin(RAD * M);
+    D += (0.019993 - 0.000101 * T) * Math.sin(RAD * 2 * M) + 0.00029 * Math.sin(RAD * 3 * M);
+    let L = (L0 + D) * RAD;
+    L -= Math.PI * 2 * F(L / (Math.PI * 2));
+    return L;
+  }
+  const TZ = 7;
+  const soc = k => F(trangMoi(k) + 0.5 + TZ / 24);              // ngày mùng một của tuần trăng k
+  const cung = j => F((kinhDo(j - 0.5 - TZ / 24) / Math.PI) * 6);
+  function thang11(y) {
+    const off = jd(31, 12, y) - 2415021, k = F(off / 29.530588853);
+    const nm = soc(k);
+    return cung(nm) >= 9 ? soc(k - 1) : nm;
+  }
+  function viTriNhuan(a11) {
+    const k = F((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+    let i = 1, cu = 0, a = cung(soc(k + i));
+    do { cu = a; i++; a = cung(soc(k + i)); } while (a !== cu && i < 14);
+    return i - 1;
+  }
+  function amLich(iso) {
+    const { d, m, y } = tach(iso), day = jd(d, m, y);
+    const k = F((day - 2415021.076998695) / 29.530588853);
+    let k1 = k + 1, dau = soc(k1);
+    if (dau > day) { k1 = k; dau = soc(k1); }
+    let a11 = thang11(y), b11 = a11, ly;
+    if (a11 >= dau) { ly = y; a11 = thang11(y - 1); } else { ly = y + 1; b11 = thang11(y + 1); }
+    const ld = day - dau + 1, diff = F((dau - a11) / 29);
+    let nhuan = false, lm = diff + 11;
+    if (b11 - a11 > 365) {
+      const v = viTriNhuan(a11);
+      if (diff >= v) { lm = diff + 10; if (diff === v) nhuan = true; }
+    }
+    if (lm > 12) lm -= 12;
+    if (lm >= 11 && diff < 4) ly -= 1;
+    return { d: ld, m: lm, y: ly, nhuan, k: k1 };
+  }
+  const p2 = x => String(x).padStart(2, '0');
+  function tach(iso) { const [y, m, d] = iso.split('-').map(Number); return { d, m, y }; }
+  const ghep = o => `${o.y}-${p2(o.m)}-${p2(o.d)}`;
+  const soNgay = iso => { const o = tach(iso); return jd(o.d, o.m, o.y); };
+  const cong = (iso, n) => ghep(tuJd(soNgay(iso) + n));
+  const cuoiThang = (m, y) => tuJd(jd(1, m === 12 ? 1 : m + 1, m === 12 ? y + 1 : y) - 1).d;
+  function thangDuong(m, y, them, d) {
+    const t = y * 12 + (m - 1) + them, yy = F(t / 12), mm = (t % 12) + 1;
+    return ghep({ y: yy, m: mm, d: Math.min(d, cuoiThang(mm, yy)) });
+  }
+  function thangAm(k, them, d) {
+    const a = soc(k + them), dai = soc(k + them + 1) - a;
+    return ghep(tuJd(a + Math.min(d, dai) - 1));
+  }
+  /* Ngày khui của kỳ thứ i (từ 1). Tháng nhuận âm lịch được tính là một kỳ. */
+  function ngayKy(d, i) {
+    const l = d.lich, t = i - 1;
+    if (l.kieu === 'ngay') return cong(d.ngayDau, t * l.moi);
+    const o = tach(d.ngayDau);
+    if (l.kieu === 'thang') {
+      if (l.am) { const a = amLich(d.ngayDau); return thangAm(a.k, t * l.moi, a.d); }
+      return thangDuong(o.m, o.y, t * l.moi, o.d);
+    }
+    /* nửa tháng một lần: hai ngày cách nhau 15 ngày trong tháng */
+    const a = l.am ? amLich(d.ngayDau) : null, g = l.am ? a.d : o.d;
+    const them = g <= 15 ? F(t / 2) : F((t + 1) / 2), ngay = t % 2 === 0 ? g : g <= 15 ? g + 15 : g - 15;
+    return l.am ? thangAm(a.k, them, ngay) : thangDuong(o.m, o.y, them, ngay);
+  }
+
+  /* ---------- Tiền hụi ---------- */
+  const conHieuLuc = a => (a || []).filter(x => !x.huy);
+  const tong = (a, f) => a.reduce((s, x) => s + f(x), 0);
+  const soChan = d => d.chan.length;
+  const daKhui = d => d.ky.length;
+  /* nhớ sẵn chân nào hốt kỳ nào, để dây cả ngàn chân vẫn chạy nhanh */
+  const nho = new WeakMap();
+  const kyHot = (d, so) => {
+    const a = d.ky, n = a.length; let m = nho.get(a);
+    if (!m || m.n !== n || m.cuoi !== a[n - 1]) { m = { n, cuoi: a[n - 1], h: new Map(a.map(k => [k.chan, k.so])) }; nho.set(a, m); }
+    return m.h.get(so) || 0;
+  };
+  const chuChan = (d, so, ky) => {
+    const c = d.chan[so - 1]; let id = null;
+    for (const x of c.chu) if (x.tuKy <= (ky || 1e9)) id = x.id;
+    return id;
+  };
+  const chanSong = d => d.chan.map(c => c.so).filter(so => !kyHot(d, so));
+  /* Tiền kêu thật sự áp dụng ở một kỳ */
+  function tienKeu(d, kySo, T) {
+    if (kySo === soChan(d) || d.loai === 'khong') return 0;   // kỳ chót không còn hụi sống nào khác
+    if (d.dauThao && kySo === 1) return 0;                    // chủ hụi hốt đầu, không chịu lời
+    return d.loai === 'deu' ? d.deu : T;
+  }
+  const tienCo = d => d.coKieu === 'nua' ? Math.round(d.P / 2) : d.coKieu === 'tien' ? d.co : 0;
+  const coKy = (d, kySo, chan) => chuChan(d, chan, kySo) === d.chu ? 0 : tienCo(d);
+  /* Một chân phải đóng bao nhiêu ở kỳ đã khui */
+  function phaiDong(d, k, so) {
+    if (so === k.chan) return 0;
+    const h = kyHot(d, so);
+    return h && h < k.so ? d.P : d.P - k.T;
+  }
+  function tienHot(d, kySo, T) {
+    const n = soChan(d);
+    return (kySo - 1) * d.P + (n - kySo) * (d.P - T);
+  }
+  const daDong = (k, so) => tong(conHieuLuc(k.gop[so]), x => x.tien);
+  const thieu = (d, k, so) => phaiDong(d, k, so) - daDong(k, so);
+  const phaiGiao = (d, k) => tienHot(d, k.so, k.T) - k.co;
+  const daGiao = k => tong(conHieuLuc(k.giao), x => x.tien);
+  const conGiao = (d, k) => phaiGiao(d, k) - daGiao(k);
+  const thieuKy = (d, k) => tong(d.chan, c => thieu(d, k, c.so));
+  const daThuKy = (d, k) => tong(d.chan, c => daDong(k, c.so));
+  const tienMat = d => tong(d.ky, k => daThuKy(d, k) - daGiao(k));
+  const tongCo = d => tong(d.ky, k => k.co);
+
+  /* Lời lỗ một chân. xong=true: con số đã chắc; xong=false: mới tính tới giờ */
+  function loiLo(d, so) {
+    const n = soChan(d), j = kyHot(d, so);
+    const duocBot = tong(d.ky.filter(k => k.chan !== so && (!j || k.so < j)), k => k.T);
+    if (!j) return { xong: false, duocBot, tra: 0, co: 0, loi: duocBot, ky: 0, T: 0, conKy: 0 };
+    const k = d.ky[j - 1], tra = (n - j) * k.T;
+    return { xong: true, duocBot, tra, co: k.co, loi: duocBot - tra - k.co, ky: j, T: k.T, conKy: n - j };
+  }
+  /* Tính thử: nếu hốt ở kỳ kySo với tiền kêu T */
+  function tinhThu(d, kySo, T, co) {
+    const n = soChan(d), hot = tienHot(d, kySo, T);
+    const truoc = tong(d.ky.filter(k => k.so < kySo), k => k.T);
+    return { hot, co, cam: hot - co, sau: (n - kySo) * d.P, conKy: n - kySo, loi: truoc - (n - kySo) * T - co, truoc };
+  }
+  /* Phần trăm một năm, theo cách tính ở Điều 21 Nghị định 19/2019 (một cách hiểu) */
+  const soNam = (d, kySo) => (soNgay(ngayKy(d, soChan(d))) - soNgay(ngayKy(d, kySo))) / 365;
+  const phanTramNam = (d, kySo, T) => { const y = soNam(d, kySo); return y > 0 ? (T / d.P / y) * 100 : 0; };
+  const keuToiDa = (d, kySo) => Math.min(d.P - 1, F(0.2 * d.P * soNam(d, kySo) + 1e-6));
+
+  /* Nếu dây ngưng ngay bây giờ: ai đưa ai bao nhiêu. Số dương = nhận về, số âm = phải đưa ra */
+  function ngung(d, cach) {
+    const n = soChan(d), K = daKhui(d), ra = [];
+    for (const { so } of d.chan) {
+      const j = kyHot(d, so), t = tong(d.ky, k => thieu(d, k, so)), da = tong(d.ky, k => daDong(k, so));
+      const nhanRoi = j ? daGiao(d.ky[j - 1]) : 0, chua = j ? conGiao(d, d.ky[j - 1]) : 0;
+      let v;
+      if (cach === 1) v = j ? -((n - K) * d.P) - t + chua : K * d.P - t;
+      else v = da - nhanRoi;
+      ra.push({ so, chet: !!j, thieu: t, da, nhanRoi, chua, v });
+    }
+    const chu = cach === 1 ? tong(d.ky, k => thieuKy(d, k) - conGiao(d, k)) : -tienMat(d);
+    return { dong: ra, chu, lech: tong(ra, x => x.v) + chu };
+  }
+  /* Cân sổ một kỳ: thu + chủ ứng = giao + cò + còn giữ */
+  function canSo(d, k) {
+    const thu = daThuKy(d, k), giao = daGiao(k), con = conGiao(d, k), t = thieuKy(d, k);
+    return { thu, thieu: t, vao: thu + t, giao, con, co: k.co, ra: giao + con + k.co, khop: thu + t === giao + con + k.co };
+  }
+  /* Mã đối chiếu: đổi người hốt hay tiền kêu của bất cứ kỳ nào trước đó là mã khác liền */
+  function ma(d, K) {
+    let s = [d.P, soChan(d), d.ngayDau].join('|');
+    for (const k of d.ky.slice(0, K)) s += `|${k.so}:${k.chan}:${k.T}`;
+    let a = 0x811c9dc5, b = 0x1b873593;
+    for (let i = 0; i < s.length; i++) {
+      a = Math.imul(a ^ s.charCodeAt(i), 0x01000193) >>> 0;
+      b = Math.imul((b << 5 | b >>> 27) ^ s.charCodeAt(i), 0x85ebca6b) >>> 0;
+    }
+    a ^= b >>> 15; a = Math.imul(a, 0xc2b2ae35) >>> 0; a ^= a >>> 13; a = Math.imul(a ^ b, 0x27d4eb2f) >>> 0; a ^= a >>> 16;
+    const t = String((a >>> 0) % 1000000).padStart(6, '0');
+    return t.slice(0, 3) + ' ' + t.slice(3);
+  }
+
+  /* ---------- Ghi vào sổ ---------- */
+  function loiKhui(d, kySo, chan, T) {
+    const n = soChan(d);
+    if (d.ngung) return 'Dây này đã ngưng.';
+    if (kySo !== daKhui(d) + 1 || kySo > n) return 'Kỳ này không khui được.';
+    if (!chan || kyHot(d, chan)) return 'Chân này đã hốt rồi.';
+    if (d.dauThao && kySo === 1 && chuChan(d, chan, 1) !== d.chu) return 'Kỳ đầu là của chủ hụi.';
+    if (!Number.isSafeInteger(T) || T < 0) return 'Tiền kêu chưa đúng.';
+    if (T >= d.P) return 'Tiền kêu phải nhỏ hơn tiền một phần hụi.';
+    if (d.loai === 'keu' && kySo < n && !(d.dauThao && kySo === 1)) {
+      if (d.san && T < d.san) return 'Tiền kêu thấp hơn mức thấp nhất của dây.';
+      if (d.tran && T > d.tran) return 'Tiền kêu cao hơn mức cao nhất của dây.';
+    }
+    const t = tienKeu(d, kySo, T);
+    if (tienHot(d, kySo, t) - coKy(d, kySo, chan) < 0) return 'Tiền cò lớn hơn tiền hốt.';
+    return '';
+  }
+  function khui(d, chan, T, ngay, keu) {
+    const so = daKhui(d) + 1, loi = loiKhui(d, so, chan, T);
+    if (loi) throw new Error(loi);
+    const k = { so, ngay, chan, T: tienKeu(d, so, T), co: coKy(d, so, chan), keu: keu || [], gop: {}, giao: [] };
+    d.ky.push(k);
+    return k;
+  }
+  function dong(d, k, so, tien, x) {
+    if (!Number.isSafeInteger(tien) || tien <= 0) throw new Error('Số tiền chưa đúng.');
+    if (tien > thieu(d, k, so)) throw new Error('Số này nhiều hơn số còn phải đóng.');
+    (k.gop[so] = k.gop[so] || []).push({ tien, ...x });
+  }
+  function giao(d, k, tien, x) {
+    if (!Number.isSafeInteger(tien) || tien <= 0) throw new Error('Số tiền chưa đúng.');
+    if (tien > conGiao(d, k)) throw new Error('Số này nhiều hơn số còn phải giao.');
+    k.giao.push({ tien, ...x });
+  }
+  /* Các khoản người đang hốt còn thiếu trong cùng dây, để trừ vào tiền giao */
+  function noCuaNguoi(d, id) {
+    const ra = [];
+    for (const k of d.ky) for (const c of d.chan) {
+      if (chuChan(d, c.so, k.so) !== id) continue;
+      const t = thieu(d, k, c.so);
+      if (t > 0) ra.push({ ky: k.so, so: c.so, tien: t });
+    }
+    return ra;
+  }
+
+  /* ---------- Đọc số thành chữ ---------- */
+  const CS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+  function doc3(x, day) {
+    const t = F(x / 100), c = F(x / 10) % 10, v = x % 10; let s = [];
+    if (t || day) s.push(CS[t], 'trăm');
+    if (c > 1) s.push(CS[c], 'mươi'); else if (c === 1) s.push('mười'); else if (v && (t || day)) s.push('lẻ');
+    if (v) s.push(v === 1 && c > 1 ? 'mốt' : v === 5 && c > 0 ? 'lăm' : v === 4 && c > 1 ? 'tư' : CS[v]);
+    return s.join(' ');
+  }
+  function docSo(x) {
+    if (x === 0) return 'không';
+    if (x < 0) return 'âm ' + docSo(-x);
+    if (x >= 1e9) { const r = x % 1e9; return docSo(F(x / 1e9)) + ' tỷ' + (r ? ' ' + docSau(r) : ''); }
+    return docSau(x, true);
+  }
+  function docSau(x, dau) {
+    const a = [F(x / 1e6), F(x / 1e3) % 1000, x % 1000], b = [' triệu', ' ngàn', '']; const s = []; let co = !dau;
+    a.forEach((g, i) => { if (g) { s.push(doc3(g, co) + b[i]); co = true; } });
+    return s.join(' ');
+  }
+
+  return { jd, tuJd, tach, ghep, soNgay, cong, amLich, ngayKy, conHieuLuc, tong, soChan, daKhui, kyHot, chuChan, chanSong, tienKeu,
+    tienCo, coKy, phaiDong, tienHot, daDong, thieu, phaiGiao, daGiao, conGiao, thieuKy, daThuKy, tienMat, tongCo, loiLo, tinhThu,
+    soNam, phanTramNam, keuToiDa, ngung, canSo, ma, loiKhui, khui, dong, giao, noCuaNguoi, docSo };
+})();
+if (typeof module !== 'undefined') module.exports = HUI;
+/* ---------- Đồng bộ: chẻ sổ ra từng mảnh nhỏ, máy nào đổi chỗ nào thì chỉ gửi đúng chỗ đó ---------- */
+const DB = (() => {
+  const AB = '0123456789abcdefghijklmnopqrstuvwxyz', NHOM = 50;
+  let cu = 0, dem = 0;
+  /* mã một dòng: có giờ ở đầu nên xếp theo mã là theo thứ tự ghi */
+  const maDong = () => { const t = Math.max(Date.now(), cu); dem = t === cu ? dem + 1 : 0; cu = t; return t.toString(36).padStart(9, '0') + dem.toString(36).padStart(3, '0') + Array.from(crypto.getRandomValues(new Uint8Array(4)), x => AB[x % 36]).join(''); };
+  const dung = m => typeof m === 'string' && /^[a-z0-9]{12,24}$/.test(m);
+  const danhMa = a => a.forEach(x => { if (!dung(x.m)) x.m = maDong(); });
+  const thang = m => { const t = new Date(parseInt(m.slice(0, 9), 36) || 0); return t.getUTCFullYear() * 100 + t.getUTCMonth() + 1; };
+  const doc = s => { try { return s === undefined ? undefined : JSON.parse(s); } catch { return undefined; } };
+  const nhom = id => /^[dkgl]_/.test(id) ? id.split('_')[1] : 'c';
+  const S = JSON.stringify;
+
+  function phangChung(So) {
+    const ra = {};
+    for (const p of Object.values(So.nguoi)) { const { link, ...x } = p; ra['n_' + p.id] = link ? { x: S(x), l: S(link) } : { x: S(x) }; }
+    for (const id in So.chuKy || {}) ra[id] = { x: So.chuKy[id] };
+    return ra;
+  }
+  function phangDay(d) {
+    const { id, chan, ky, nhatKy, ngung, lan, ...x } = d, ra = {}, D = ra['d_' + id] = { x: S({ id, ...x }) };
+    if (ngung) D.ngung = S(ngung);
+    for (const k in lan || {}) D['u' + k] = S(lan[k]);
+    chan.forEach(c => D['c' + c.so] = S(c.chu));
+    for (const k of ky) {
+      const t = `${id}_${k.so}_${lan?.[k.so] || 0}`, K = ra['k_' + t] = { x: S({ so: k.so, ngay: k.ngay, chan: k.chan, T: k.T, co: k.co, keu: k.keu || [] }) };
+      danhMa(k.giao); k.giao.forEach(e => K['t' + e.m] = S(e));
+      for (const so in k.gop) { const a = k.gop[so]; danhMa(a); if (a.length) { const g = `g_${t}_${Math.floor((so - 1) / NHOM)}`; a.forEach(e => (ra[g] = ra[g] || {})[so + '_' + e.m] = S(e)); } }
+    }
+    danhMa(nhatKy); nhatKy.forEach(e => { const l = `l_${id}_${thang(e.m)}`; (ra[l] = ra[l] || {})[e.m] = S(e); });
+    return ra;
+  }
+  /* mảnh: { idDoc: { f:{khóa:chữ}, xoa } } */
+  function dungChung(ds) {
+    const nguoi = {}, chuKy = {};
+    for (const id of Object.keys(ds).sort()) {
+      const q = ds[id]; if (q.xoa || !q.f.x) continue;
+      if (id.startsWith('n_')) { const x = doc(q.f.x), l = doc(q.f.l); if (x && x.id === id.slice(2) && typeof x.ten === 'string') nguoi[x.id] = l ? { ...x, link: l } : x; }
+      else if (id.startsWith('y_')) chuKy[id] = q.f.x;
+    }
+    return { nguoi, chuKy };
+  }
+  function dungDay(id, ds) {
+    const g = ds['d_' + id], x = g && !g.xoa ? doc(g.f.x) : null; if (!x || x.id !== id) return null;
+    const d = { ...x, chan: [], ky: [], nhatKy: [], ngung: doc(g.f.ngung) || null };
+    for (const k in g.f) if (/^u\d+$/.test(k)) (d.lan = d.lan || {})[k.slice(1)] = doc(g.f[k]) || 0;
+    for (let i = 1; g.f['c' + i]; i++) d.chan.push({ so: i, chu: doc(g.f['c' + i]) });
+    for (let i = 1; i <= d.chan.length; i++) {
+      const t = `${id}_${i}_${d.lan?.[i] || 0}`, q = ds['k_' + t], kx = q && !q.xoa ? doc(q.f.x) : null; if (!kx) break;
+      const k = { ...kx, gop: {}, giao: Object.keys(q.f).filter(z => z[0] === 't').sort().map(z => doc(q.f[z])).filter(Boolean) };
+      for (let n = 0; n * NHOM < d.chan.length; n++) { const b = ds[`g_${t}_${n}`]; if (!b || b.xoa) continue; for (const z of Object.keys(b.f).map(z => z.split('_')).sort((a, c) => a[1] < c[1] ? -1 : 1)) { const e = doc(b.f[z.join('_')]); if (e) (k.gop[z[0]] = k.gop[z[0]] || []).push(e); } }
+      d.ky.push(k);
+    }
+    const n = [], L = `l_${id}_`; for (const z in ds) if (z.startsWith(L) && !ds[z].xoa) for (const m in ds[z].f) { const e = doc(ds[z].f[m]); if (e) n.push(e); }
+    d.nhatKy = n.sort((a, b) => a.m < b.m ? -1 : 1);
+    return d;
+  }
+  /* chỗ khác nhau giữa hai lần chẻ */
+  function lech(a, b) {
+    const ra = {};
+    for (const id in b) {
+      if (!a[id]) { ra[id] = { moi: true, f: { ...b[id] } }; continue; }
+      const f = {}; for (const k in b[id]) if (b[id][k] !== a[id][k]) f[k] = b[id][k]; for (const k in a[id]) if (!(k in b[id])) f[k] = null;
+      if (Object.keys(f).length) ra[id] = { f };
+    }
+    for (const id in a) if (!b[id]) ra[id] = { xoa: true, f: {} };
+    return ra;
+  }
+  /* gộp chỗ đổi mới vào chỗ đổi còn chờ gửi */
+  function gop(cu, x) {
+    if (x.xoa || !cu) return x;
+    if (cu.xoa) return { moi: true, thay: true, f: { ...x.f } };
+    return { ...cu, f: { ...cu.f, ...x.f } };
+  }
+  /* đè chỗ đổi lên mảnh đang có */
+  function de(q, x) {
+    if (x.xoa) return { f: {}, xoa: true };
+    const f = x.thay ? {} : { ...(q ? q.f : {}) }; for (const k in x.f) if (x.f[k] === null) delete f[k]; else f[k] = x.f[k];
+    return { f, xoa: x.moi ? false : !!(q && q.xoa) };
+  }
+  /* mảnh mồ côi: dây hay kỳ đã xóa mà mảnh con còn sót */
+  function rac(ds) {
+    const ra = [];
+    for (const id in ds) { if (ds[id].xoa) continue; const p = id.split('_'), D = ds['d_' + p[1]];
+      if ('kgl'.includes(p[0]) && D && D.xoa) ra.push(id); else if (p[0] === 'g') { const K = ds[`k_${p[1]}_${p[2]}_${p[3]}`]; if (K && K.xoa) ra.push(id); } }
+    return ra;
+  }
+  /* khui một kỳ mới thì mọi kỳ cũ còn sót từ số đó trở lên (máy khác ghi, mà kỳ trước nó đã bị gạch) phải bỏ */
+  function kySot(ds, id, moi, l) {
+    const so = Math.min(...Object.keys(l).filter(z => l[z].moi && z.startsWith('k_' + id + '_')).map(z => +z.split('_')[2])); if (!isFinite(so)) return [];
+    return Object.keys(ds).filter(z => (z.startsWith('k_' + id + '_') || z.startsWith('g_' + id + '_')) && !ds[z].xoa && !moi[z] && +z.split('_')[2] >= so);
+  }
+  /* đưa sổ b vào sổ a: người trùng tên là một người */
+  function gopSo(a, b) {
+    const doi = {}, nho = t => t.trim().toLowerCase(), ten = new Map(Object.values(a.nguoi).map(p => [nho(p.ten), p.id]));
+    for (const p of Object.values(b.nguoi)) {
+      if (p.id === b.toi) { doi[p.id] = a.toi; const q = a.nguoi[a.toi]; for (const k of ['sdt', 'cccd', 'sinh', 'o']) if (!q[k] && p[k]) q[k] = p[k]; if (q.ten === 'Tôi') q.ten = p.ten; continue; }
+      const c = ten.get(nho(p.ten)); if (c && c !== a.toi) { doi[p.id] = c; const q = a.nguoi[c]; for (const k of ['sdt', 'cccd', 'sinh', 'o']) if (!q[k] && p[k]) q[k] = p[k]; } else { doi[p.id] = p.id; const { link, ...x } = p; a.nguoi[p.id] = x; }
+    }
+    const co = new Set(a.day.map(d => d.id)), v = id => id === null ? null : doi[id] ?? null;
+    for (const d0 of b.day) { if (co.has(d0.id)) continue; const d = JSON.parse(S(d0)); d.chu = v(d.chu); d.chan.forEach(c => c.chu.forEach(o => o.id = v(o.id))); d.ky.forEach(k => (k.keu || []).forEach(o => o.id = v(o.id))); a.day.push(d); }
+    return a;
+  }
+  return { maDong, nhom, phangChung, phangDay, dungChung, dungDay, lech, gop, de, rac, kySot, gopSo, NHOM };
+})();
+if (typeof module !== 'undefined') module.exports = DB;
+return { H: HUI, DB }; })();
+const Q47_ID = /^[ndkgly]_[A-Za-z0-9_]{1,140}$/;
+try{
+  if(!Q9_TIEN_TO.some(x => x[1] === "hui")) Q9_TIEN_TO.push(["Sổ Hụi", "hui"]);
+  if(!Q10_APPS.includes("hui")) Q10_APPS.push("hui");
+  Q10_BAN_DAU.hui = "2026-12-31-HUI2"; Q10_DUOI.hui = /HUI\d+$/; Q12_APP.hui = "Sổ Hụi"; Q23_TEN_KHO.doc = "Sổ hụi";
+}catch(e){ console.warn("[5.6.66] thêm Sổ Hụi:", e); }
+try{
+  const _q47Apps = q23Apps;
+  q23Apps = function(uid){ const ds = _q47Apps.apply(this, arguments); try{ ds.push({ a:"hui", ten:"Sổ Hụi", kho: [{ k:"doc", ten:"Sổ hụi (từng mảnh)", p: ["sohui", uid, "doc"] }] }); }catch(e){} return ds; };
+}catch(e){ console.warn("[5.6.66] dữ liệu app:", e); }
+
+/* ─────────── Đọc và dựng lại sổ ─────────── */
+async function q47Doc(uid, noi){
+  try{ const s = await getDocs(collection(fdb, "sohui", uid, "doc")); return s.docs.map(d => ({ id: d.id, d: d.data() || {} })); }
+  catch(e){ if(!q20Cam(e)) throw e; noi && noi("  ⚠️ Sổ Hụi: máy chủ từ chối quyền đọc — coi như trống (chưa dán Rules QT62?)"); return []; }
+}
+const q47Song = ds => (ds || []).filter(r => r && r.d && r.d.xoa !== true);
+function q47Dung(ds){
+  const { H, DB } = Q47, nhom = {}; let hong = 0;
+  for(const r of ds || []){ if(!r.d || !r.d.f || typeof r.d.f !== "object"){ hong++; continue; } const g = DB.nhom(r.id); (nhom[g] = nhom[g] || {})[r.id] = { f: r.d.f, xoa: r.d.xoa === true }; }
+  const c = DB.dungChung(nhom.c || {}), day = [];
+  for(const g in nhom){ if(g === "c") continue;
+    let d = null, loi = ""; try{ d = DB.dungDay(g, nhom[g]); }catch(e){ loi = "không đọc được"; }
+    if(!d){ if(loi) day.push({ id: g, ten: g, loi: [loi] }); continue; }
+    const x = { id: g, ten: String(d.ten || g), P: num(d.P), chan: d.chan.length, khui: 0, ngung: !!d.ngung, thu: 0, giao: 0, co: 0, ky: [], loi: [] };
+    try{
+      const goc = d.ky; d.ky = []; const ng = d.ngung; d.ngung = null;
+      for(const k of goc){ let m; try{ m = H.khui(d, k.chan, k.T, k.ngay, k.keu); }catch(e){ x.loi.push(`Kỳ ${k.so} ghi không khớp, app khách chỉ tính tới kỳ ${d.ky.length}`); break; }
+        m.gop = k.gop; m.giao = k.giao; if(m.co !== k.co) x.loi.push(`Kỳ ${k.so}: tiền cò trong sổ khác cách tính`); }
+      d.ngung = ng; x.khui = d.ky.length;
+      for(const k of d.ky){ const b = H.canSo(d, k), t = H.tong(d.chan, q => Math.max(0, H.thieu(d, k, q.so))), con = Math.max(0, H.conGiao(d, k));
+        x.thu += t; x.giao += con; x.co += k.co; if(!b.khop) x.loi.push(`Kỳ ${k.so}: cân sổ lệch`);
+        const du = d.chan.filter(q => H.thieu(d, k, q.so) < 0).length + (H.conGiao(d, k) < 0 ? 1 : 0); if(du) x.loi.push(`Kỳ ${k.so}: ${du} chỗ ghi dư, có thể hai máy ghi trùng`);
+        const ai = H.chuChan(d, k.chan, k.so); x.ky.push({ so: k.so, ngay: k.ngay, ai: ((ai && c.nguoi[ai]) || {}).ten || "Chân " + k.chan, T: k.T, hot: H.phaiGiao(d, k), t, con }); }
+      const toi = c.nguoi[d.chu]; x.chu = toi ? toi.ten : ""; x.tiep = !d.ngung && x.khui < x.chan ? H.ngayKy(d, x.khui + 1) : ""; x.ma = x.khui ? H.ma(d, x.khui) : ""; x.kin = Object.keys(d.kin || {}).length;
+    }catch(e){ x.loi.push("không tính được: " + (e.message || e)); }
+    day.push(x);
+  }
+  day.sort((a, b) => a.id < b.id ? -1 : 1);
+  return { day, nguoi: Object.values(c.nguoi), ky: Object.keys(c.chuKy).length, hong, manh: (ds || []).length, song: q47Song(ds).length };
+}
+async function q47Nap(t){
+  const S = t.S, q = S.q47 || (S.q47 = {}), uid = S.uid; q.dang = true; q.loi = ""; q47Ve(t);
+  try{
+    const gc = [], ds = await q47Doc(uid, m => gc.push(m.replace(/^\s*⚠️\s*/, "")));
+    let link = 0; try{ link = (await getDocs(query(collection(fdb, "hui_link"), where("chu", "==", uid)))).size; }catch(e){ if(!q20Cam(e)) throw e; }
+    if(S.uid !== uid) return; q.so = q47Dung(ds); q.link = link; q.gc = gc; q.luc = Date.now();
+  }catch(e){ q.loi = maLoi(e); }
+  finally{ q.dang = false; q47Ve(t); }
+}
+function q47Html(S){
+  const q = S.q47 || {}, so = q.so;
+  if(q.dang && !so) return `<p class="nho">Đang đọc sổ hụi…</p>`;
+  if(q.loi) return `<div class="bao xau">${esc(q.loi)}</div><button class="nut" data-act="q47-lai">Đọc lại</button>`;
+  if(!so) return "";
+  const sua = so.day.filter(d => d.loi.length), ngayD = s => s ? s.split("-").reverse().join("/") : "";
+  let h = (q.gc || []).map(x => `<div class="bao canh">${esc(x)}</div>`).join("")
+    + `<div class="nhom"><div class="kv"><span>Dây hụi</span><span>${so.day.length}</span></div><div class="kv"><span>Người chơi</span><span>${so.nguoi.length}</span></div><div class="kv"><span>Còn phải thu</span><span>${tienD(so.day.reduce((s, d) => s + (d.thu || 0), 0))}</span></div><div class="kv"><span>Còn phải giao</span><span>${tienD(so.day.reduce((s, d) => s + (d.giao || 0), 0))}</span></div><div class="kv"><span>Link hụi viên đang mở</span><span>${num(q.link)}</span></div><div class="kv"><span>Chữ ký qua link</span><span>${so.ky}</span></div><div class="kv"><span>Mảnh trên máy chủ</span><span>${so.manh}${so.hong ? ` · ${so.hong} hỏng` : ""}</span></div></div>`;
+  if(sua.length) h += mucHtml("Cần xem", sua.length) + `<div class="nhom">${sua.map(d => dongHtml({ ic:"canh", lop:"dong-c", t: esc(d.ten), d: esc(d.loi.slice(0, 5).join(" · ")) })).join("")}</div>`;
+  h += mucHtml("Từng dây", so.day.length) + `<div class="nhom">${so.day.map(d => { const mo = q.mo === d.id;
+    return dongHtml({ the:"button", act:"q47-day", data:`data-id="${esc(d.id)}"`, t: esc(d.ten) + (d.ngung ? " " + chip("đã ngưng", "canh") : ""), d: esc(`${tienD(d.P)} một phần · ${d.chan} chân · khui ${d.khui}/${d.chan}${d.tiep ? " · kỳ tới " + ngayD(d.tiep) : ""}${d.thu ? " · còn thu " + tienD(d.thu) : ""}${d.giao ? " · còn giao " + tienD(d.giao) : ""}${d.ma ? " · mã " + d.ma : ""}`), mui: true })
+      + (mo ? (d.ky || []).map(k => `<div class="kv"><span>Kỳ ${k.so} · ${esc(ngayD(k.ngay))} · ${esc(k.ai)}</span><span>${k.T ? "kêu " + tienD(k.T) + " · " : ""}hốt ${tienD(k.hot)}${k.t ? " · thiếu " + tienD(k.t) : ""}${k.con ? " · chưa giao " + tienD(k.con) : ""}</span></div>`).join("") : ""); }).join("") || trong("Khách chưa ghi dây hụi nào", "")}</div>`
+    + `<p class="nho">Chỉ xem. Số ở đây tính bằng đúng bộ tính trong app nên giống số khách thấy. Số tiền đang bỏ kín thì tới giờ mở mới đọc được, bạn cũng không xem trước được.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="nut" data-act="q47-lai">Đọc lại</button><button class="nut" data-act="q47-luu">Tải sổ này về máy</button>${q.link ? `<button class="nut nguy" data-act="q47-tatlink">Tắt hết ${num(q.link)} link hụi viên</button>` : ""}</div>`;
+  return h;
+}
+function q47Ve(t){ try{ if(!TAM.includes(t) || !t.S || t.S.tab !== "hui") return; const th = $("#hoThan", t.than); if(th) th.innerHTML = q47Html(t.S); }catch(e){ console.warn("q47 vẽ:", e); } }
+function q47ThemTab(t){
+  try{
+    const bar = $(".tab-tam", t.than); if(!bar || bar.querySelector('[data-t="hui"]')) return; const on = t.S.tab === "hui";
+    if(on) bar.querySelectorAll("button.on").forEach(b => b.classList.remove("on"));
+    const b = document.createElement("button"); b.dataset.act = "ho-tab"; b.dataset.t = "hui"; b.textContent = "Sổ hụi"; if(on) b.className = "on";
+    const sau = bar.querySelector('[data-t="trai"]') || bar.querySelector('[data-t="dl"]'); if(sau && sau.nextSibling) bar.insertBefore(b, sau.nextSibling); else bar.appendChild(b);
+  }catch(e){}
+}
+try{
+  const _q47Ve = veHoSo;
+  veHoSo = function(t){
+    const S = t && t.S;
+    if(!S || S.tab !== "hui"){ const r = _q47Ve.apply(this, arguments); q47ThemTab(t); return r; }
+    let r; S.tab = "gp"; try{ r = _q47Ve.apply(this, arguments); } finally { S.tab = "hui"; }
+    try{ const bar = $(".tab-tam", t.than); if(bar) bar.querySelectorAll("button.on").forEach(b => b.classList.remove("on")); }catch(e){}
+    q47ThemTab(t);
+    if(!S.q47 || (!S.q47.so && !S.q47.dang && !S.q47.loi)) q47Nap(t); else q47Ve(t);
+    return r;
+  };
+}catch(e){ console.warn("q47 móc hồ sơ:", e); }
+/* Xoá mọi link hụi viên của một tài khoản (đầu link, phần xem, máy giữ, phiên bỏ kín). Sổ không đụng. */
+async function q47XoaLink(uid, kinLuon){
+  let n = 0;
+  try{
+    const s = dnThat(await getDocs(query(collection(fdb, "hui_link"), where("chu", "==", uid))));
+    for(const d of s.docs){ n += await dnQuet(collection(fdb, "hui_link", d.id, "day")); try{ await deleteDoc(doc(fdb, "hui_link", d.id, "may", "giu")); }catch(e){ if(!q20Cam(e)) throw e; } await deleteDoc(d.ref); n++; }
+    n += await dnQuet(query(collection(fdb, "hui_giu"), where("chu", "==", uid)));
+    if(kinLuon){ const k = dnThat(await getDocs(query(collection(fdb, "hui_khui"), where("chu", "==", uid))));
+      for(const d of k.docs){ const c = dnThat(await getDocs(collection(fdb, "hui_khui", d.id, "co")));
+        for(const x of c.docs){ await deleteDoc(doc(fdb, "hui_khui", d.id, "keu", x.id)); await deleteDoc(x.ref); n++; } await deleteDoc(d.ref); n++; } }
+  }catch(e){ if(!q20Cam(e)) throw e; }
+  return n;
+}
+/* hình biên nhận ở kho ảnh u/{uid}/hui/{dây}/ */
+async function q47XoaHinh(uid, log){
+  const { m, s } = await dnKho(); let ds = [];
+  try{ const r = await m.listAll(m.ref(s, `u/${uid}/hui`)); ds = r.items.slice(); for(const p of r.prefixes) ds = ds.concat((await m.listAll(p)).items); }
+  catch(e){ if(e && e.code === "storage/unauthorized") return 0; throw e; }
+  let n = 0; for(const f of ds){ try{ await m.deleteObject(f); n++; }catch(e){ if(!(e && e.code === "storage/object-not-found")) throw e; } }
+  if(n && log) log(`  · Đã xoá ${n} hình biên nhận Sổ Hụi`); return n;
+}
+Object.assign(TEN_VIEC, { hui_tat_link:"Tắt hết link hụi viên (Sổ Hụi)" });
+Object.assign(ACT, {
+  "q47-lai": b => { const t = tamCua(b); if(t && t.S) q47Nap(t); },
+  "q47-day": b => { const t = tamCua(b), q = t && t.S && t.S.q47; if(!q) return; q.mo = q.mo === b.dataset.id ? "" : b.dataset.id; q47Ve(t); },
+  "q47-luu": async b => { const t = tamCua(b), uid = t.S.uid; await chay(b, async () => { const ds = await q47Doc(uid); taiFile({ app:"so-hui", ban: CFG.ver, uid, email: emailCua(uid) || "", luc: new Date().toISOString(), doc: ds.map(r => ({ id: r.id, d: q9Tron(r.d) })) }, "so-hui-" + String(emailCua(uid) || uid).replace(/[^a-zA-Z0-9._-]/g, "_") + "-" + hnay() + ".json"); }, "Đang tải…"); },
+  "q47-tatlink": async b => { const t = tamCua(b), uid = t.S.uid;
+    if(!(await hoi({ tieuDe:"Tắt hết link hụi viên", nguy:true, nutOk:"Tắt hết", noiDung:`${emailCua(uid) || uid}\n\nMọi link đã gửi cho hụi viên sẽ không mở được nữa. Sổ và chữ ký vẫn còn. Chủ hụi muốn gửi lại thì bấm Tắt link rồi Gửi link trong app.` }))) return;
+    await chay(b, async () => { const n = await q47XoaLink(uid, false); await ghiChung("hui_tat_link", { ghi: `${emailCua(uid) || uid} · ${n} bản ghi` }, uid, "hui"); bao("Đã tắt hết link hụi viên"); await q47Nap(t); }, "Đang tắt…"); }
+});
+
+/* ─────────── Ghi sổ vào một tài khoản (Chuyển, Nạp file, Khôi phục) ───────────
+   Bỏ mã link cũ trong sổ: link gắn với tài khoản cũ, để lại thì app khách gửi link lên bị từ chối. Chủ hụi bấm Gửi link là có link mới. */
+async function q47Ghi(uid, ds){
+  const lo = q20Lo(); let n = 0;
+  for(const r of ds || []){
+    if(!r || typeof r.id !== "string" || !Q47_ID.test(r.id) || !r.d || !r.d.f || typeof r.d.f !== "object" || Array.isArray(r.d.f)) continue;
+    const f = {}; for(const k in r.d.f) if(typeof r.d.f[k] === "string" && !(k === "l" && r.id[0] === "n")) f[k] = r.d.f[k];
+    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.66" };
+    await lo.set(doc(fdb, "sohui", uid, "doc", r.id), Object.assign({}, d, { t: serverTimestamp() }), null, d); n++;
+  }
+  await lo.day(); return n;
+}
+const q47CoSo = ds => q47Song(ds).some(r => r.id !== "n_toi");
+try{
+  const _q47Lay = cdlLayKho, _q47Dem = cdlDem, _q47Ghi = cdlGhiKho, _q47Json = cdlRaJson, _q47Nap = cdlNapKho, _q47MoNap = moNapFile;
+  cdlLayKho = async function(uid, log){
+    const noi = m => { try{ log && log(m); }catch(e){} }, kho = await _q47Lay(uid, log), ds = await q47Doc(uid, noi);
+    if(ds.length){ kho.q47 = ds; noi(`  ✓ Sổ Hụi: ${q47Song(ds).filter(r => r.id[0] === "d").length} dây · ${q47Song(ds).length} mảnh`); } return kho;
+  };
+  cdlDem = function(kho){ const r = _q47Dem(kho); try{ const n = ((kho && kho.q47) || []).length; if(n){ r.nApp = (r.nApp || 0) + n; r.tong += n; } }catch(e){} return r; };
+  cdlGhiKho = async function(uidM, kho, log){
+    const noi = m => { try{ log && log(m); }catch(e){} }, g = kho && kho.q47;
+    if(g && g.length && q47CoSo(await q47Doc(uidM, noi)) && !(await hoi({ tieuDe:"Tài khoản mới đã có Sổ Hụi", noiDung:"Tài khoản MỚI đang có dây hụi hoặc người chơi trong Sổ Hụi.\n\nChép vào sẽ TRỘN: dây trùng mã thì lấy bản của tài khoản cũ, khác mã thì cộng thêm.\n\nHuỷ thì chưa ghi gì, chưa chuyển giấy phép.", nutOk:"Vẫn chép", nguy:true })))
+      throw new Error("Đã huỷ — tài khoản mới đang có dữ liệu Sổ Hụi. Chưa ghi gì, chưa chuyển giấy phép.");
+    const dem = await _q47Ghi(uidM, kho, log); if(!g || !g.length) return dem;
+    noi("• Ghi Sổ Hụi…"); const n = await q47Ghi(uidM, g); noi(`  ✓ Xong ${n} mảnh Sổ Hụi (link hụi viên cũ không chuyển, chủ hụi bấm Gửi link lại)`); return dem + n;
+  };
+  cdlRaJson = function(uid, email, kho){
+    const out = _q47Json(uid, email, kho);
+    try{ const g = kho && kho.q47; if(g && g.length){ if(!out.apps || typeof out.apps !== "object") out.apps = { v:1, users:{}, ganoi:null }; out.apps.hui = { doc: g.map(r => ({ id: r.id, d: q9Tron(r.d) })) }; } }catch(e){}
+    return out;
+  };
+  cdlNapKho = async function(uid, obj, log){
+    const n = await _q47Nap(uid, obj, log), A = obj && obj.apps, T = A && A.v === 1 && A.hui && Array.isArray(A.hui.doc) ? A.hui.doc : null; if(!T) return n;
+    const noi = m => { try{ log && log(m); }catch(e){} }; noi("• Nạp Sổ Hụi…"); const k = await q47Ghi(uid, T); noi(`  ✓ ${k} mảnh Sổ Hụi`); return n + k;
+  };
+  moNapFile = async function(uid, obj, tenF){
+    const kq = await _q47MoNap(uid, obj, tenF);
+    try{ const A = obj && obj.apps, T = A && A.v === 1 && A.hui && Array.isArray(A.hui.doc) ? A.hui.doc : null;
+      if(T && T.length){ const t = TAM[TAM.length - 1], the = t && t.S && t.S.obj === obj ? t.than.querySelector(".the") : null;
+        if(the){ const el = document.createElement("div"); el.className = "kv"; el.innerHTML = `<span>Sổ Hụi</span><span>${esc(`${q47Song(T).filter(r => String(r.id)[0] === "d").length} dây · ${T.length} mảnh`)}</span>`; the.appendChild(el); } } }catch(e){}
+    return kq;
+  };
+}catch(e){ console.warn("[5.6.66] móc chuyển Sổ Hụi:", e); }
+
+/* ─────────── Dọn khách đã nghỉ, khôi phục, xoá tài khoản ─────────── */
+try{
+  Q35.hui = { ten:"Sổ Hụi", lic:["hui"], users: [], goc: [["sohui","doc"]] };
+  if(!Q35_NHOM.includes("hui")) Q35_NHOM.push("hui");
+  const _q47Xoa = q35Xoa, _q47Nap35 = q35Nap;
+  q35Xoa = async function(uid, nhom, log){ if(nhom !== "hui") return _q47Xoa.apply(this, arguments); const lk = await q47XoaLink(uid, true), r = await _q47Xoa.apply(this, arguments); r.dem += await q47XoaHinh(uid, log); if(lk) log(`  · Đã xoá ${lk} bản ghi link hụi viên và bỏ kín`); return { dem: r.dem, lk: r.lk + lk }; };
+  q35Nap = async function(x, nhom, log){
+    if(nhom !== "hui") return _q47Nap35.apply(this, arguments);
+    const T = (x.kho && x.kho["sohui/doc"]) || [], dem = await q47Ghi(x.uid, T), bo = T.length - dem;
+    await setDoc(doc(fdb, "accounts", x.uid), { donApp: { hui: { napLai: new Date() } } }, { merge: true });
+    await ghiTK(x.uid, "nap_app_nghi", { ghi: `Sổ Hụi · ${dem} bản ghi` }); await ghiChung("nap_app_nghi", { ghi: `${x.email || x.uid} · Sổ Hụi · ${dem} bản ghi` }, x.uid);
+    log && log(`✓ Đã nạp lại ${dem} bản ghi${bo ? ` · bỏ ${bo} dòng lạ` : ""}`); return { dem, bo };
+  };
+}catch(e){ console.warn("[5.6.66] móc dọn khách nghỉ:", e); }
+
+/* ─────────── Trợ lý giám đốc ─────────── */
+function q47TraLoi(goc){
+  const L = LIC.filter(l => l.app === "hui"), cho = REQ.filter(r => r._app === "hui" && rCho(r)).length, gia = giaApp("hui");
+  return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"📕 Mở Sổ Hụi", data:'data-ma="hui"' }, { act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }],
+    t: `Sổ Hụi (bản 5.6.66): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
+    + "• App ở địa chỉ /so-hui/. Chủ hụi đăng nhập, dùng thử rồi mua gói như Sổ Nợ. Nội dung chuyển khoản là email + “hui”.\n"
+    + "• Đặt giá: Cài đặt → Bảng giá → ô Sổ Hụi. Giá riêng từng khách đặt trong hồ sơ khách.\n"
+    + "• Duyệt đơn, cộng ngày, khoá, nhắn tin, chặn máy, giới hạn số máy, ghi màn hình, mã giảm giá, giới thiệu kiếm tiền, hộp thư: làm y như app khác.\n"
+    + "• Hồ sơ khách có tab “Sổ hụi”: từng dây, từng kỳ, còn thu, còn giao, chỗ ghi trùng, số link đang mở. Có nút tải sổ về và tắt hết link. Hình biên nhận nằm ở kho ảnh, dọn khách nghỉ hay xoá tài khoản thì xoá theo.\n"
+    + "• Hụi viên mở link xem phần của mình, đọc giấy thỏa thuận, ký đóng tiền, ký nhận tiền. Link không hiện số điện thoại, căn cước, tiền thiếu của người khác.\n"
+    + "• Bỏ kín: mỗi hụi viên tự gõ tiền kêu trên link, tới giờ mới mở. Trước giờ mở thì chủ hụi và Quản Trị đều không đọc được.\n"
+    + "• Có người bơm rác: Cài đặt → tắt “Cho ghi Sổ Hụi”. Bảo trì cả app: Công tắc các app → Sổ Hụi.\n"
+    + "• Khách hết hạn vẫn xem được sổ, không ghi thêm được. Hết hạn quá 180 ngày thì có trong Dọn shop đã nghỉ.\n"
+    + "• Máy chủ phải dán bộ luật Firestore QT62 thì app mới chạy." };
+}
+try{
+  const _q47Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{ const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, "")) && /\b(5\.6\.66|so hui|app hui|hui vien|chu hui|day hui|bo kin|qt62)\b/.test(n)) return q47TraLoi(goc); }
+    catch(e){ console.warn("[5.6.66] trợ lý:", e); }
+    return _q47Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.66] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Sổ Hụi là app gì?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.66] q47 Sổ Hụi ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
