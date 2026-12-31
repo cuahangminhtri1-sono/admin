@@ -478,7 +478,7 @@ const CFG = {
          /* [5.6.66] Sổ Hụi (kho so-hui): app khách CHỈ đọc priceHui (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          hui:["priceHui","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.67"
+  ver:"5.6.68"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -17006,13 +17006,13 @@ try{
 function q47TraLoi(goc){
   const L = LIC.filter(l => l.app === "hui"), cho = REQ.filter(r => r._app === "hui" && rCho(r)).length, gia = giaApp("hui");
   return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"📕 Mở Sổ Hụi", data:'data-ma="hui"' }, { act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }],
-    t: `Sổ Hụi (bản 5.6.67): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
+    t: `Sổ Hụi (bản 5.6.68): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
     + "• App ở địa chỉ /so-hui/. Chủ hụi đăng nhập, dùng thử rồi mua gói như Sổ Nợ. Nội dung chuyển khoản là email + “hui”.\n"
     + "• Đặt giá: Cài đặt → Bảng giá → ô Sổ Hụi. Giá riêng từng khách đặt trong hồ sơ khách.\n"
     + "• Duyệt đơn, cộng ngày, khoá, nhắn tin, chặn máy, giới hạn số máy, ghi màn hình, mã giảm giá, giới thiệu kiếm tiền, hộp thư: làm y như app khác.\n"
     + "• Hồ sơ khách có tab “Sổ hụi”: từng dây, từng kỳ, còn thu, còn giao, chỗ ghi trùng, số link đang mở. Có nút tải sổ về và tắt hết link. Hình biên nhận nằm ở kho ảnh, dọn khách nghỉ hay xoá tài khoản thì xoá theo.\n"
     + "• Hụi viên mở link xem phần của mình, đọc giấy thỏa thuận, tự điền căn cước, ngày sinh, chỗ ở (khóa lại, chỉ sổ của chủ hụi mở được), ký thỏa thuận, ký đóng tiền, ký nhận tiền. Link không hiện số điện thoại, căn cước, tiền thiếu của người khác.\n"
-    + "• Giấy thỏa thuận (từ bản HUI4): mở dây → Giấy tờ → Giấy thỏa thuận dây hụi → Điền thông tin vào giấy, rồi Ký tên trên giấy. Chủ hụi, người chơi, người làm chứng ký ngay trên máy chủ hụi, ai ở xa thì gửi link.\n"
+    + "• Giấy thỏa thuận (từ bản HUI4): mở dây → Giấy tờ → Giấy thỏa thuận dây hụi → Điền thông tin vào giấy, rồi Ký tên trên giấy. Từ bản HUI6 giấy tự ghi sẵn ngày, nơi làm giấy, câu người chưa hốt muốn rút (theo Điều 10 Nghị định 19/2019) và số bản, chủ hụi sửa được; còn chấm chấm chỉ là căn cước, ngày sinh, chỗ ở chưa ghi. Chủ hụi, người chơi, người làm chứng ký ngay trên máy chủ hụi, ai ở xa thì gửi link.\n"
     + "• Bỏ kín: mỗi hụi viên tự gõ tiền kêu trên link, tới giờ mới mở. Trước giờ mở thì chủ hụi và Quản Trị đều không đọc được.\n"
     + "• Có người bơm rác: Cài đặt → tắt “Cho ghi Sổ Hụi”. Bảo trì cả app: Công tắc các app → Sổ Hụi.\n"
     + "• Khách hết hạn vẫn xem được sổ, không ghi thêm được. Hết hạn quá 180 ngày thì có trong Dọn shop đã nghỉ.\n"
