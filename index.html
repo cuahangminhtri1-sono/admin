@@ -478,7 +478,7 @@ const CFG = {
          /* [5.6.66] Sổ Hụi (kho so-hui): app khách CHỈ đọc priceHui (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          hui:["priceHui","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.72"
+  ver:"5.6.73"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -16824,8 +16824,8 @@ const DB = (() => {
   function gopSo(a, b) {
     const doi = {}, nho = t => t.trim().toLowerCase(), ten = new Map(Object.values(a.nguoi).map(p => [nho(p.ten), p.id]));
     for (const p of Object.values(b.nguoi)) {
-      if (p.id === b.toi) { doi[p.id] = a.toi; const q = a.nguoi[a.toi]; for (const k of ['sdt', 'cccd', 'sinh', 'o']) if (!q[k] && p[k]) q[k] = p[k]; if (q.ten === 'Tôi') q.ten = p.ten; continue; }
-      const c = ten.get(nho(p.ten)); if (c && c !== a.toi) { doi[p.id] = c; const q = a.nguoi[c]; for (const k of ['sdt', 'cccd', 'sinh', 'o']) if (!q[k] && p[k]) q[k] = p[k]; } else { doi[p.id] = p.id; const { link, ...x } = p; a.nguoi[p.id] = x; }
+      if (p.id === b.toi) { doi[p.id] = a.toi; const q = a.nguoi[a.toi]; for (const k of ['sdt', 'cccd', 'sinh', 'o', 'tinh', 'viTri']) if (!q[k] && p[k]) q[k] = p[k]; if (q.ten === 'Tôi') q.ten = p.ten; continue; }
+      const c = ten.get(nho(p.ten)); if (c && c !== a.toi) { doi[p.id] = c; const q = a.nguoi[c]; for (const k of ['sdt', 'cccd', 'sinh', 'o', 'viTri']) if (!q[k] && p[k]) q[k] = p[k]; } else { doi[p.id] = p.id; const { link, ...x } = p; a.nguoi[p.id] = x; }
     }
     const co = new Set(a.day.map(d => d.id)), v = id => id === null ? null : doi[id] ?? null;
     for (const d0 of b.day) { if (co.has(d0.id)) continue; const d = JSON.parse(S(d0)); d.chu = v(d.chu); d.chan.forEach(c => c.chu.forEach(o => o.id = v(o.id))); d.ky.forEach(k => (k.keu || []).forEach(o => o.id = v(o.id))); a.day.push(d); }
@@ -17002,6 +17002,17 @@ const GOP = (() => {
 })();
 if (typeof module !== 'undefined') module.exports = GOP;
 return { H: HUI, DB, GOP }; })();
+const Q47_TT = (() => { const module = undefined;   /* [5.6.73] tên tỉnh mới, tên cũ: chép nguyên văn của app Sổ Hụi */
+/* ---------- Tên tỉnh: 34 tỉnh, thành hiện nay, kèm tên cũ đã nhập vào (Nghị quyết 202/2025/QH15) ---------- */
+const TT = (() => {
+  const NHAP = { 'Tuyên Quang': ['Hà Giang'], 'Lào Cai': ['Yên Bái'], 'Thái Nguyên': ['Bắc Kạn'], 'Phú Thọ': ['Vĩnh Phúc', 'Hòa Bình'], 'Bắc Ninh': ['Bắc Giang'], 'Hưng Yên': ['Thái Bình'], 'Hải Phòng': ['Hải Dương'], 'Ninh Bình': ['Hà Nam', 'Nam Định'], 'Quảng Trị': ['Quảng Bình'], 'Đà Nẵng': ['Quảng Nam'], 'Quảng Ngãi': ['Kon Tum'], 'Gia Lai': ['Bình Định'], 'Khánh Hòa': ['Ninh Thuận'], 'Lâm Đồng': ['Đắk Nông', 'Bình Thuận'], 'Đắk Lắk': ['Phú Yên'], 'Hồ Chí Minh': ['Bình Dương', 'Bà Rịa Vũng Tàu'], 'Đồng Nai': ['Bình Phước'], 'Tây Ninh': ['Long An'], 'Cần Thơ': ['Sóc Trăng', 'Hậu Giang'], 'Vĩnh Long': ['Bến Tre', 'Trà Vinh'], 'Đồng Tháp': ['Tiền Giang'], 'Cà Mau': ['Bạc Liêu'], 'An Giang': ['Kiên Giang'], 'Cao Bằng': [], 'Điện Biên': [], 'Hà Tĩnh': [], 'Lai Châu': [], 'Lạng Sơn': [], 'Nghệ An': [], 'Quảng Ninh': [], 'Thanh Hóa': [], 'Sơn La': [], 'Hà Nội': [], 'Huế': [] };
+  const moi = {}; for (const k in NHAP) for (const x of [k, ...NHAP[k]]) moi[x] = k;
+  const nhan = x => x === 'Hồ Chí Minh' ? 'Hồ Chí Minh (Sài Gòn)' : x === 'Huế' ? 'Huế (Thừa Thiên Huế)' : moi[x] === x ? x : `${x} (nay là ${moi[x]})`;
+  const ds = Object.keys(moi).sort((a, b) => a.localeCompare(b, 'vi'));
+  return { ds, nhan, moi: x => moi[x] || '', dung: x => typeof x === 'string' && Object.prototype.hasOwnProperty.call(moi, x) ? x : '', NHAP };
+})();
+if (typeof module !== 'undefined') module.exports = TT;
+return TT; })();
 const Q47_ID = /^[ndkgly]_[A-Za-z0-9_]{1,140}$/;
 try{
   if(!Q9_TIEN_TO.some(x => x[1] === "hui")) Q9_TIEN_TO.push(["Sổ Hụi", "hui"]);
@@ -17046,7 +17057,7 @@ function q47Dung(ds){
   }
   day.sort((a, b) => a.id < b.id ? -1 : 1);
   gop.sort((a, b) => a.id < b.id ? -1 : 1);
-  return { day, gop, nguoi: Object.values(c.nguoi), ky: Object.keys(c.chuKy).length, hong, manh: (ds || []).length, song: q47Song(ds).length };
+  return { tinh: Q47_TT.dung((c.nguoi.toi || {}).tinh), day, gop, nguoi: Object.values(c.nguoi), ky: Object.keys(c.chuKy).length, hong, manh: (ds || []).length, song: q47Song(ds).length };
 }
 async function q47Nap(t){
   const S = t.S, q = S.q47 || (S.q47 = {}), uid = S.uid; q.dang = true; q.loi = ""; q47Ve(t);
@@ -17064,7 +17075,7 @@ function q47Html(S){
   if(!so) return "";
   const gop = so.gop || [], cong = (a, k) => a.reduce((s, x) => s + num(x[k]), 0), sua = so.day.concat(gop).filter(d => d.loi.length), ngayD = s => s ? s.split("-").reverse().join("/") : "";
   let h = (q.gc || []).map(x => `<div class="bao canh">${esc(x)}</div>`).join("")
-    + `<div class="nhom"><div class="kv"><span>Dây hụi</span><span>${so.day.length}</span></div><div class="kv"><span>Người chơi</span><span>${so.nguoi.length}</span></div><div class="kv"><span>Còn phải thu</span><span>${tienD(so.day.reduce((s, d) => s + (d.thu || 0), 0))}</span></div><div class="kv"><span>Còn phải giao</span><span>${tienD(so.day.reduce((s, d) => s + (d.giao || 0), 0))}</span></div>${gop.length ? `<div class="kv"><span>Khoản trả góp</span><span>${gop.length}</span></div><div class="kv"><span>Trả góp còn phải thu</span><span>${tienD(cong(gop.filter(x => x.cho), "con"))}</span></div><div class="kv"><span>Trả góp khách còn nợ người ta</span><span>${tienD(cong(gop.filter(x => !x.cho), "con"))}</span></div>` : ""}<div class="kv"><span>Link hụi viên đang mở</span><span>${num(q.link)}</span></div><div class="kv"><span>Chữ ký qua link</span><span>${so.ky}</span></div><div class="kv"><span>Mảnh trên máy chủ</span><span>${so.manh}${so.hong ? ` · ${so.hong} hỏng` : ""}</span></div></div>`;
+    + `<div class="nhom"><div class="kv"><span>Ở tỉnh</span><span>${so.tinh ? esc(Q47_TT.nhan(so.tinh)) : "khách chưa chọn"}</span></div><div class="kv"><span>Dây hụi</span><span>${so.day.length}</span></div><div class="kv"><span>Người chơi</span><span>${so.nguoi.length}</span></div><div class="kv"><span>Còn phải thu</span><span>${tienD(so.day.reduce((s, d) => s + (d.thu || 0), 0))}</span></div><div class="kv"><span>Còn phải giao</span><span>${tienD(so.day.reduce((s, d) => s + (d.giao || 0), 0))}</span></div>${gop.length ? `<div class="kv"><span>Khoản trả góp</span><span>${gop.length}</span></div><div class="kv"><span>Trả góp còn phải thu</span><span>${tienD(cong(gop.filter(x => x.cho), "con"))}</span></div><div class="kv"><span>Trả góp khách còn nợ người ta</span><span>${tienD(cong(gop.filter(x => !x.cho), "con"))}</span></div>` : ""}<div class="kv"><span>Link hụi viên đang mở</span><span>${num(q.link)}</span></div><div class="kv"><span>Chữ ký qua link</span><span>${so.ky}</span></div><div class="kv"><span>Mảnh trên máy chủ</span><span>${so.manh}${so.hong ? ` · ${so.hong} hỏng` : ""}</span></div></div>`;
   if(sua.length) h += mucHtml("Cần xem", sua.length) + `<div class="nhom">${sua.map(d => dongHtml({ ic:"canh", lop:"dong-c", t: esc(d.ten), d: esc(d.loi.slice(0, 5).join(" · ")) })).join("")}</div>`;
   h += mucHtml("Từng dây", so.day.length) + `<div class="nhom">${so.day.map(d => { const mo = q.mo === d.id;
     return dongHtml({ the:"button", act:"q47-day", data:`data-id="${esc(d.id)}"`, t: esc(d.ten) + (d.ngung ? " " + chip("đã ngưng", "canh") : ""), d: esc(`${tienD(d.P)} một phần · ${d.chan} chân · khui ${d.khui}/${d.chan}${d.tiep ? " · kỳ tới " + ngayD(d.tiep) : ""}${d.thu ? " · còn thu " + tienD(d.thu) : ""}${d.giao ? " · còn giao " + tienD(d.giao) : ""}${d.ma ? " · mã " + d.ma : ""}`), mui: true })
@@ -17133,7 +17144,7 @@ async function q47Ghi(uid, ds){
   for(const r of ds || []){
     if(!r || typeof r.id !== "string" || !Q47_ID.test(r.id) || !r.d || !r.d.f || typeof r.d.f !== "object" || Array.isArray(r.d.f)) continue;
     const f = {}; for(const k in r.d.f) if(typeof r.d.f[k] === "string" && !(k === "l" && r.id[0] === "n")) f[k] = r.d.f[k];
-    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.72" };
+    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.73" };
     await lo.set(doc(fdb, "sohui", uid, "doc", r.id), Object.assign({}, d, { t: serverTimestamp() }), null, d); n++;
   }
   await lo.day(); return n;
@@ -17186,11 +17197,58 @@ try{
   };
 }catch(e){ console.warn("[5.6.66] móc dọn khách nghỉ:", e); }
 
+/* ─────────── [5.6.73] Khách Sổ Hụi ở tỉnh nào ───────────
+   Khách tự chọn tên tỉnh trong app (không bắt buộc, không phải định vị), cất ở sohui/{uid}/doc/n_toi. Chỉ đọc khi bấm mở, mỗi khách 1 lượt đọc. */
+const Q47T = { ds: null, luc: 0, dang: false, loi: "", mo: "" };
+async function q47tNap(){
+  if(Q47T.dang) return; Q47T.dang = true; Q47T.loi = ""; q47tVe();
+  try{
+    const us = [...new Set(LIC.filter(l => l.app === "hui").map(l => l.uid))], ra = {};
+    for(let i = 0; i < us.length; i += 25) await Promise.all(us.slice(i, i + 25).map(async u => {
+      const s = await getDoc(doc(fdb, "sohui", u, "doc", "n_toi")), d = s.exists() ? (s.data() || {}) : {}; let x = null;
+      try{ x = d.xoa === true ? null : JSON.parse((d.f || {}).x || "null"); }catch(e){}
+      ra[u] = Q47_TT.dung(x && x.tinh); }));
+    Q47T.ds = ra; Q47T.luc = Date.now();
+  }catch(e){ Q47T.loi = maLoi(e); }
+  finally{ Q47T.dang = false; q47tVe(); }
+}
+function q47tGom(ds, khach){
+  const m = {}; khach.forEach(x => { if(!(x.uid in ds)) return; const c = ds[x.uid], k = Q47_TT.moi(c); const o = m[k] = m[k] || { tinh: k, ds: [], cu: {}, tra: 0, thu: 0 }; o.ds.push(x); if(c) o.cu[c] = (o.cu[c] || 0) + 1; if(x.tt === "tra" || x.tt === "vv") o.tra++; else if(x.tt === "thu") o.thu++; });
+  return Object.values(m).sort((a, b) => (!a.tinh - !b.tinh) || b.ds.length - a.ds.length || a.tinh.localeCompare(b.tinh, "vi"));
+}
+function q47tHtml(){
+  if(Q47T.loi) return `<div class="bao xau">${esc(Q47T.loi)}</div><button class="nut" data-act="q47-tinh-lai">Đọc lại</button>`;
+  if(!Q47T.ds) return `<p class="nho">Đang đọc tên tỉnh của khách…</p>`;
+  const g = q47tGom(Q47T.ds, q32KhachApp("hui")), tong = g.reduce((s, o) => s + o.ds.length, 0), co = g.filter(o => o.tinh), n = co.reduce((s, o) => s + o.ds.length, 0);
+  return `<div class="luoi"><div class="o"><b class="so">${n}/${tong}</b><span>Khách đã chọn tỉnh</span></div><div class="o"><b class="so">${co.length}</b><span>Tỉnh có khách</span></div></div>
+    ${mucHtml("Khách theo tỉnh", co.length)}
+    <div class="nhom">${g.map(o => { const mo = Q47T.mo === (o.tinh || "-"), cu = Object.keys(o.cu).filter(c => c !== o.tinh).sort((a, b) => o.cu[b] - o.cu[a]).map(c => `${c} cũ ${o.cu[c]}`);
+      return dongHtml({ the:"button", act:"q47-tinh-mo", data:`data-k="${esc(o.tinh || "-")}"`, t: esc(o.tinh || "Chưa chọn tỉnh"), d: esc([`${o.ds.length} khách`, o.tra ? `${o.tra} đang trả` : "", o.thu ? `${o.thu} dùng thử` : "", ...cu].filter(Boolean).join(" · ")), mui: true })
+        + (mo ? o.ds.slice(0, 300).map(x => dongHtml({ the:"button", act:"mo-khach", data:`data-uid="${esc(x.uid)}"`, ic:"khach", t: esc(x.email || x.uid), d: esc((x.T[0] || {}).t ? x.T[0].t.ten : ""), mui: true })).join("") + (o.ds.length > 300 ? `<div class="trong">…và ${o.ds.length - 300} khách nữa</div>` : "") : ""); }).join("") || trong("Chưa có khách Sổ Hụi nào", "")}</div>
+    <p class="nho">Khách tự chọn trong app, không bắt buộc, không phải định vị. Gộp theo 34 tỉnh hiện nay, tên cũ ghi kèm bên cạnh. Mỗi khách tốn một lượt đọc mỗi lần bấm Đọc lại.</p>
+    <button class="nut" data-act="q47-tinh-lai" ${Q47T.dang ? "disabled" : ""}>${Q47T.dang ? "Đang đọc…" : "Đọc lại"}</button>`;
+}
+function q47tVe(){ try{ TAM.filter(t => t.S && t.S.q47t).forEach(t => { t.than.innerHTML = q47tHtml(); }); }catch(e){ console.warn("q47 tỉnh:", e); } }
+function q47tMo(){ Q47T.mo = ""; const t = moTam({ tieuDe:"Khách Sổ Hụi theo tỉnh", lamMoi: () => q47tVe() }); t.S = { q47t: true }; q47tVe(); if(!Q47T.ds || Date.now() - Q47T.luc > 6e5) q47tNap(); return t; }
+Object.assign(ACT, {
+  "q47-tinh": () => q47tMo(),
+  "q47-tinh-lai": () => q47tNap(),
+  "q47-tinh-mo": b => { Q47T.mo = Q47T.mo === b.dataset.k ? "" : b.dataset.k; q47tVe(); }
+});
+try{
+  const _q47V32 = q32Ve;
+  q32Ve = function(t){
+    const r = _q47V32.apply(this, arguments);
+    try{ if(t && t.S && t.S.ma === "hui" && t.S.xem !== "loi"){ const b = t.than.querySelector('[data-act="q32-bt"]'); if(b && !t.than.querySelector('[data-act="q47-tinh"]')) b.insertAdjacentHTML("beforebegin", dongHtml({ the:"button", act:"q47-tinh", ic:"khach", t:"Khách ở tỉnh nào", d:"Đếm khách Sổ Hụi theo từng tỉnh, bấm vào tỉnh để xem từng người", mui:true })); } }catch(e){}
+    return r;
+  };
+}catch(e){ console.warn("[5.6.73] móc khách theo tỉnh:", e); }
+
 /* ─────────── Trợ lý giám đốc ─────────── */
 function q47TraLoi(goc){
   const L = LIC.filter(l => l.app === "hui"), cho = REQ.filter(r => r._app === "hui" && rCho(r)).length, gia = giaApp("hui");
-  return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"📕 Mở Sổ Hụi", data:'data-ma="hui"' }, { act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }],
-    t: `Sổ Hụi (bản 5.6.72): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
+  return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"📕 Mở Sổ Hụi", data:'data-ma="hui"' }, { act:"q47-tinh", chu:"📍 Khách ở tỉnh nào" }, { act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }],
+    t: `Sổ Hụi (bản 5.6.73): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
     + "• App ở địa chỉ /so-hui/. Chủ hụi đăng nhập, dùng thử rồi mua gói như Sổ Nợ. Nội dung chuyển khoản là email + “hui”.\n"
     + "• Đặt giá: Cài đặt → Bảng giá → ô Sổ Hụi. Giá riêng từng khách đặt trong hồ sơ khách.\n"
     + "• Duyệt đơn, cộng ngày, khoá, nhắn tin, chặn máy, giới hạn số máy, ghi màn hình, mã giảm giá, giới thiệu kiếm tiền, hộp thư: làm y như app khác.\n"
@@ -17200,6 +17258,8 @@ function q47TraLoi(goc){
     + "• Giấy thỏa thuận (từ bản HUI4): mở dây → Giấy tờ → Giấy thỏa thuận dây hụi → Điền thông tin vào giấy, rồi Ký tên trên giấy. Từ bản HUI6 giấy tự ghi sẵn ngày, nơi làm giấy, câu người chưa hốt muốn rút (theo Điều 10 Nghị định 19/2019) và số bản, chủ hụi sửa được; còn chấm chấm chỉ là căn cước, ngày sinh, chỗ ở chưa ghi. Chủ hụi, người chơi, người làm chứng ký ngay trên máy chủ hụi, ai ở xa thì gửi link.\n"
     + "• Trả góp (từ bản HUI7): hàng dưới có mục Trả góp, dùng cho mượn tiền, bán hàng góp, người thiếu tiền hụi xin trả dần. Có 7 cách trả: góp đều, gốc đều lời giảm dần, trả đều kiểu ngân hàng, trả lời trước gốc sau, trả một lần, tự hẹn từng kỳ, có nhiêu trả nhiêu. Trả thiếu, dồn kỳ, trả bớt gốc, trả hết sớm, trừ vào tiền hốt đều được. Có giấy trả góp ký tại chỗ hoặc qua link. Lời cao hơn 20% một năm (Điều 468 Bộ luật Dân sự) thì app không cho người cho mượn ghi. Tab “Sổ hụi” trong hồ sơ khách có liệt kê từng khoản.\n"
     + "• Khất kỳ, mượn thêm (từ bản HUI9): mở khoản trả góp, bấm Cho khất để hẹn lại ngày cho một kỳ hoặc lùi hết các kỳ còn lại, có thể ghi thêm tiền lời trong mức luật cho. Bấm Cho mượn thêm: khoản có nhiêu trả nhiêu thì cộng vào gốc; khoản có lịch sẵn thì khép khoản cũ, mở khoản mới gồm gốc còn nợ và tiền mượn thêm, lời tới hôm đó trả riêng.\n"
+    + "• Khách ở tỉnh nào (từ bản HUI15): lần đầu vào sổ app hỏi khách ở tỉnh nào, chọn tên cũ hay tên mới đều được, không chọn cũng được, đổi lại ở Giúp đỡ chỗ Tài khoản. Xem ở đây: mở Sổ Hụi, bấm Khách ở tỉnh nào, có đếm từng tỉnh, bấm vào tỉnh ra từng người. Hồ sơ từng khách, tab Sổ hụi, cũng có. App không lấy định vị của máy khách, vì luật buộc phải xin phép rõ ràng từng người.\n"
+    + "• Vị trí nhà người chơi (từ bản HUI15): khách mở tên người đó, bấm Sửa thông tin, chỗ Vị trí nhà bấm Chọn vị trí trên Google Maps. Có ba cách: lấy chỗ đang đứng, tìm trên Google Maps rồi dán link, tự ghim trên bản đồ. Ghi rồi thì có nút Chỉ đường ở trang người đó, khoản trả góp và bảng nhắc người chưa đóng. Chỉ sổ của khách thấy, link hụi viên không có, xóa người là mất theo. Không tốn tiền Google.\n"
     + "• Cài app ra màn hình (từ bản HUI13, giống Sổ Nợ): đầu trang Hôm nay có dải Cài app Sổ Hụi vào máy, bấm Cài app, máy hỏi thì bấm Cài đặt. Khách bấm Để sau thì 3 ngày mời lại, nút nhỏ Cài app vẫn nằm ở góc trang Hôm nay và trong Giúp đỡ. Android phải mở bằng Chrome, iPhone mở bằng Safari rồi bấm Chia sẻ, Thêm vào MH chính. Mở trong Zalo hay Facebook thì app chỉ cách mở qua Chrome, vì trong đó không cài được. Hụi viên xem link thì không cần cài. Máy nào đã cài thì xem ở phần máy đang dùng của khách.\n"
     + "• Máy tự báo (từ bản HUI9): khách vào Giúp đỡ, chỗ Máy tự báo, bấm Bật báo trên máy này. Nên cài app ra màn hình thì lúc đóng sổ máy vẫn báo được. Máy có hôm báo trễ, nên ngày quan trọng thì mở dây hụi hoặc khoản trả góp, bấm Bỏ vào lịch điện thoại. Không tốn tiền, không đi qua máy chủ.\n"
     + "• Xuất ra bảng tính (từ bản HUI9): khách vào Giúp đỡ, chỗ Cất giữ sổ, bấm Xuất ra bảng tính, được một file Excel 9 tờ. Căn cước và chữ ký không nằm trong file. Gói hết hạn vẫn xuất được.\n"
@@ -17212,7 +17272,7 @@ try{
   const _q47Hoi = q8Hoi;
   q8Hoi = function(cau){
     try{ const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
-      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, "")) && /\b(5\.6\.(?:6[6-9]|7[0-2])|so hui|app hui|hui vien|chu hui|day hui|bo kin|giay thoa thuan|tra gop(?! hai)|khat ky|cho khat|qt62)\b/.test(n) && (/hui/.test(n) || !/sieu may tinh|smt|so no|trai|can ga/.test(n))) return q47TraLoi(goc); }
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, "")) && /\b(5\.6\.(?:6[6-9]|7[0-3])|so hui|app hui|hui vien|chu hui|day hui|bo kin|giay thoa thuan|tra gop(?! hai)|khat ky|cho khat|qt62)\b/.test(n) && (/hui/.test(n) || !/sieu may tinh|smt|so no|trai|can ga/.test(n))) return q47TraLoi(goc); }
     catch(e){ console.warn("[5.6.66] trợ lý:", e); }
     return _q47Hoi.apply(this, arguments);
   };
