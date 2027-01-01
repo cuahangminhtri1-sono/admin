@@ -449,9 +449,9 @@ const CFG = {
   ten:{ sono:"Sổ Nợ", sono_pos:"Bán hàng (POS)", sono_cn:"Chi nhánh thêm", sono_cn_fnb:"Chi nhánh · F&B",
         sono_cn_fs:"Chi nhánh · Thời trang", sono_cn_rm:"Chi nhánh · Karaoke/Spa", sono_cn_kg:"Chi nhánh · Cân ký",
         sono_fnb:"Gói F&B", sono_fs:"Gói Thời trang", sono_rm:"Gói Karaoke/Spa", sono_kg:"Gói Cân ký",
-        sono_qr:"Gói Bán online", sono_2p:"Sổ Nợ + Bán hàng (trả chung)", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", trai:"Trại Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC", smt:"Siêu Máy Tính", hui:"Sổ Hụi" },   /* [5.6.1] Gà Nòi QTC (kho MINH-TRI) tính phí như Gà Nòi QT — có trong apps + oGia (bỏ kiểu miễn phí của 5.5.3) */
+        sono_qr:"Gói Bán online", sono_2p:"Sổ Nợ + Bán hàng (trả chung)", cafe:"Quản Lý Cafe", tro:"TrọSafe", xe:"NhàXe Pro", hd:"Xe Hợp Đồng", canga:"Cân Gà Pro", trai:"Trại Gà Pro", ganoi:"Gà Nòi QT", qtc:"Gà Nòi QTC", smt:"Siêu Máy Tính", hui:"Sổ Hụi", gop:"Sổ Góp" },   /* [5.6.1] Gà Nòi QTC (kho MINH-TRI) tính phí như Gà Nòi QT — có trong apps + oGia (bỏ kiểu miễn phí của 5.5.3) */
   apps:["sono","sono_pos","sono_cn","sono_cn_fnb","sono_cn_fs","sono_cn_rm","sono_cn_kg",
-        "sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui"],
+        "sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui","gop"],
   /* Tên ô giá và giá mặc định — chép đúng priceFor() của các app khách.
      Sai tên ô là app khách đọc ra 0đ, khách quét QR ra số tiền 0.
      [3.1] 4 gói ngành + Đơn QR: app khách CHỈ đọc đúng ô của gói, KHÔNG lùi về giá Sổ Nợ.
@@ -476,15 +476,17 @@ const CFG = {
          /* [5.6.7] Siêu Máy Tính (thẻ Máy tính trong Cân Gà Pro CGP16): app khách CHỈ đọc priceSmt (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          smt:["priceSmt","",0],
          /* [5.6.66] Sổ Hụi (kho so-hui): app khách CHỈ đọc priceHui (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
-         hui:["priceHui","",0] },
+         hui:["priceHui","",0],
+         /* [5.6.74] Sổ Góp (kho so-gop): như Sổ Hụi, ô trống = CHƯA BÁN */
+         gop:["priceGop","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.73"
+  ver:"5.6.74"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
   { ten:"Chi nhánh thêm (bán theo suất)", apps:["sono_cn","sono_cn_fnb","sono_cn_fs","sono_cn_rm","sono_cn_kg"] },
   { ten:"Gói ngành & Bán online", apps:["sono_fnb","sono_fs","sono_rm","sono_kg","sono_qr"] },
-  { ten:"App khác", apps:["cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui"] }
+  { ten:"App khác", apps:["cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui","gop"] }
 ];
 /* KHUYẾN MÃI mặc định: mua 12 tháng TẶNG 2 (thu tiền 10) — y hệt KM_GIA_HAN của app khách.
    Có billing/info.kmGiaHan thì thay TRỌN bảng (app khách đọc cùng nguồn nên hai bên luôn khớp). */
@@ -1084,7 +1086,7 @@ function radar(){
   if(cnChungMC(CFGDB)) them("vua","cnChung","Gói chi nhánh chung đang mở cho mọi ngành","1 suất sono_cn dùng được ở cả 5 ngành. Muốn thu đủ từng ngành thì tắt công tắc này ở Cài đặt (app tự quét và cho ân hạn).",[{t:"Công tắc cnChung = bật"}],"cong-tac");
 
   /* [3.1] Gói CHƯA ĐẶT GIÁ: app khách hiện "liên hệ giá" — không mã QR, không ghi đơn ⇒ mất doanh thu âm thầm */
-  const chuaBan = CFG.apps.filter(a => (a.indexOf("sono") === 0 || a === "canga" || a === "trai" || a === "ganoi" || a === "smt" || a === "hui") && giaApp(a) <= 0);
+  const chuaBan = CFG.apps.filter(a => (a.indexOf("sono") === 0 || a === "canga" || a === "trai" || a === "ganoi" || a === "smt" || a === "hui" || a === "gop") && giaApp(a) <= 0);
   them(chuaBan.includes("sono_pos") ? "nang" : "vua", "chuaGia", "Gói chưa đặt giá — khách không mua được",
     "App khách hiện “liên hệ giá”: không có mã QR, không ghi đơn ⇒ khách muốn trả tiền cũng không trả được. Đặt giá ở Cài đặt → Bảng giá (cố ý chưa bán gói nào thì bỏ qua gói đó).",
     chuaBan.map(a => ({ t: tenApp(a), d: `ô ${CFG.oGia[a][0]} đang trống` })), "bang-gia");
@@ -1970,6 +1972,7 @@ const CONG_TAC = [
   ["thu1May","Mỗi máy chỉ dùng thử 1 tài khoản","Điện thoại đã có tài khoản chủ shop khác đăng nhập thì tài khoản mới KHÔNG tự mở dùng thử ở mọi app — Sổ Nợ, Cân Gà Pro, Gà Nòi QT, Cafe, TrọSafe, NhàXe, Xe HĐ (app báo đăng nhập lại tài khoản cũ hoặc gọi mua gói). Chặn đổi email ăn dùng thử trên cùng máy.", v => v !== false, true],
   ["motThuMoiHop","Mỗi hộp thư chỉ dùng thử 1 lần","Gmail coi ten@gmail.com, t.en@gmail.com, ten+1@gmail.com là CÙNG một hộp thư. Bật: chỉ tài khoản ĐẦU TIÊN của hộp thư đó được dùng thử (mọi app: Sổ Nợ + Bán hàng, Cafe, TrọSafe, NhàXe, Xe HĐ, Cân Gà Pro, Gà Nòi QT) — máy chủ chặn thật, đổi máy hay xoá dữ liệu trình duyệt cũng không lách được. Nick phụ vẫn mua gói bình thường.", v => v !== false, true],
   ["choHui","Cho ghi Sổ Hụi","Tắt khi có người bơm rác vào Sổ Hụi. Tắt thì mọi khách Sổ Hụi chỉ xem được, không ghi, không ký, không bỏ kín được. Chỗ vừa ghi vẫn nằm trong máy khách, bật lại là tự gửi.", v => v !== false, false],   /* [5.6.66] */
+  ["choGop","Cho ghi Sổ Góp","Tắt khi có người bơm rác vào Sổ Góp. Tắt thì mọi khách Sổ Góp chỉ xem được, không ghi, không ký qua link được. Chỗ vừa ghi vẫn nằm trong máy khách, bật lại là tự gửi.", v => v !== false, false],   /* [5.6.74] */
   /* [4.0] MẶC ĐỊNH TẮT (y như trước giờ). Bật = khách mới phải bấm link trong thư xác minh rồi mới dùng thử được. */
   ["thuXacMinh","Xác minh email trước khi dùng thử","Bật: tài khoản mới phải bấm link trong thư xác minh rồi mới mở được dùng thử (mọi app: Sổ Nợ + Bán hàng, Cafe, TrọSafe, NhàXe, Xe HĐ, Cân Gà Pro, Gà Nòi QT) ⇒ mỗi lần dùng thử cần một hộp thư CÓ THẬT, hết đường gõ bừa email để thử mãi. Khách đang dùng / đã giữ khoá hộp thư KHÔNG bị hỏi lại; MUA gói không bao giờ cần xác minh. Chỉ bật SAU KHI app Sổ Nợ bản 2026-10-09-SN6 và 4 app Cafe · TrọSafe · NhàXe · Xe HĐ bản 2026-10-15 đã lên GitHub (bản cũ hơn vẫn chặn đúng nhưng báo sai lý do cho khách).", v => v === true, false]
 ];
@@ -2114,7 +2117,7 @@ async function napShopHoSo(t){
   if(TAM.includes(t)) veHoSo(t);
 }
 function hoGiayPhep(S, k){
-  const coKhac = k.lic.some(l => ["cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui"].includes(l.app));
+  const coKhac = k.lic.some(l => ["cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui","gop"].includes(l.app));
   const gr = CFG.apps.filter(a => giaRieng(S.uid, a));
   return `<div class="nhom">` + dongHtml({ the:"button", act:"mo-gia-rieng", data:`data-uid="${esc(S.uid)}"`, ic:"tien", lop: gr.length ? "dong-c" : "",
       t:"Giá riêng cho khách này", d: gr.length ? esc(gr.map(a => `${tenApp(a)} ${tienD(giaRieng(S.uid, a))}`).join(" · ")) : "Chưa đặt — đang dùng bảng giá chung", mui:true }) + `</div>`
@@ -2462,7 +2465,7 @@ function goiTuND(sau){
   const s = String(sau || "").slice(0, 18);
   const bang = [["sonocnfnb","sono_cn_fnb"],["sonocnfs","sono_cn_fs"],["sonocnrm","sono_cn_rm"],["sonocnkg","sono_cn_kg"],
     ["cnfnb","sono_cn_fnb"],["cnfs","sono_cn_fs"],["cnrm","sono_cn_rm"],["cnkg","sono_cn_kg"],
-    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["2phan","sono_2p"],["sono2p","sono_2p"],["canga","canga"],["trai","trai"],["ganoi","ganoi"],["qtc","qtc"],["smt","smt"],["hui","hui"]];
+    ["sonofnb","sono_fnb"],["sonofs","sono_fs"],["sonorm","sono_rm"],["sonokg","sono_kg"],["sonoqr","sono_qr"],["sonopos","sono_pos"],["pos","sono_pos"],["2phan","sono_2p"],["sono2p","sono_2p"],["canga","canga"],["trai","trai"],["ganoi","ganoi"],["qtc","qtc"],["smt","smt"],["hui","hui"],["gop","gop"]];
   for(const [k,a] of bang) if(s.indexOf(k) === 0) return a;
   if(/^(sono)?cn\d/.test(s)) return "sono_cn";
   return "";
@@ -6526,6 +6529,7 @@ const Q5_TRANG = [
   { ma:"trai", ten:"Trại Gà Pro", p:"/GA-NOI/trai/", sw:"/GA-NOI/trai/sw.js" },   /* [5.6.17] app Trại Gà Pro (thư mục trai trong kho GA-NOI) */
   { ma:"smt", ten:"Siêu Máy Tính", p:"/sieu-may-tinh/", sw:"/sieu-may-tinh/sw.js" },   /* [5.6.10] app Siêu Máy Tính bán riêng (kho sieu-may-tinh) */
   { ma:"hui", ten:"Sổ Hụi", p:"/so-hui/", sw:"/so-hui/sw.js" },   /* [5.6.66] app Sổ Hụi bán riêng (kho so-hui) */
+  { ma:"gop", ten:"Sổ Góp", p:"/so-gop/", sw:"/so-gop/sw.js" },   /* [5.6.74] app Sổ Góp bán riêng (kho so-gop) */
   { ma:"ganoi", ten:"Gà Nòi QT", p:"/GA-NOI/", sw:"/GA-NOI/sw.js", phu:[["/GA-NOI/nhaclich-sw.js","SW nhắc lịch"],["/GA-NOI/nhan-lienhe-sw.js","SW nhận danh bạ"]] },
   { ma:"qtc", ten:"Gà Nòi QTC", p:"/MINH-TRI/", sw:"/MINH-TRI/sw.js", phu:[["/MINH-TRI/nhaclich-sw.js","SW nhắc lịch"],["/MINH-TRI/nhan-lienhe-sw.js","SW nhận danh bạ"]] },   /* [5.5.3] Gà Nòi QTC miễn phí (kho MINH-TRI) */
   { ma:"admin", ten:"Quản trị (app này)", p:"", sw:"" }
@@ -6980,7 +6984,7 @@ const q6Byte = n => (Number(n) || 0).toLocaleString("vi-VN") + " byte";
    ⇒ cảnh báo "file bị đổi ngoài Trạm". Kho trong máy giữ 4 bản gần nhất mỗi app ⇒ quay về bản trước = tải đúng file đó về. */
 const Q6_MAU_APP = [["sono", /BỘ THU LỖI[^\n]{0,90}app=sono\b/], ["admin", /BỘ THU LỖI[^\n]{0,90}app=admin\b/], ["cafe", /BỘ THU LỖI[^\n]{0,90}app=cafe\b/],
   ["tro", /BỘ THU LỖI[^\n]{0,90}app=tro\b/], ["xe", /BỘ THU LỖI[^\n]{0,90}app=xe\b/], ["hd", /BỘ THU LỖI[^\n]{0,90}app=hd\b/],
-  ["canga", /BỘ THU LỖI[^\n]{0,90}app=canga\b/], ["ganoi", /BỘ THU LỖI[^\n]{0,90}app=ganoi\b/], ["qtc", /BỘ THU LỖI[^\n]{0,90}app=qtc\b/], ["trai", /BỘ THU LỖI[^\n]{0,90}app=trai\b/], ["hui", /BỘ THU LỖI[^\n]{0,90}app=hui\b/]];   /* [5.5.3] */
+  ["canga", /BỘ THU LỖI[^\n]{0,90}app=canga\b/], ["ganoi", /BỘ THU LỖI[^\n]{0,90}app=ganoi\b/], ["qtc", /BỘ THU LỖI[^\n]{0,90}app=qtc\b/], ["trai", /BỘ THU LỖI[^\n]{0,90}app=trai\b/], ["hui", /BỘ THU LỖI[^\n]{0,90}app=hui\b/], ["gop", /BỘ THU LỖI[^\n]{0,90}app=gop\b/]];   /* [5.5.3] */
 function q6AppCuaFile(t){
   for(const [ma, re] of Q6_MAU_APP) if(re.test(t)) return ma;
   if(/\bAPP_BUILD\s*=\s*["'`][^"'`]*SN\d+/.test(t)) return "sono";
@@ -9026,7 +9030,7 @@ const Q8_APP_TU = [
   [/\bban online\b|\bgoi online\b|\bdon qr\b|\bqr tai ban\b/, ["sono_qr"]], [/\bgoi nganh\b/, ["sono_fnb", "sono_fs", "sono_rm", "sono_kg"]],
   [/\bfnb\b|\bf b\b|\bquan an\b|\bnha hang\b/, ["sono_fnb"]], [/\bthoi trang\b/, ["sono_fs"]], [/\bkaraoke\b|\bspa\b/, ["sono_rm"]], [/\bcan ky\b|\bcan ki\b/, ["sono_kg"]],
   [/\bcafe\b|\bca phe\b|\btra sua\b/, ["cafe"]], [/\btrosafe\b|\bnha tro\b|\bphong tro\b|\btro\b(?! (?:ly|giup))/, ["tro"]],
-  [/\bnha ?xe\b|\bxe khach\b|\bxe dich vu\b/, ["xe"]], [/\bhop dong\b|\bxe hd\b/, ["hd"]], [/\bcan ga\b/, ["canga"]], [/\bga noi\b(?! qtc)/, ["ganoi"]], [/\bga noi qtc\b|\bqtc\b/, ["qtc"]], [/\bsieu may tinh\b|\bsmt\b/, ["smt"]], [/\bso hui\b|\bapp hui\b/, ["hui"]], [/\btrai ga\b|\btgp\b/, ["trai"]]
+  [/\bnha ?xe\b|\bxe khach\b|\bxe dich vu\b/, ["xe"]], [/\bhop dong\b|\bxe hd\b/, ["hd"]], [/\bcan ga\b/, ["canga"]], [/\bga noi\b(?! qtc)/, ["ganoi"]], [/\bga noi qtc\b|\bqtc\b/, ["qtc"]], [/\bsieu may tinh\b|\bsmt\b/, ["smt"]], [/\bso hui\b|\bapp hui\b/, ["hui"]], [/\bso gop\b|\bapp gop\b/, ["gop"]], [/\btrai ga\b|\btgp\b/, ["trai"]]
 ];
 function q8AppTu(n){
   const s = new Set();
@@ -9787,7 +9791,7 @@ try{
 /* Thông báo toàn hệ: thêm hàng chọn APP ⇒ đẩy bản mới app nào thì bật thanh "Có bản mới" ĐÚNG khách app đó, tin bảo trì gửi
    đúng khách app đó. Nhóm (còn hạn · trả tiền · dùng thử · hết gói · tất cả) xét theo giấy phép CỦA APP ĐÃ CHỌN. "Mọi app" = y hệt cũ.
    Kênh tin là chung 1 tài khoản (accounts/{uid}.remote) ⇒ khách dùng nhiều app trên 1 tài khoản thấy tin ở mọi app của mình. */
-const Q9_BT_APP = [["", "Mọi app"], ["sono", "Sổ Nợ"], ["canga", "Cân Gà Pro"], ["trai", "Trại Gà Pro"], ["ganoi", "Gà Nòi QT"], ["qtc", "Gà Nòi QTC"], ["cafe", "Quản Lý Cafe"], ["tro", "TrọSafe"], ["xe", "NhàXe Pro"], ["hd", "Xe Hợp Đồng"], ["hui", "Sổ Hụi"]];
+const Q9_BT_APP = [["", "Mọi app"], ["sono", "Sổ Nợ"], ["canga", "Cân Gà Pro"], ["trai", "Trại Gà Pro"], ["ganoi", "Gà Nòi QT"], ["qtc", "Gà Nòi QTC"], ["cafe", "Quản Lý Cafe"], ["tro", "TrọSafe"], ["xe", "NhàXe Pro"], ["hd", "Xe Hợp Đồng"], ["hui", "Sổ Hụi"], ["gop", "Sổ Góp"]];
 const Q9_BT = { app:"" };
 const q9HopApp = (l, a) => a === "sono" ? String(l.app).indexOf("sono") === 0 : l.app === a;
 try{
@@ -11774,8 +11778,8 @@ try{
      riêng khách: accounts/{uid}.remote.kx.<mã app> (cùng khuôn — riêng khách đè lên cả hệ)
    Khoá riêng "kx" ⇒ KHÔNG đụng công tắc Sổ Nợ (billing/config.tat · banToiThieu). Rules có sẵn đã cho admin ghi 2 doc này ⇒ không cần sửa Rules.
    Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
-const Q22_APPS = ["cafe", "tro", "xe", "hd", "canga", "ganoi", "qtc", "smt", "trai", "hui"];
-const Q22_KX = { cafe:"2026-12-16-CF35", tro:"2026-12-16-TS38", xe:"2026-12-16-NX32", hd:"2026-12-16-HD112", canga:"2026-12-16-CGP22", ganoi:"2026-12-16-GNP25", qtc:"2026-12-16-QTC33", smt:"2026-12-16-SMR5", trai:"2026-12-17-TGP1", hui:"2026-12-31-HUI2" };
+const Q22_APPS = ["cafe", "tro", "xe", "hd", "canga", "ganoi", "qtc", "smt", "trai", "hui", "gop"];
+const Q22_KX = { cafe:"2026-12-16-CF35", tro:"2026-12-16-TS38", xe:"2026-12-16-NX32", hd:"2026-12-16-HD112", canga:"2026-12-16-CGP22", ganoi:"2026-12-16-GNP25", qtc:"2026-12-16-QTC33", smt:"2026-12-16-SMR5", trai:"2026-12-17-TGP1", hui:"2026-12-31-HUI2", gop:"2027-01-01-SG1" };
 const Q22_TN = { "*":"Cả app (màn “đang bảo trì”)", in:"Lệnh In", fn:"Nút theo tên" };
 const Q22_TN_GHI = {
   "*":"Che cả app bằng màn “đang bảo trì”, dữ liệu khách vẫn nguyên. Tài khoản của bạn không bị che để tự thử.",
@@ -13727,7 +13731,7 @@ Object.assign(ACT, {
    Số liệu tính từ dữ liệu đã tải sẵn ⇒ không tốn thêm lượt đọc. Không đổi Firestore Rules. Không sửa app khách.
    Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
 const Q32_APPS = [["sono","Sổ Nợ + Bán hàng"],["cafe","Quản Lý Cafe"],["tro","TrọSafe"],["xe","NhàXe Pro"],["hd","Xe Hợp Đồng"],
-  ["canga","Cân Gà Pro"],["trai","Trại Gà Pro"],["ganoi","Gà Nòi QT"],["qtc","Gà Nòi QTC"],["smt","Siêu Máy Tính"],["hui","Sổ Hụi"]];
+  ["canga","Cân Gà Pro"],["trai","Trại Gà Pro"],["ganoi","Gà Nòi QT"],["qtc","Gà Nòi QTC"],["smt","Siêu Máy Tính"],["hui","Sổ Hụi"],["gop","Sổ Góp"]];
 const Q32_NHAN_SAN = ["Cần gọi điện","Khách quen","Hay trễ hạn","Nghi lập nick ăn thử","Sắp mua","Đang giận, cần chăm","Không nhắc nữa"];
 const Q32_LOC = [["","Tất cả"],["tra","Đang trả"],["thu","Dùng thử"],["sap","Sắp hết hạn"],["het","Hết hạn"],["khoa","Bị khoá"],["loi","Hạn bị lỗi"]];
 const Q32 = { nhan:null, dangTai:null, loiNhan:"", locApp:"", locNhan:"" };
@@ -14138,7 +14142,7 @@ try{ Q8_MAU_HOI.push("Làm sao cộng ngày cho nhiều khách một lúc?"); }c
    Quản Trị: soát đơn chờ "khớp giá sau mã", duyệt xong tự ghi 1 lượt dùng + hoa hồng cho người bán, gỡ mã khỏi tài khoản khách.
    Khối thêm riêng, không sửa dòng cũ; lỗi trong khối chỉ làm mất phần mới. */
 const Q33 = { ma:{}, dung:{}, rieng:{}, daNap:false, loi:"", nap:null };
-const Q33_NHOM = ["sono","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui"];
+const Q33_NHOM = ["sono","cafe","tro","xe","hd","canga","trai","ganoi","qtc","smt","hui","gop"];
 const q33Nhom = app => String(app || "").indexOf("sono") === 0 ? "sono" : String(app || "");
 const q33TenNhom = n => (typeof q32Ten === "function" ? q32Ten(n) : tenApp(n));
 const q33Ms = v => { const d = ngay(v); return d ? d.getTime() : 0; };
@@ -14346,7 +14350,7 @@ function q33VeCt(t){
   t.chan.innerHTML = "";
 }
 /* link có sẵn mã cho từng app (Gà Nòi QTC là app riêng của bạn nên không có link bán) */
-const Q33_DUONG = { sono:"/SO---NO/", cafe:"/cafe-tra-sua/", tro:"/nha-tro/", xe:"/xe-dich-vu/", hd:"/hop-dong/", canga:"/can-ga-pro/", trai:"/GA-NOI/trai/", ganoi:"/GA-NOI/", smt:"/sieu-may-tinh/", hui:"/so-hui/" };
+const Q33_DUONG = { sono:"/SO---NO/", cafe:"/cafe-tra-sua/", tro:"/nha-tro/", xe:"/xe-dich-vu/", hd:"/hop-dong/", canga:"/can-ga-pro/", trai:"/GA-NOI/trai/", ganoi:"/GA-NOI/", smt:"/sieu-may-tinh/", hui:"/so-hui/", gop:"/so-gop/" };
 function q33Links(c){
   const goc = /(^|\.)github\.io$/.test(location.hostname) ? location.origin : "https://cuahangminhtri1-sono.github.io";
   const ds = (Array.isArray(c.apps) && c.apps.length ? c.apps : Q33_NHOM).filter(n => Q33_DUONG[n]);
@@ -15030,7 +15034,7 @@ async function q36XoaHet(x, log){
   dem += await dnXoaDuLieu(uid, log, tok);
   lk += await dnXoaLink(uid, log, tok);
   log("• Số dùng app, mã giảm giá đang dùng…");
-  for(const a of ["sono","cafe","tro","xe","hd","canga","ganoi","trai","smt","hui"]){
+  for(const a of ["sono","cafe","tro","xe","hd","canga","ganoi","trai","smt","hui","gop"]){
     for(const c of ["su_dung","ma_giam_dung"]){
       const r = doc(fdb, c, uid + "__" + a);
       try{ const s = dnThat(await getDoc(r)); if(s.exists()){ await deleteDoc(r); dem++; } }catch(e){ if(!(e && e.code === "permission-denied")) throw e; }
@@ -15329,7 +15333,7 @@ try{
    Lưu ý: khách xoá dữ liệu trình duyệt thì máy đó thành "máy mới" — chặn để răn, không phải khoá tuyệt đối.
    Đọc kho 1 lần khi mở (không đọc lúc mở Quản Trị). Khối thêm riêng, không sửa dòng cũ. */
 const Q39 = { ds:{}, gh:{}, daNap:false, loi:"", nap:null, luc:0 };
-const Q39_MAY_APPS = ["sono", "cafe", "tro", "xe", "hd", "canga", "ganoi", "trai", "smt", "hui"];   /* 10 app có khối [MAY1] (không có Gà Nòi QTC) */
+const Q39_MAY_APPS = ["sono", "cafe", "tro", "xe", "hd", "canga", "ganoi", "trai", "smt", "hui", "gop"];   /* 11 app có khối [MAY1] (không có Gà Nòi QTC) */
 const Q39_NHIEU = 3, Q39_NGAY = 30;
 const q39Ms = v => { try{ if(v && typeof v.toMillis === "function") return v.toMillis(); const d = ngay(v); return d ? d.getTime() : 0; }catch(e){ return 0; } };
 async function q39Nap(ep){
@@ -16020,7 +16024,7 @@ Object.assign(ACT, {
     const [n1, n2] = q42DemDon(), t = moTam({ tieuDe: "Dọn shop đã nghỉ" });
     t.than.innerHTML = `<p class="nho" style="margin:4px 2px 10px">Khách hết hạn quá ${DN.NGAY} ngày: sao lưu dữ liệu về máy rồi xoá trên máy chủ cho đỡ tốn tiền. Chọn app:</p><div class="nhom">`
       + dongHtml({ the: "button", act: "mo-don-nghi", ic: "taive", lop: n1 ? "do-c" : "", t: "Sổ Nợ + Bán hàng", d: `${n1} shop`, mui: true })
-      + dongHtml({ the: "button", act: "q35-mo", ic: "taive", lop: n2 ? "do-c" : "", t: "Cafe · TrọSafe · NhàXe · Xe HĐ · Gà Nòi, Cân Gà, Trại · Sổ Hụi", d: `${n2} khách`, mui: true }) + `</div>`;
+      + dongHtml({ the: "button", act: "q35-mo", ic: "taive", lop: n2 ? "do-c" : "", t: "Cafe · TrọSafe · NhàXe · Xe HĐ · Gà Nòi, Cân Gà, Trại · Sổ Hụi · Sổ Góp", d: `${n2} khách`, mui: true }) + `</div>`;
     t.chan.innerHTML = "";
   }
 });
@@ -16069,8 +16073,8 @@ async function q43XoaThem(uid, log){
   let dem = 0;
   log("• Máy đang dùng, máy báo về, giới hạn số máy…");
   dem += await q43XoaQuery(query(collection(fdb, "may_tk"), where("uid", "==", uid)));
-  for(const a of ["canga", "ganoi", "qtc", "cafe", "tro", "xe", "hd", "trai", "smt", "hui"]) dem += await q43XoaDoc(doc(fdb, "may_app", uid + "__" + a));
-  for(const a of ["sono", "cafe", "tro", "xe", "hd", "canga", "ganoi", "trai", "smt", "hui"]) dem += await q43XoaDoc(doc(fdb, "may_gh", uid + "__" + a));
+  for(const a of ["canga", "ganoi", "qtc", "cafe", "tro", "xe", "hd", "trai", "smt", "hui", "gop"]) dem += await q43XoaDoc(doc(fdb, "may_app", uid + "__" + a));
+  for(const a of ["sono", "cafe", "tro", "xe", "hd", "canga", "ganoi", "trai", "smt", "hui", "gop"]) dem += await q43XoaDoc(doc(fdb, "may_gh", uid + "__" + a));
   log("• Siêu Máy Tính…");
   dem += await q43XoaDoc(doc(fdb, "smt_cfg", uid));
   dem += await q43XoaQuery(query(collection(fdb, "smt_tk"), where("uid", "==", uid)));
@@ -17279,6 +17283,613 @@ try{
 }catch(e){ console.warn("[5.6.66] móc trợ lý:", e); }
 try{ Q8_MAU_HOI.push("Sổ Hụi là app gì?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.66] q47 Sổ Hụi ══════════════════════════ */
+
+/* ══════════════════════════ [5.6.74] q48 · APP SỔ GÓP (mã 'gop' · kho so-gop · bản 2027-01-01-SG1 · Firestore Rules QT63) ══════════════════════════
+   App bán riêng: sổ cho vay trả góp, bán hàng trả góp, đồng bộ nhiều máy, link cho khách xem, ký giấy, xác nhận còn nợ.
+   Giấy phép accounts/{uid}/lic/gop · giá billing/info.priceGop (ô trống = CHƯA BÁN) · đơn renewalRequests/{uid}__gop · nội dung CK "email gop".
+   Dữ liệu trên máy chủ:
+     sogop/{uid}/doc/{mảnh}   sổ của khách, chẻ mảnh { v, f, xoa, t, may, ban }
+     sogop/{uid}/den/{lời}    khách của họ gửi về qua link: chữ ký, xin khất, báo chuyển tiền, thông tin
+     gop_link/{mã} · /to/{khoản}   link đang mở
+     kho ảnh u/{uid}/gop/{mã}.jpg  hình của chủ sổ. Quản trị chỉ liệt kê và xoá, không xem được
+   Khối dưới: tab "Sổ góp" trong hồ sơ (số tính bằng ĐÚNG bộ tính của app, chép nguyên văn) · "Dữ liệu app" · chuyển tài khoản / sao lưu / nạp file ·
+   dọn khách đã nghỉ + khôi phục · xoá dữ liệu khách xoá tài khoản (kể cả link và hình) · trợ lý. Tiền tố q48. Móc bằng bọc hàm, không sửa dòng cũ. */
+const Q48 = (() => { const module = undefined, maMoi = () => "x";
+/* LỊCH VÀ ĐỌC SỐ. Chép từ Sổ Hụi (cùng chủ), chỉ giữ phần ngày tháng. */
+const LICH = (() => {
+  const F = Math.floor;
+  /* ---------- Lịch dương, lịch âm (giờ Việt Nam) ---------- */
+  function jd(d, m, y) {
+    const a = F((14 - m) / 12), yy = y + 4800 - a, mm = m + 12 * a - 3;
+    return d + F((153 * mm + 2) / 5) + 365 * yy + F(yy / 4) - F(yy / 100) + F(yy / 400) - 32045;
+  }
+  function tuJd(j) {
+    const a = j + 32044, b = F((4 * a + 3) / 146097), c = a - F((b * 146097) / 4);
+    const d = F((4 * c + 3) / 1461), e = c - F((1461 * d) / 4), m = F((5 * e + 2) / 153);
+    return { d: e - F((153 * m + 2) / 5) + 1, m: m + 3 - 12 * F(m / 10), y: b * 100 + d - 4800 + F(m / 10) };
+  }
+  const RAD = Math.PI / 180;
+  function trangMoi(k) {
+    const T = k / 1236.85, T2 = T * T, T3 = T2 * T;
+    let j = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3;
+    j += 0.00033 * Math.sin((166.56 + 132.87 * T - 0.009173 * T2) * RAD);
+    const M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3;
+    const Mp = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3;
+    const f = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;
+    let c = (0.1734 - 0.000393 * T) * Math.sin(M * RAD) + 0.0021 * Math.sin(2 * RAD * M);
+    c = c - 0.4068 * Math.sin(Mp * RAD) + 0.0161 * Math.sin(RAD * 2 * Mp) - 0.0004 * Math.sin(RAD * 3 * Mp);
+    c = c + 0.0104 * Math.sin(RAD * 2 * f) - 0.0051 * Math.sin(RAD * (M + Mp)) - 0.0074 * Math.sin(RAD * (M - Mp));
+    c = c + 0.0004 * Math.sin(RAD * (2 * f + M)) - 0.0004 * Math.sin(RAD * (2 * f - M)) - 0.0006 * Math.sin(RAD * (2 * f + Mp));
+    c = c + 0.001 * Math.sin(RAD * (2 * f - Mp)) + 0.0005 * Math.sin(RAD * (2 * Mp + M));
+    const dt = T < -11 ? 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3
+      : -0.000278 + 0.000265 * T + 0.000262 * T2;
+    return j + c - dt;
+  }
+  function kinhDo(j) {
+    const T = (j - 2451545.0) / 36525, T2 = T * T;
+    const M = 357.5291 + 35999.0503 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+    const L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+    let D = (1.9146 - 0.004817 * T - 0.000014 * T2) * Math.sin(RAD * M);
+    D += (0.019993 - 0.000101 * T) * Math.sin(RAD * 2 * M) + 0.00029 * Math.sin(RAD * 3 * M);
+    let L = (L0 + D) * RAD;
+    L -= Math.PI * 2 * F(L / (Math.PI * 2));
+    return L;
+  }
+  const TZ = 7;
+  const soc = k => F(trangMoi(k) + 0.5 + TZ / 24);              // ngày mùng một của tuần trăng k
+  const cung = j => F((kinhDo(j - 0.5 - TZ / 24) / Math.PI) * 6);
+  function thang11(y) {
+    const off = jd(31, 12, y) - 2415021, k = F(off / 29.530588853);
+    const nm = soc(k);
+    return cung(nm) >= 9 ? soc(k - 1) : nm;
+  }
+  function viTriNhuan(a11) {
+    const k = F((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+    let i = 1, cu = 0, a = cung(soc(k + i));
+    do { cu = a; i++; a = cung(soc(k + i)); } while (a !== cu && i < 14);
+    return i - 1;
+  }
+  function amLich(iso) {
+    const { d, m, y } = tach(iso), day = jd(d, m, y);
+    const k = F((day - 2415021.076998695) / 29.530588853);
+    let k1 = k + 1, dau = soc(k1);
+    if (dau > day) { k1 = k; dau = soc(k1); }
+    let a11 = thang11(y), b11 = a11, ly;
+    if (a11 >= dau) { ly = y; a11 = thang11(y - 1); } else { ly = y + 1; b11 = thang11(y + 1); }
+    const ld = day - dau + 1, diff = F((dau - a11) / 29);
+    let nhuan = false, lm = diff + 11;
+    if (b11 - a11 > 365) {
+      const v = viTriNhuan(a11);
+      if (diff >= v) { lm = diff + 10; if (diff === v) nhuan = true; }
+    }
+    if (lm > 12) lm -= 12;
+    if (lm >= 11 && diff < 4) ly -= 1;
+    return { d: ld, m: lm, y: ly, nhuan, k: k1 };
+  }
+  const p2 = x => String(x).padStart(2, '0');
+  function tach(iso) { const [y, m, d] = iso.split('-').map(Number); return { d, m, y }; }
+  const ghep = o => `${o.y}-${p2(o.m)}-${p2(o.d)}`;
+  const soNgay = iso => { const o = tach(iso); return jd(o.d, o.m, o.y); };
+  const cong = (iso, n) => ghep(tuJd(soNgay(iso) + n));
+  const cuoiThang = (m, y) => tuJd(jd(1, m === 12 ? 1 : m + 1, m === 12 ? y + 1 : y) - 1).d;
+  function thangDuong(m, y, them, d) {
+    const t = y * 12 + (m - 1) + them, yy = F(t / 12), mm = (t % 12) + 1;
+    return ghep({ y: yy, m: mm, d: Math.min(d, cuoiThang(mm, yy)) });
+  }
+  function thangAm(k, them, d) {
+    const a = soc(k + them), dai = soc(k + them + 1) - a;
+    return ghep(tuJd(a + Math.min(d, dai) - 1));
+  }
+  /* Ngày trả của kỳ thứ i (từ 1). Tháng nhuận âm lịch được tính là một kỳ. nghi: trả mỗi ngày, trừ chủ nhật */
+  function ngayKy(d, i) {
+    const l = d.lich, t = i - 1;
+    if (l.kieu === 'ngay') { if (!l.nghi || l.moi !== 1) return cong(d.ngayDau, t * l.moi); let s = soNgay(d.ngayDau); if (s % 7 === 6) s++; return ghep(tuJd(s + t + F((s % 7 + t) / 6))); }
+    const o = tach(d.ngayDau);
+    if (l.kieu === 'thang') {
+      if (l.am) { const a = amLich(d.ngayDau); return thangAm(a.k, t * l.moi, a.d); }
+      return thangDuong(o.m, o.y, t * l.moi, o.d);
+    }
+    /* nửa tháng một lần: hai ngày cách nhau 15 ngày trong tháng */
+    const a = l.am ? amLich(d.ngayDau) : null, g = l.am ? a.d : o.d;
+    const them = g <= 15 ? F(t / 2) : F((t + 1) / 2), ngay = t % 2 === 0 ? g : g <= 15 ? g + 15 : g - 15;
+    return l.am ? thangAm(a.k, them, ngay) : thangDuong(o.m, o.y, them, ngay);
+  }
+  /* ---------- Đọc số thành chữ ---------- */
+  const CS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+  function doc3(x, day) {
+    const t = F(x / 100), c = F(x / 10) % 10, v = x % 10; let s = [];
+    if (t || day) s.push(CS[t], 'trăm');
+    if (c > 1) s.push(CS[c], 'mươi'); else if (c === 1) s.push('mười'); else if (v && (t || day)) s.push('lẻ');
+    if (v) s.push(v === 1 && c > 1 ? 'mốt' : v === 5 && c > 0 ? 'lăm' : v === 4 && c > 1 ? 'tư' : CS[v]);
+    return s.join(' ');
+  }
+  function docSo(x) {
+    if (x === 0) return 'không';
+    if (x < 0) return 'âm ' + docSo(-x);
+    if (x >= 1e9) { const r = x % 1e9; return docSo(F(x / 1e9)) + ' tỷ' + (r ? ' ' + docSau(r) : ''); }
+    return docSau(x, true);
+  }
+  function docSau(x, dau) {
+    const a = [F(x / 1e6), F(x / 1e3) % 1000, x % 1000], b = [' triệu', ' ngàn', '']; const s = []; let co = !dau;
+    a.forEach((g, i) => { if (g) { s.push(doc3(g, co) + b[i]); co = true; } });
+    return s.join(' ');
+  }
+  return { jd, tuJd, amLich, tach, ghep, soNgay, cong, ngayKy, docSo, cuoiThang };
+})();
+if (typeof module !== 'undefined') module.exports = LICH;
+
+/* PHẦN TÍNH TIỀN. Không đụng tới màn hình, để thử riêng được.
+   Mọi số tiền là số nguyên đồng. Lời lẻ thì bỏ phần lẻ (lợi cho người vay), để không bao giờ quá mức luật vì làm tròn. */
+const GOP = (() => {
+  const H = typeof LICH !== 'undefined' ? LICH : require('./lich.js'), F = Math.floor, R = Math.round, Fl = v => F(v + 1e-6);
+  const tong = (a, f) => a.reduce((s, x) => s + f(x), 0), conHL = a => (a || []).filter(x => !x.huy);
+  /* deu: góp đều, lời tính một lần. giam: gốc chia đều, lời trên số còn nợ. nien: kỳ nào cũng bằng nhau, lời trên số còn nợ.
+     loi: mỗi kỳ trả lời, gốc trả kỳ chót. cuoi: trả một lần. tay: tự hẹn từng kỳ. tudo: có nhiêu trả nhiêu */
+  const CACH = ['deu', 'giam', 'nien', 'loi', 'cuoi', 'tay', 'tudo'];
+  const DU = new Set(['giam', 'nien', 'loi']), TRAN = 0.2, TRAN_TRE_LOI = 10;   // luật: lời không quá 20% một năm; lời trên tiền lời trả trễ 10%
+
+  /* lời hẹn quy ra một năm. nam, thang: so là phần trăm nhân 100 (1,5% là 150). ngay: so là số đồng cho 1 triệu trong 1 ngày */
+  const nam = l => ({ nam: l.loi.so / 1e4, thang: l.loi.so * 12 / 1e4, ngay: l.loi.so * 365 / 1e6 })[l.loi.kieu] || 0;
+  /* hai ngày cách nhau mấy tháng: đủ tháng là tính một, ngày lẻ chia 30 */
+  function soThang(a, b) {
+    const x = H.tach(a), y = H.tach(b); let m = (y.y - x.y) * 12 + y.m - x.m; const moc = t => H.ngayKy({ ngayDau: a, lich: { kieu: 'thang', moi: 1, am: false } }, t + 1);
+    if (m > 0 && moc(m) > b) m--; if (m < 0) return 0; return m + Math.min(1, (H.soNgay(b) - H.soNgay(moc(m))) / 30);
+  }
+  const THANGAM = 29.530588 / 365.2425;
+  /* một kỳ dài bao nhiêu phần của năm */
+  const chuan = l => l.cach === 'cuoi' ? soThang(l.ngay, l.ngayDau) / 12 : l.lich.kieu === 'ngay' ? (l.lich.nghi && l.lich.moi === 1 ? 7 / 6 : l.lich.moi) / 365 : (l.lich.kieu === 'nua' ? .5 : l.lich.moi) * (l.lich.am ? THANGAM : 1 / 12);
+  const ngayTra = (l, i) => l.cach === 'cuoi' ? l.ngayDau : H.ngayKy(l, i);
+  /* kỳ thứ i dài thật bao nhiêu, chỉ dùng để xét mức lời. Kỳ đầu dài ngắn khác các kỳ sau thì tính theo ngày thật */
+  function daiKy(l, i) {
+    const c = chuan(l); if (l.cach === 'cuoi') return c;
+    if (i > 1) return l.lich.nghi ? (H.soNgay(ngayTra(l, i)) - H.soNgay(ngayTra(l, i - 1))) / 365 : c;
+    const n = H.soNgay(ngayTra(l, 1)) - H.soNgay(l.ngay); if (!l.lich.nghi && Math.abs(n - c * 365.2425) <= (l.lich.kieu === 'ngay' ? 0 : l.lich.am ? 1 : 3.5)) return c; return n / 365;
+  }
+  /* điều hẹn lúc đầu, bỏ hết chuyện về sau: để in giấy, xét mức lời, tính mã giấy */
+  const hen = l => ({ ...l, tra: [], khat: [], them: [] });
+  /* khất kỳ. Mỗi kỳ có: han là ngày phải trả; tu, den là quãng tính lời; them là tiền lời thêm vì khất.
+     mot: dời một kỳ, không quá ngày của kỳ sau. ca: kỳ đó và mọi kỳ sau lùi k kỳ */
+  function hanKy(l) {
+    const n = l.n, ra = [null]; for (let i = 1; i <= n; i++) { const h = ngayTra(l, i); ra.push({ han: h, tu: i > 1 ? ra[i - 1].han : l.ngay, den: h, them: 0, lech: 0 }); }
+    for (const e of conHL(l.khat).slice().sort((a, b) => a.m < b.m ? -1 : 1)) {
+      const s = e.so, o = ra[s]; if (!o) continue;
+      if (e.kieu === 'mot') { let d = e.den; if (s < n && d > ra[s + 1].han) d = ra[s + 1].han; if (d > o.han) o.han = d; if (l.cach !== 'cuoi') while (ngayTra(l, s + o.lech + 1) <= o.han) o.lech++; }
+      else { if (l.cach === 'cuoi') continue; for (let j = s; j <= n; j++) { ra[j].lech += e.k; const h = ngayTra(l, j + ra[j].lech); ra[j].han = h; if (j > s) { ra[j].tu = ra[j - 1].han; ra[j].den = h; } } }
+      o.them += e.tien;
+    }
+    return ra;
+  }
+  /* chia một số tiền ra n kỳ cho chẵn, phần lẻ dồn vào kỳ chót */
+  function chia(t, n) {
+    if (n === 1) return [t, t];
+    for (const u of [1000, 100, 10]) { const v = R(t / n / u) * u, c = t - v * (n - 1); if (v > 0 && c > 0 && Math.abs(c - v) <= v * .3) return [v, c]; }
+    const v = F(t / n); return [v, t - v * (n - 1)];
+  }
+  /* tổng tiền lời của mấy cách tính lời một lần */
+  function loiPhang(l) {
+    const k = l.loi.kieu; if (k === 'tien') return l.loi.so; if (k === 'moi') return l.loi.so * l.n - l.goc;
+    if (l.cach === 'tay') return tong(l.tay, x => x) - l.goc; return Fl(l.goc * nam(l) * chuan(l) * l.n);
+  }
+  const phang = l => l.cach === 'deu' || l.cach === 'cuoi' || l.cach === 'tay';
+  const nho = new WeakMap();
+  /* tiền từng kỳ: { so, ngay, goc, loi, tien, du: gốc còn nợ trước kỳ đó } */
+  function lichTra(l) {
+    if (l.cach === 'tudo') return [];
+    const bot = conHL(l.tra).filter(x => x.g), khoa = JSON.stringify([l.goc, l.cach, l.loi, l.n, l.lich, l.ngay, l.ngayDau, l.tay, bot.map(x => [x.m, x.tien, x.ngay]), conHL(l.khat).map(x => [x.m, x.so, x.kieu, x.den, x.k, x.tien])]), cu = nho.get(l);
+    if (cu && cu.khoa === khoa) return cu.ra;
+    const n = l.n, ra = [], hk = hanKy(l);
+    if (phang(l)) {
+      const T = l.goc + loiPhang(l), [v, c] = l.loi.kieu === 'moi' ? [l.loi.so, l.loi.so] : chia(T, n); let cong = 0, g0 = 0;
+      for (let i = 1; i <= n; i++) { const t = l.cach === 'tay' ? l.tay[i - 1] : i === n ? c : v; cong += t; const g1 = i === n ? l.goc : R(l.goc * cong / T), g = g1 - g0, h = hk[i]; ra.push({ so: i, ngay: h.han, tu: h.tu, den: h.den, them: h.them, goc: g, loi: t - g + h.them, tien: t + h.them, du: l.goc - g0 }); g0 = g1; }
+    } else {
+      const r = nam(l) * chuan(l), viec = bot.slice().sort((a, b) => a.ngay < b.ngay ? -1 : a.ngay > b.ngay ? 1 : a.m < b.m ? -1 : 1); let du = l.goc, muc = null, dung = 0, daLoi = 0;
+      const u = l.cach === 'nien' ? 1 : l.goc * r >= 1e4 ? 1000 : l.goc * r >= 1e3 ? 100 : 1;   // tiền lời mỗi kỳ cho chẵn, phần lẻ dồn qua kỳ sau
+      for (let i = 1; i <= n; i++) {
+        const { han: ngay, tu, den, them } = hk[i], con = n - i + 1, dai = Math.max(1, H.soNgay(den) - H.soNgay(tu)); let loi_ = du * r, doi = false;
+        while (viec.length && (viec[0].ngay < ngay || (i === n && viec[0].ngay <= ngay))) { const x = viec.shift(), t = Math.min(x.tien, du), d = Math.max(0, Math.min(dai, H.soNgay(den) - H.soNgay(x.ngay))); loi_ -= t * r * d / dai; du -= t; doi = true; }
+        dung += Math.max(0, loi_); const loi = Math.max(0, (i === n ? Fl(dung) : Fl(dung / u) * u) - daLoi); daLoi += loi;
+        if (doi || !muc) muc = du > 0 ? mucKy(l.cach, du, r, con) : { g: 0, a: 0 };
+        const g = i === n ? du : l.cach === 'loi' ? 0 : l.cach === 'giam' ? Math.min(du, muc.g) : Math.max(0, Math.min(du, muc.a - loi));
+        ra.push({ so: i, ngay, tu, den, them, goc: g, loi: loi + them, tien: g + loi + them, du }); du -= g;
+      }
+    }
+    nho.set(l, { khoa, ra }); return ra;
+  }
+  function mucKy(cach, du, r, n) {
+    if (cach === 'giam' || !r) { const v = chia(du, n)[0]; return { g: v, a: v }; }
+    const a = du * r / (1 - Math.pow(1 + r, -n));
+    for (const u of [1000, 100, 10, 1]) { const v = R(a / u) * u; if (v <= du * r) continue; let d = du, ok = true; for (let i = 1; i < n; i++) { d -= v - Fl(d * r); if (d <= 0) { ok = false; break; } } if (ok && Math.abs(d + Fl(d * r) - v) <= Math.max(v * .3, u === 1 ? n * 2 : 0)) return { g: 0, a: v }; }
+    return { g: 0, a: Math.ceil(a) };
+  }
+
+  /* ---------- Mức lời thật, so với mức luật cho. Phí thu trước cũng tính là lời, vì người vay phải trả thêm số đó ---------- */
+  const phi = l => l.phi || 0;
+  const namNo = l => { const k = lichTra(hen(l)); return tong(k, x => x.du * daiKy(l, x.so)) * (1 - phi(l) / l.goc); };
+  const thuThem = l => tong(lichTra(hen(l)), x => x.loi) + phi(l);
+  const hanTudo = l => l.ngayDau ? (H.soNgay(l.ngayDau) - H.soNgay(l.ngay)) / 365 : 0;
+  function mucLoi(l) {
+    if (l.cach === 'tudo') { const t = hanTudo(l); return !phi(l) ? nam(l) : t ? (phi(l) + l.goc * nam(l) * t) / ((l.goc - phi(l)) * t) : Infinity; }
+    const y = namNo(l), t = thuThem(l); return !t ? 0 : y > 0 ? t / y : Infinity;
+  }
+  const loiToiDa = l => l.cach === 'tudo' ? 0 : Math.max(0, Fl(TRAN * namNo(l)) - phi(l));
+  function quaMuc(l) {
+    if (DU.has(l.cach) || l.cach === 'tudo') { if (nam(l) > TRAN + 1e-9) return true; if (l.cach === 'tudo') return phi(l) > 0 && mucLoi(l) > TRAN + 1e-9; }
+    return thuThem(l) > Fl(TRAN * namNo(l));
+  }
+  /* mức cao nhất mà sổ còn nhận với cách trả này, dò cho đúng vì chia kỳ có làm tròn. Trả về loi: { kieu, so } */
+  function mucCaoNhat(l) {
+    const do_ = (kieu, b) => { const thu = v => !quaMuc({ ...hen(l), loi: { kieu: v ? kieu : 'khong', so: v } }); let a = 0; if (!thu(0)) return -1; while (b - a > 1) { const m = F((a + b) / 2); if (thu(m)) a = m; else b = m; } return a; };
+    if (l.cach === 'deu' || l.cach === 'cuoi') { let v = do_('tien', Math.max(2, F(l.goc * TRAN * Math.max(1, chuan(l) * l.n) * 1.2) + 10)); const c = F(v / 1000) * 1000; if (c > 0 && !quaMuc({ ...hen(l), loi: { kieu: 'tien', so: c } })) v = c; return { kieu: v > 0 ? 'tien' : 'khong', so: Math.max(0, v) }; }
+    const v = do_('nam', 2001); return { kieu: v > 0 ? 'nam' : 'khong', so: Math.max(0, v) };
+  }
+
+  /* có nhiêu trả nhiêu: lời cộng theo ngày trên gốc còn nợ, tiền trả vào thì trừ lời trước, trừ gốc sau, lời không đẻ thêm lời.
+     cong là số đồng nhân số ngày, luôn là số nguyên, nên cộng bao lâu cũng không lệch */
+  function tuDo(l, toi) {
+    const r = nam(l) / 365; let du = l.goc, cong = 0, daLoi = 0, moc = l.ngay; const buoc = [];
+    const chay = d => { if (d > moc) { cong += Math.max(0, du) * (H.soNgay(d) - H.soNgay(moc)); moc = d; } }, no = () => Math.max(0, Fl(cong * r) - daLoi);
+    for (const x of [...conHL(l.tra), ...conHL(l.them).map(x => ({ ...x, vay: 1 }))].filter(x => x.ngay <= toi).sort((a, b) => a.ngay === b.ngay ? (a.m < b.m ? -1 : 1) : a.ngay < b.ngay ? -1 : 1)) {
+      chay(x.ngay); if (x.vay) { du += x.tien; buoc.push({ x, loi: 0, goc: -x.tien, du }); continue; } const t = x.tien + (x.bot || 0), a = Math.min(no(), t); daLoi += a; du -= t - a; buoc.push({ x, loi: a, goc: t - a, du });
+    }
+    chay(toi); const loi = no(); return { du, loi, tong: du + loi, buoc };
+  }
+  const daTra = l => tong(conHL(l.tra), x => x.tien), daTre = l => tong(conHL(l.tra), x => x.tre || 0), daBot = l => tong(conHL(l.tra), x => x.bot || 0);
+  /* trả v vào một kỳ thì bao nhiêu là lời: trừ lời của kỳ trước, rồi gốc, rồi lời thêm vì khất */
+  const phanLoi = (k, v) => Math.min(v, k.loi - k.them) + Math.max(0, v - (k.tien - k.them));
+
+  /* tình trạng tới ngày nay */
+  function xet(l, nay) {
+    if (l.cach === 'tudo') { const t = tuDo(l, nay), qua = !!l.ngayDau && l.ngayDau < nay && t.tong > 0; return { ky: [], phai: t.tong + daTra(l) + daBot(l), con: t.tong, goc: t.du, loi: t.loi, tre: qua ? t.tong : 0, soTre: qua ? 1 : 0, treNgay: qua ? H.soNgay(nay) - H.soNgay(l.ngayDau) : 0, toi: null, nayPhai: qua || l.ngayDau === nay ? Math.max(0, t.tong) : 0, xong: t.tong <= 0, du: t.tong < 0 ? -t.tong : 0 }; }
+    const a = lichTra(l), goc0 = l.goc - tong(conHL(l.tra), x => x.g ? x.tien : 0); let co = tong(conHL(l.tra), x => x.g ? 0 : x.tien + (x.bot || 0)), traG = 0, traL = 0;
+    const phai = tong(a, x => x.tien), con = phai - co;
+    const ky = a.map(x => { const v = Math.min(Math.max(0, co), x.tien), vl = phanLoi(x, v); co -= v; traL += vl; traG += v - vl; return { ...x, da: v, thieu: x.tien - v }; });
+    const tre = ky.filter(x => x.ngay < nay && x.thieu > 0), toi = ky.find(x => x.thieu > 0) || null;
+    return { ky, phai, con, goc: goc0 - traG, traL, tre: tong(tre, x => x.thieu), soTre: tre.length, treNgay: tre.length ? H.soNgay(nay) - H.soNgay(tre[0].ngay) : 0, toi, nayPhai: tong(ky.filter(x => x.ngay <= nay), x => x.thieu), xong: con <= 0, du: con < 0 ? -con : 0 };
+  }
+  /* mỗi lần trả thì bao nhiêu về gốc, bao nhiêu là lời. Lời đã trừ phần bớt cho; xóa nợ thì lời thành số âm, là số mất */
+  function tachTra(l) {
+    const bot = x => x.bot || 0; if (l.cach === 'tudo') return tuDo(l, '9999-12-31').buoc.filter(b => !b.x.vay).map(b => ({ x: b.x, goc: b.goc, loi: b.loi - bot(b.x), tre: b.x.tre || 0 }));
+    const ky = lichTra(l), ra = []; let i = 0, v = 0;
+    for (const x of conHL(l.tra).slice().sort((a, b) => a.ngay === b.ngay ? (a.m < b.m ? -1 : 1) : a.ngay < b.ngay ? -1 : 1)) {
+      if (x.g) { ra.push({ x, goc: x.tien, loi: 0, tre: x.tre || 0 }); continue; }
+      let t = x.tien + bot(x), g = 0, lo = 0; while (t > 0 && i < ky.length) { const k = ky[i], d = Math.min(t, k.tien - v), a = phanLoi(k, v + d) - phanLoi(k, v); lo += a; g += d - a; v += d; t -= d; if (v >= k.tien) { i++; v = 0; } }
+      ra.push({ x, goc: g + t, loi: lo - bot(x), tre: x.tre || 0 });
+    }
+    return ra;
+  }
+  /* lời trễ hẹn: tính đúng từng ngày trên số còn thiếu của từng kỳ, trừ phần lời trễ đã trả.
+     Gốc trễ tính theo mức đã hẹn. Tiền lời trả trễ thì luật chỉ cho 10% một năm, nên phần đó không tính quá 10 */
+  function loiTre(l, nay) {
+    if (!l.tre) return 0; let sg = 0, sl = 0;
+    if (l.cach === 'tudo') {
+      if (!l.ngayDau || l.ngayDau >= nay) return 0; const them = Math.max(0, l.tre - nam(l) * 100); if (!them) return 0;   // gốc quá hẹn vẫn đang chạy lời như cũ, nên chỉ tính phần hơn
+      let d = l.ngayDau; const ds = [...new Set([...conHL(l.tra), ...conHL(l.them)].map(x => x.ngay).filter(x => x > l.ngayDau && x < nay))].sort(); for (const e of [...ds, nay]) { sg += Math.max(0, tuDo(l, d).du) * (H.soNgay(e) - H.soNgay(d)); d = e; }
+      return Math.max(0, Fl(sg * them / 36500) - daTre(l));
+    }
+    const a = lichTra(l).filter(x => x.ngay < nay), p = conHL(l.tra).filter(x => !x.g).sort((x, y) => x.ngay < y.ngay ? -1 : x.ngay > y.ngay ? 1 : 0); let N = 0;
+    for (const k of a) {
+      const duoi = N; N += k.tien; let C = 0, i = 0; while (i < p.length && p[i].ngay <= k.ngay) C += p[i].tien + (p[i++].bot || 0); let d = k.ngay;
+      while (d < nay && C < N) { const e = i < p.length && p[i].ngay < nay ? p[i].ngay : nay, v = Math.max(0, C - duoi), lo = k.loi - phanLoi(k, v), ngay = H.soNgay(e) - H.soNgay(d); sl += lo * ngay; sg += (k.tien - v - lo) * ngay; d = e; while (i < p.length && p[i].ngay <= e) C += p[i].tien + (p[i++].bot || 0); }
+    }
+    return Math.max(0, Fl((sg * l.tre + sl * Math.min(l.tre, TRAN_TRE_LOI)) / 36500) - daTre(l));
+  }
+  /* trả hết sớm: theo giấy, và nếu chỉ tính lời tới hôm nay */
+  function traHet(l, nay) {
+    const x = xet(l, nay); if (l.cach === 'tudo') return { giay: x.con, nayThoi: x.con, bot: 0 };
+    const phan = (v, a, b) => !v || nay <= a ? 0 : nay >= b ? v : Fl(v * (H.soNgay(nay) - H.soNgay(a)) / Math.max(1, H.soNgay(b) - H.soNgay(a)));
+    let den = 0; for (const k of x.ky) den += phan(k.loi - k.them, k.tu, k.den) + phan(k.them, k.den, k.ngay);
+    const v = Math.max(0, Math.min(x.con, x.goc + den - x.traL)); return { giay: x.con, nayThoi: v, bot: Math.max(0, x.con) - v };
+  }
+
+  /* khất: kỳ đầu tiên còn thiếu. Trả về { so, cu, thieu, mot: [từ, tới] hay null, ca: số kỳ ít nhất phải lùi, 0 là không lùi được } */
+  function duocKhat(l, nay) {
+    if (l.cach === 'tudo') return null; const x = xet(l, nay), t = x.toi; if (x.xong || !t) return null; const s = t.so, sau = x.ky[s], mai = t.ngay >= nay ? H.cong(t.ngay, 1) : nay;
+    const mot = !sau ? [mai, ''] : sau.ngay >= mai ? [mai, sau.ngay] : null; let ca = 0; if (sau && l.cach !== 'cuoi') { ca = 1; const o = hanKy(l)[s].lech; while (ca < 2000 && ngayTra(l, s + o + ca) < mai) ca++; }
+    return { so: s, cu: t.ngay, thieu: t.thieu, gocKy: Math.min(t.goc, t.thieu), goc: x.goc, mot, ca };
+  }
+  const ngayKhat = (l, so, kieu, v) => kieu === 'mot' ? v : ngayTra(l, so + hanKy(l)[so].lech + v);
+  /* khất thì gốc nằm lại thêm bấy nhiêu ngày: lời theo mức đã hẹn, và mức cao nhất luật cho */
+  function loiKhat(l, nay, kieu, v) { const k = duocKhat(l, nay); if (!k) return { ngay: 0, hen: 0, max: 0 }; const n = Math.max(0, H.soNgay(ngayKhat(l, k.so, kieu, v)) - H.soNgay(k.cu)), g = Math.max(0, kieu === 'mot' ? k.gocKy : k.goc), muc = thuThem({ ...l, phi: 0 }) ? Math.min(TRAN, mucLoi({ ...l, phi: 0 })) : 0; return { ngay: n, hen: Fl(g * muc * n / 365), max: Fl(g * TRAN * n / 365) }; }
+  /* gạch bỏ một lần khất: là lần khất mới nhất, và từ lúc khất tới giờ chưa trả lần nào */
+  const duocGachKhat = (l, e) => !e.huy && conHL(l.khat).every(x => x.m <= e.m) && !conHL(l.tra).some(x => x.m > e.m);
+  /* mượn thêm khi khoản có lịch cố định: khép khoản cũ, gốc còn nợ mang qua khoản mới, lời tới hôm nay trả riêng vì luật không cho lời đẻ lời */
+  function gopMoi(l, nay) { if (l.cach === 'tudo') return null; const x = xet(l, nay); if (x.xong || nay < l.ngay) return null; const v = traHet(l, nay).nayThoi, mang = Math.max(0, Math.min(x.goc, v)); return { mang, loi: v - mang, tien: v, bot: x.con - v }; }
+  /* bớt gốc được khi lời tính trên số còn nợ, không kỳ nào còn thiếu, chưa trả trước kỳ nào, và chưa tới kỳ chót */
+  function duocBot(l, nay) { if (!DU.has(l.cach) || !(nam(l) > 0)) return false; const x = xet(l, nay), t = x.toi; return !x.xong && !x.nayPhai && !!t && t.so < l.n && !t.da && !(t.ngay > t.den && t.den <= nay) && x.goc > 1 && (t.so === 1 || x.ky[t.so - 2].ngay <= nay); }
+  /* khách trả đúng hẹn mấy kỳ trên mấy kỳ đã tới hạn */
+  function dungHen(l, nay) {
+    if (l.cach === 'tudo') return { dung: 0, toi: 0 }; const p = conHL(l.tra).filter(x => !x.g).sort((x, y) => x.ngay < y.ngay ? -1 : x.ngay > y.ngay ? 1 : 0); let N = 0, C = 0, i = 0, dung = 0, toi = 0;
+    for (const k of lichTra(l)) { N += k.tien; while (C < N && i < p.length) C += p[i].tien + (p[i++].bot || 0); const luc = C >= N ? p[i - 1]?.ngay : ''; if (luc && luc <= k.ngay) { dung++; toi++; } else if (k.ngay < nay || luc) toi++; } return { dung, toi };
+  }
+
+  /* ---------- Sổ quỹ. Mỗi đồng ra vào đều có chỗ: tm là tiền mặt mình giữ, ck là tiền trong ngân hàng, nv:... là tiền người đi thu đang giữ ---------- */
+  const LOAIQUY = ['von', 'rut', 'chi', 'thu', 'gui', 'lay', 'nop'];
+  function dongTien(So) {
+    const ra = [], o = (c, nv) => c === 'chuyển khoản' ? 'ck' : nv ? 'nv:' + nv : 'tm', day = (ngay, cho, tien, loai, them) => { if (tien) ra.push({ ngay, cho, tien, loai, ...them }); };
+    for (const l of So.vay) {
+      const t = { v: l.id }, dua = o(l.dua), x = conHL(l.tra);
+      if (l.lyDo === 'hang') { day(l.ngay, dua, l.truoc || 0, 'truoc', t); day(l.ngay, 'tm', -(l.giaVon || 0), 'muahang', t); }
+      else if (l.lyDo !== 'cu') day(l.ngay, dua, -(l.goc - (l.gopTu ? l.gopTu.mang : 0)), 'chovay', t);
+      day(l.ngay, dua, phi(l), 'phi', t); for (const e of conHL(l.them)) day(e.ngay, o(e.cach), -e.tien, 'chovay', { ...t, m: e.m });
+      for (const e of x) { const c = o(e.cach, e.nv); day(e.ngay, c, e.tien - (e.mang || 0), 'thuno', { ...t, m: e.m }); day(e.ngay, c, e.tre || 0, 'tre', { ...t, m: e.m }); }
+    }
+    for (const q of conHL(So.quy)) { const t = { q: q.id }, c = o(q.cach);
+      if (q.loai === 'von' || q.loai === 'thu') day(q.ngay, c, q.tien, q.loai, t); else if (q.loai === 'rut' || q.loai === 'chi') day(q.ngay, c, -q.tien, q.loai, t);
+      else if (q.loai === 'gui') { day(q.ngay, 'tm', -q.tien, 'gui', t); day(q.ngay, 'ck', q.tien, 'gui', t); } else if (q.loai === 'lay') { day(q.ngay, 'ck', -q.tien, 'lay', t); day(q.ngay, 'tm', q.tien, 'lay', t); }
+      else if (q.loai === 'nop') { day(q.ngay, 'nv:' + q.nv, -q.tien, 'nop', t); day(q.ngay, c, q.tien, 'nop', t); } }
+    return ra;
+  }
+  /* Hai bên phải bằng nhau từng đồng. Có gì: tiền đang giữ cộng gốc đang ở ngoài. Từ đâu: vốn bỏ vào trừ rút ra, cộng lời ròng.
+     Hàng bán góp không ghi tiền vốn, và nợ cũ chép vào sổ, thì coi như vốn bỏ vào bằng hàng, bằng nợ */
+  function doiSo(So, nay) {
+    const d = dongTien(So), cho = {}; for (const x of d) cho[x.cho] = (cho[x.cho] || 0) + x.tien; const T = k => tong(d.filter(x => x.loai === k), x => x.tien), ng = laiLo(So, '0000', '9999'), ngoai = tong(So.vay, l => xet(l, nay).goc);
+    const vonHang = tong(So.vay, l => l.lyDo === 'hang' && !l.giaVon ? l.gia : 0), vonCu = tong(So.vay, l => l.lyDo === 'cu' ? l.goc - (l.gopTu ? l.gopTu.mang : 0) : 0), tienCo = tong(Object.values(cho), x => x);
+    const von = T('von'), rut = -T('rut'); return { cho, tienCo, ngoai, co: tienCo + ngoai, von, rut, vonHang, vonCu, lai: ng.rong, tu: von - rut + vonHang + vonCu + ng.rong, lech: tienCo + ngoai - (von - rut + vonHang + vonCu + ng.rong) };
+  }
+  /* lời lỗ trong một khoảng ngày, chỉ tính tiền đã cầm vào tay */
+  function laiLo(So, tu, den) {
+    const r = { chovay: 0, goc: 0, loi: 0, tre: 0, phi: 0, hang: 0, thu: 0, chi: 0, mat: 0, soVay: 0, thuve: 0 }, trong = n => n >= tu && n <= den;
+    for (const l of So.vay) {
+      if (trong(l.ngay)) { r.soVay++; r.phi += phi(l); if (l.lyDo === 'hang') { if (l.giaVon) r.hang += l.gia - l.giaVon; } else if (l.lyDo !== 'cu') r.chovay += l.goc - (l.gopTu ? l.gopTu.mang : 0); }
+      for (const e of conHL(l.them)) if (trong(e.ngay)) r.chovay += e.tien;
+      /* bớt nhiều hơn tiền lời thì phần dư là gốc bị mất */
+      for (const t of tachTra(l)) if (trong(t.x.ngay)) { const mat = Math.max(0, -t.loi); r.thuve += t.x.tien - (t.x.mang || 0) + t.tre; r.goc += t.goc - mat - (t.x.mang || 0); r.loi += Math.max(0, t.loi); r.mat += mat; r.tre += t.tre; }
+    }
+    for (const q of conHL(So.quy)) if (trong(q.ngay)) { if (q.loai === 'thu') r.thu += q.tien; if (q.loai === 'chi') r.chi += q.tien; }
+    r.rong = r.loi + r.tre + r.phi + r.hang + r.thu - r.chi - r.mat; return r;
+  }
+
+  /* kiểm một khoản đọc từ file */
+  function hopLe(l, coKhach, iso) {
+    const n = v => Number.isSafeInteger(v) && v >= 0 && v <= 1e13, chu = (v, m) => v == null || (typeof v === 'string' && v.length <= m), ma = v => typeof v === 'string' && /^[a-z0-9]{1,60}$/i.test(v);
+    if (!l || !ma(l.id) || !coKhach(l.kh) || typeof l.ten !== 'string' || l.ten.length > 200 || !['tien', 'hang', 'cu'].includes(l.lyDo)) return false;
+    if (!n(l.goc) || !l.goc || !CACH.includes(l.cach) || !l.loi || !['khong', 'nam', 'thang', 'ngay', 'tien', 'moi'].includes(l.loi.kieu) || !n(l.loi.so) || !n(l.n) || l.n < 1 || l.n > 1000 || !n(l.tre) || l.tre > 20 || !n(l.phi || 0) || (l.phi || 0) >= l.goc) return false;
+    if ((DU.has(l.cach) || l.cach === 'tudo') && ['tien', 'moi'].includes(l.loi.kieu)) return false; if (l.loi.kieu === 'moi' && (l.cach !== 'deu' || l.loi.so * l.n < l.goc)) return false;
+    if (!l.lich || !['ngay', 'thang', 'nua'].includes(l.lich.kieu) || (l.lich.kieu !== 'nua' && !(n(l.lich.moi) && l.lich.moi && l.lich.moi <= 400))) return false;
+    if (!iso(l.ngay) || (l.cach === 'tudo' ? l.ngayDau && !iso(l.ngayDau) : !iso(l.ngayDau) || l.ngayDau < l.ngay)) return false;
+    if (l.cach === 'tay' && (!Array.isArray(l.tay) || l.tay.length !== l.n || !l.tay.every(v => n(v) && v > 0) || tong(l.tay, x => x) < l.goc)) return false;
+    if (l.lyDo === 'hang' && (!n(l.gia) || !n(l.truoc || 0) || l.gia - (l.truoc || 0) !== l.goc || !n(l.giaVon || 0))) return false; if (l.gopTu && !(n(l.gopTu.mang) && n(l.gopTu.them) && l.gopTu.mang + l.gopTu.them === l.goc)) return false;
+    for (const k of ['tra', 'khat', 'them', 'nhatKy', 'anh']) if (l[k] !== undefined && !Array.isArray(l[k])) return false; if (!Array.isArray(l.tra)) return false;
+    const phieu = e => e && ma(e.m) && n(e.tien) && iso(e.ngay) && chu(e.cach, 60) && n(e.bot || 0) && n(e.tre || 0) && n(e.mang || 0);
+    if (![...l.tra, ...(l.khat || []), ...(l.them || [])].every(phieu)) return false;
+    if ((l.khat || []).some(e => !n(e.so) || !e.so || e.so > l.n || !(e.kieu === 'mot' ? iso(e.den) : e.kieu === 'ca' && n(e.k) && e.k > 0 && e.k <= 2000)) || ((l.them || []).length && l.cach !== 'tudo') || ((l.khat || []).length && l.cach === 'tudo')) return false;
+    return !(l.nhatKy || []).some(x => !x || !chu(x.t, 60) || !chu(x.chu, 2000));
+  }
+  return { CACH, DU, TRAN, LOAIQUY, tong, conHL, nam, soThang, chuan, chia, loiPhang, lichTra, mucLoi, loiToiDa, mucCaoNhat, quaMuc, thuThem, tuDo, daTra, daTre, daBot, xet, tachTra, loiTre, traHet, duocBot, dungHen, hopLe, hen, hanKy, duocKhat, ngayKhat, loiKhat, duocGachKhat, gopMoi, dongTien, doiSo, laiLo };
+})();
+if (typeof module !== 'undefined') module.exports = GOP;
+
+const DB = (() => {
+  const S = JSON.stringify, dung = m => typeof m === 'string' && /^[a-z0-9]{1,60}$/i.test(m), doc = s => { try { return s === undefined ? undefined : JSON.parse(s); } catch { return undefined; } };
+  const thang = m => { const t = new Date(parseInt(String(m).slice(0, 9), 36) || 0), y = t.getUTCFullYear(); return y > 2000 && y < 2200 ? y * 100 + t.getUTCMonth() + 1 : 0; };
+  const nhom = id => /^[vtl]_/.test(id) ? id.split('_')[1] : 'c', danhMa = a => (a || []).forEach(x => { if (!dung(x.m)) x.m = maMoi(); });
+  /* c_cai: cửa hàng, mỗi người đi thu một ô. k_: khách. q_: sổ quỹ theo tháng */
+  function phangChung(s) {
+    const ra = {}, { nv, ...c } = s.cai, C = ra.c_cai = { x: S(c) }; nv.forEach(n => C['n' + n.id] = S(n));
+    for (const k of s.khach) { const { link, ...x } = k; ra['k_' + k.id] = { x: S(x), ...(link ? { l: S(link) } : {}) }; }
+    for (const q of s.quy) { const g = 'q_' + thang(q.id); (ra[g] = ra[g] || {})['q' + q.id] = S(q); } return ra;
+  }
+  /* v_: lời hẹn, khất (k), vay thêm (t), chữ ký (s), xác nhận nợ (x_). t_: các lần trả theo tháng. l_: nhật ký theo tháng */
+  function phangVay(l) {
+    const { tra, nhatKy, khat, them, ky, xn, lb, ...x } = l, ra = {}, G = ra['v_' + l.id] = { x: S(x) }; if (lb) G.lb = S(lb); [tra, nhatKy, khat, them, xn].forEach(danhMa);
+    for (const [c, a] of [['k', khat], ['t', them], ['x_', xn]]) (a || []).forEach(e => G[c + e.m] = S(e)); for (const a in ky || {}) G['s' + a] = S(ky[a]);
+    for (const [c, a] of [['t_', tra], ['l_', nhatKy]]) (a || []).forEach(e => { const k = `${c}${l.id}_${thang(e.m)}`; (ra[k] = ra[k] || {})['t' + e.m] = S(e); }); return ra;
+  }
+  function dungChung(ds) {
+    const ra = { cai: null, khach: [], quy: [] };
+    for (const id of Object.keys(ds).sort()) {
+      const q = ds[id]; if (q.xoa) continue; const f = q.f;
+      if (id === 'c_cai') { const c = doc(f.x); if (c) ra.cai = { ...c, nv: Object.keys(f).filter(z => z[0] === 'n').sort().map(z => doc(f[z])).filter(n => n && dung(n.id) && typeof n.ten === 'string') }; }
+      else if (id.startsWith('k_')) { const x = doc(f.x), l = doc(f.l); if (x && x.id === id.slice(2) && typeof x.ten === 'string') ra.khach.push({ ...x, ...(l ? { link: l } : {}) }); }
+      else if (id.startsWith('q_')) for (const z in f) { const e = doc(f[z]); if (e && dung(e.id)) ra.quy.push(e); }
+    }
+    ra.quy.sort((a, b) => a.id < b.id ? -1 : 1); return ra;
+  }
+  function dungVay(id, ds) {
+    const g = ds['v_' + id], x = g && !g.xoa ? doc(g.f.x) : null; if (!x || x.id !== id) return null; const f = g.f, khoa = Object.keys(f).sort(), sx = a => a.filter(e => e && dung(e.m)).sort((p, q) => p.m < q.m ? -1 : 1);
+    const rieng = c => sx(khoa.filter(z => z.startsWith(c) && dung(z.slice(c.length))).map(z => doc(f[z]))), lay = d => { const a = []; for (const z in ds) if (z.startsWith(d) && !ds[z].xoa) for (const m in ds[z].f) a.push(doc(ds[z].f[m])); return sx(a); };
+    const khat = rieng('k'), them = rieng('t'), xn = rieng('x_'), ky = {}; for (const a of ['a', 'b', 'c']) { const k = doc(f['s' + a]); if (k) ky[a] = k; } const lb = doc(f.lb);
+    return { ...x, ...(khat.length ? { khat } : {}), ...(them.length ? { them } : {}), ...(Object.keys(ky).length ? { ky } : {}), ...(xn.length ? { xn } : {}), ...(lb ? { lb } : {}), tra: lay(`t_${id}_`), nhatKy: lay(`l_${id}_`) };
+  }
+  /* chỗ khác nhau giữa hai lần chẻ */
+  function lech(a, b) {
+    const ra = {}; for (const id in b) { if (!a[id]) { ra[id] = { moi: true, f: { ...b[id] } }; continue; } const f = {}; for (const k in b[id]) if (b[id][k] !== a[id][k]) f[k] = b[id][k]; for (const k in a[id]) if (!(k in b[id])) f[k] = null; if (Object.keys(f).length) ra[id] = { f }; }
+    for (const id in a) if (!b[id]) ra[id] = { xoa: true, f: {} }; return ra;
+  }
+  const gop = (cu, x) => x.xoa || !cu ? x : cu.xoa ? { moi: true, thay: true, f: { ...x.f } } : { ...cu, f: { ...cu.f, ...x.f } };
+  function de(q, x) { if (x.xoa) return { f: {}, xoa: true }; const f = x.thay ? {} : { ...(q ? q.f : {}) }; for (const k in x.f) if (x.f[k] === null) delete f[k]; else f[k] = x.f[k]; return { f, xoa: x.moi ? false : !!(q && q.xoa) }; }
+  /* mảnh mồ côi: khoản đã xóa mà lần trả hay nhật ký còn sót */
+  const rac = ds => Object.keys(ds).filter(id => /^[tl]_/.test(id) && !ds[id].xoa && ds['v_' + id.split('_')[1]]?.xoa);
+  return { thang, nhom, phangChung, phangVay, dungChung, dungVay, lech, gop, de, rac };
+})();
+return { GOP, DB }; })();
+const Q48_ID = /^[ckqvtl]_[A-Za-z0-9_]{1,140}$/;
+try{
+  if(!Q9_TIEN_TO.some(x => x[1] === "gop")) Q9_TIEN_TO.push(["Sổ Góp", "gop"]);
+  if(!Q10_APPS.includes("gop")) Q10_APPS.push("gop");
+  Q10_BAN_DAU.gop = "2027-01-01-SG1"; Q10_DUOI.gop = /SG\d+$/; Q12_APP.gop = "Sổ Góp"; Q23_TEN_KHO.den = "Khách gửi về qua link";
+}catch(e){ console.warn("[5.6.74] thêm Sổ Góp:", e); }
+try{
+  const _q48Apps = q23Apps;
+  q23Apps = function(uid){ const ds = _q48Apps.apply(this, arguments); try{ ds.push({ a:"gop", ten:"Sổ Góp", kho: [{ k:"doc", ten:"Sổ góp (từng mảnh)", p: ["sogop", uid, "doc"] }, { k:"den", ten:"Khách gửi về qua link", p: ["sogop", uid, "den"] }] }); }catch(e){} return ds; };
+}catch(e){ console.warn("[5.6.74] dữ liệu app:", e); }
+
+/* ─────────── Đọc và dựng lại sổ ─────────── */
+async function q48Doc(uid, noi){
+  try{ const s = await getDocs(collection(fdb, "sogop", uid, "doc")); return s.docs.map(d => ({ id: d.id, d: d.data() || {} })); }
+  catch(e){ if(!q20Cam(e)) throw e; noi && noi("  ⚠️ Sổ Góp: máy chủ từ chối quyền đọc, coi như trống (chưa dán Rules QT63?)"); return []; }
+}
+const q48Song = ds => (ds || []).filter(r => r && r.d && r.d.xoa !== true), q48Khoan = ds => q48Song(ds).filter(r => String(r.id)[0] === "v").length;
+function q48Dung(ds){
+  const { GOP, DB } = Q48, nhom = {}, nay = hnay(); let hong = 0;
+  for(const r of ds || []){ if(!r.d || !r.d.f || typeof r.d.f !== "object"){ hong++; continue; } const g = DB.nhom(r.id); (nhom[g] = nhom[g] || {})[r.id] = { f: r.d.f, xoa: r.d.xoa === true }; }
+  const c = DB.dungChung(nhom.c || {}), ten = {}, vay = [], ra = []; c.khach.forEach(k => { ten[k.id] = k.ten; });
+  for(const g in nhom){ if(g === "c") continue; let l = null; try{ l = DB.dungVay(g, nhom[g]); }catch(e){} if(!l){ if(nhom[g]["v_" + g] && !nhom[g]["v_" + g].xoa) hong++; continue; }
+    const x = { id: g, ten: String(l.ten || g), ai: String(ten[l.kh] || "?"), goc: num(l.goc), hang: l.lyDo === "hang", loi: [], ky: !!(l.ky && l.ky.b), con: 0, da: 0, tre: 0, treNgay: 0 };
+    try{ const t = GOP.xet(l, nay); Object.assign(x, { con: Math.max(0, t.con), tre: t.tre, treNgay: t.treNgay, da: GOP.daTra(l), xong: t.xong, toi: t.toi ? t.toi.ngay : "" }); if(t.du) x.loi.push(`ghi dư ${tienD(t.du)}, có thể hai máy ghi trùng`); vay.push(l); }catch(e){ x.loi.push("không tính được: " + (e.message || e)); }
+    ra.push(x); }
+  ra.sort((a, b) => (a.xong ? 1 : 0) - (b.xong ? 1 : 0) || b.tre - a.tre || (a.id < b.id ? 1 : -1));
+  let lech = 0, tien = 0; try{ const d = GOP.doiSo({ cai: c.cai || { nv: [] }, khach: c.khach, vay, quy: c.quy }, nay); lech = d.lech; tien = d.tienCo; }catch(e){ lech = null; }
+  return { cua: c.cai ? String(c.cai.ten || c.cai.chu || "") : "", khach: c.khach.length, nv: c.cai ? c.cai.nv.length : 0, vay: ra, lech, tien, hong, manh: (ds || []).length, song: q48Song(ds).length };
+}
+async function q48Nap(t){
+  const S = t.S, q = S.q48 || (S.q48 = {}), uid = S.uid; q.dang = true; q.loi = ""; q48Ve(t);
+  try{
+    const gc = [], ds = await q48Doc(uid, m => gc.push(m.replace(/^\s*⚠️\s*/, "")));
+    let link = 0, den = 0; try{ link = (await getDocs(query(collection(fdb, "gop_link"), where("chu", "==", uid)))).size; den = (await getDocs(collection(fdb, "sogop", uid, "den"))).size; }catch(e){ if(!q20Cam(e)) throw e; }
+    if(S.uid !== uid) return; q.so = q48Dung(ds); q.link = link; q.den = den; q.gc = gc; q.luc = Date.now();
+  }catch(e){ q.loi = maLoi(e); }
+  finally{ q.dang = false; q48Ve(t); }
+}
+function q48Html(S){
+  const q = S.q48 || {}, so = q.so;
+  if(q.dang && !so) return `<p class="nho">Đang đọc sổ góp…</p>`;
+  if(q.loi) return `<div class="bao xau">${esc(q.loi)}</div><button class="nut" data-act="q48-lai">Đọc lại</button>`;
+  if(!so) return "";
+  const cong = k => so.vay.reduce((s, x) => s + num(x[k]), 0), sua = so.vay.filter(x => x.loi.length), ngayD = s => s ? s.split("-").reverse().join("/") : "", kv = (a, b) => `<div class="kv"><span>${a}</span><span>${b}</span></div>`;
+  let h = (q.gc || []).map(x => `<div class="bao canh">${esc(x)}</div>`).join("")
+    + `<div class="nhom">${so.cua ? kv("Cửa hàng", esc(so.cua)) : ""}${kv("Người góp", so.khach)}${kv("Khoản đang góp", so.vay.filter(x => !x.xong).length)}${kv("Khoản đã xong", so.vay.filter(x => x.xong).length)}${kv("Còn phải thu", tienD(cong("con")))}${kv("Đang trễ", tienD(cong("tre")))}${kv("Người đi thu", so.nv)}${kv("Link đang mở", num(q.link))}${kv("Lời khách gửi về", num(q.den))}${kv("Mảnh trên máy chủ", so.manh + (so.hong ? ` · ${so.hong} hỏng` : ""))}${kv("Đối sổ", so.lech === 0 ? "khớp" : so.lech == null ? "chưa tính được" : "lệch " + tienD(so.lech))}</div>`;
+  if(sua.length) h += mucHtml("Cần xem", sua.length) + `<div class="nhom">${sua.map(x => dongHtml({ ic:"canh", lop:"dong-c", t: esc(x.ai + ", " + x.ten), d: esc(x.loi.slice(0, 5).join(" · ")) })).join("")}</div>`;
+  h += mucHtml("Từng khoản", so.vay.length) + `<div class="nhom">${so.vay.slice(0, 200).map(x => dongHtml({ t: esc(x.ai) + (x.xong ? " " + chip("đã xong", "") : x.tre ? " " + chip("trễ " + num(x.treNgay) + " ngày", "canh") : ""), d: esc(`${x.ten} · ${x.hang ? "bán hàng góp" : "cho vay"} · gốc ${tienD(x.goc)} · đã trả ${tienD(x.da)} · còn ${tienD(x.con)}${!x.xong && x.toi ? " · hẹn " + ngayD(x.toi) : ""}${x.ky ? " · đã ký giấy" : ""}`) })).join("") || trong("Khách chưa ghi khoản nào", "")}</div>${so.vay.length > 200 ? `<p class="nho">Còn ${so.vay.length - 200} khoản nữa. Bấm Tải sổ này về máy để lấy đủ.</p>` : ""}`
+    + `<p class="nho">Chỉ xem. Số ở đây tính bằng đúng bộ tính trong app nên giống số khách thấy.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="nut" data-act="q48-lai">Đọc lại</button><button class="nut" data-act="q48-luu">Tải sổ này về máy</button>${q.link ? `<button class="nut nguy" data-act="q48-tatlink">Tắt hết ${num(q.link)} link</button>` : ""}</div>`;
+  return h;
+}
+function q48Ve(t){ try{ if(!TAM.includes(t) || !t.S || t.S.tab !== "gop") return; const th = $("#hoThan", t.than); if(th) th.innerHTML = q48Html(t.S); }catch(e){ console.warn("q48 vẽ:", e); } }
+function q48ThemTab(t){
+  try{
+    const bar = $(".tab-tam", t.than); if(!bar || bar.querySelector('[data-t="gop"]')) return; const on = t.S.tab === "gop";
+    if(on) bar.querySelectorAll("button.on").forEach(b => b.classList.remove("on"));
+    const b = document.createElement("button"); b.dataset.act = "ho-tab"; b.dataset.t = "gop"; b.textContent = "Sổ góp"; if(on) b.className = "on";
+    const sau = bar.querySelector('[data-t="hui"]') || bar.querySelector('[data-t="dl"]'); if(sau && sau.nextSibling) bar.insertBefore(b, sau.nextSibling); else bar.appendChild(b);
+  }catch(e){}
+}
+try{
+  const _q48Ve = veHoSo;
+  veHoSo = function(t){
+    const S = t && t.S;
+    if(!S || S.tab !== "gop"){ const r = _q48Ve.apply(this, arguments); q48ThemTab(t); return r; }
+    let r; S.tab = "gp"; try{ r = _q48Ve.apply(this, arguments); } finally { S.tab = "gop"; }
+    try{ const bar = $(".tab-tam", t.than); if(bar) bar.querySelectorAll("button.on").forEach(b => b.classList.remove("on")); }catch(e){}
+    q48ThemTab(t);
+    if(!S.q48 || (!S.q48.so && !S.q48.dang && !S.q48.loi)) q48Nap(t); else q48Ve(t);
+    return r;
+  };
+}catch(e){ console.warn("q48 móc hồ sơ:", e); }
+/* Xoá mọi link của một tài khoản. Sổ không đụng. */
+async function q48XoaLink(uid){
+  let n = 0;
+  try{ const s = dnThat(await getDocs(query(collection(fdb, "gop_link"), where("chu", "==", uid)))); for(const d of s.docs){ n += await dnQuet(collection(fdb, "gop_link", d.id, "to")); await deleteDoc(d.ref); n++; } }
+  catch(e){ if(!q20Cam(e)) throw e; }
+  return n;
+}
+async function q48XoaHinh(uid, log){
+  const { m, s } = await dnKho(); let ds = [];
+  try{ ds = (await m.listAll(m.ref(s, `u/${uid}/gop`))).items; }
+  catch(e){ if(e && e.code === "storage/unauthorized"){ if(log) log("  · Kho ảnh chưa cho dọn hình Sổ Góp (chưa dán luật kho ảnh bản 2), chưa xoá được hình"); return 0; } throw e; }
+  let n = 0; for(const f of ds){ try{ await m.deleteObject(f); n++; }catch(e){ if(!(e && e.code === "storage/object-not-found")) throw e; } }
+  if(n && log) log(`  · Đã xoá ${n} hình Sổ Góp`); return n;
+}
+Object.assign(TEN_VIEC, { gop_tat_link:"Tắt hết link khách góp (Sổ Góp)" });
+Object.assign(ACT, {
+  "q48-lai": b => { const t = tamCua(b); if(t && t.S) q48Nap(t); },
+  "q48-luu": async b => { const t = tamCua(b), uid = t.S.uid; await chay(b, async () => { const ds = await q48Doc(uid); taiFile({ app:"so-gop", ban: CFG.ver, uid, email: emailCua(uid) || "", luc: new Date().toISOString(), doc: ds.map(r => ({ id: r.id, d: q9Tron(r.d) })) }, "so-gop-" + String(emailCua(uid) || uid).replace(/[^a-zA-Z0-9._-]/g, "_") + "-" + hnay() + ".json"); }, "Đang tải…"); },
+  "q48-tatlink": async b => { const t = tamCua(b), uid = t.S.uid;
+    if(!(await hoi({ tieuDe:"Tắt hết link khách góp", nguy:true, nutOk:"Tắt hết", noiDung:`${emailCua(uid) || uid}\n\nMọi link đã gửi cho người góp sẽ không mở được nữa. Sổ và chữ ký vẫn còn. Chủ sổ muốn gửi lại thì bấm Tắt link rồi gửi link mới trong app.` }))) return;
+    await chay(b, async () => { const n = await q48XoaLink(uid); await ghiChung("gop_tat_link", { ghi: `${emailCua(uid) || uid} · ${n} bản ghi` }, uid, "gop"); bao("Đã tắt hết link"); await q48Nap(t); }, "Đang tắt…"); }
+});
+
+/* ─────────── Ghi sổ vào một tài khoản (Chuyển, Nạp file, Khôi phục) ───────────
+   Bỏ mã link cũ trong sổ (ô l của khách, ô lb của người bảo đảm): link gắn với tài khoản cũ, để lại thì app khách gửi link lên bị từ chối. */
+async function q48Ghi(uid, ds){
+  const lo = q20Lo(); let n = 0;
+  for(const r of ds || []){
+    if(!r || typeof r.id !== "string" || !Q48_ID.test(r.id) || !r.d || !r.d.f || typeof r.d.f !== "object" || Array.isArray(r.d.f)) continue;
+    const f = {}; for(const k in r.d.f) if(typeof r.d.f[k] === "string" && !(k === "l" && r.id[0] === "k") && !(k === "lb" && r.id[0] === "v")) f[k] = r.d.f[k];
+    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.74" };
+    await lo.set(doc(fdb, "sogop", uid, "doc", r.id), Object.assign({}, d, { t: serverTimestamp() }), null, d); n++;
+  }
+  await lo.day(); return n;
+}
+const q48CoSo = ds => q48Song(ds).some(r => r.id !== "c_cai");
+try{
+  const _q48Lay = cdlLayKho, _q48Dem = cdlDem, _q48Ghi = cdlGhiKho, _q48Json = cdlRaJson, _q48Nap = cdlNapKho, _q48MoNap = moNapFile;
+  cdlLayKho = async function(uid, log){
+    const noi = m => { try{ log && log(m); }catch(e){} }, kho = await _q48Lay(uid, log), ds = await q48Doc(uid, noi);
+    if(ds.length){ kho.q48 = ds; noi(`  ✓ Sổ Góp: ${q48Khoan(ds)} khoản · ${q48Song(ds).length} mảnh`); } return kho;
+  };
+  cdlDem = function(kho){ const r = _q48Dem(kho); try{ const n = ((kho && kho.q48) || []).length; if(n){ r.nApp = (r.nApp || 0) + n; r.tong += n; } }catch(e){} return r; };
+  cdlGhiKho = async function(uidM, kho, log){
+    const noi = m => { try{ log && log(m); }catch(e){} }, g = kho && kho.q48;
+    if(g && g.length && q48CoSo(await q48Doc(uidM, noi)) && !(await hoi({ tieuDe:"Tài khoản mới đã có Sổ Góp", noiDung:"Tài khoản MỚI đang có khách hoặc khoản góp trong Sổ Góp.\n\nChép vào sẽ TRỘN: trùng mã thì lấy bản của tài khoản cũ, khác mã thì cộng thêm.\n\nHuỷ thì chưa ghi gì, chưa chuyển giấy phép.", nutOk:"Vẫn chép", nguy:true })))
+      throw new Error("Đã huỷ, tài khoản mới đang có dữ liệu Sổ Góp. Chưa ghi gì, chưa chuyển giấy phép.");
+    const dem = await _q48Ghi(uidM, kho, log); if(!g || !g.length) return dem;
+    noi("• Ghi Sổ Góp…"); const n = await q48Ghi(uidM, g); noi(`  ✓ Xong ${n} mảnh Sổ Góp (link cũ không chuyển, chủ sổ gửi link lại. Hình nằm ở kho ảnh tài khoản cũ, không chuyển)`); return dem + n;
+  };
+  cdlRaJson = function(uid, email, kho){
+    const out = _q48Json(uid, email, kho);
+    try{ const g = kho && kho.q48; if(g && g.length){ if(!out.apps || typeof out.apps !== "object") out.apps = { v:1, users:{}, ganoi:null }; out.apps.gop = { doc: g.map(r => ({ id: r.id, d: q9Tron(r.d) })) }; } }catch(e){}
+    return out;
+  };
+  const tuFile = obj => { const A = obj && obj.apps; return A && A.v === 1 && A.gop && Array.isArray(A.gop.doc) ? A.gop.doc : null; };
+  cdlNapKho = async function(uid, obj, log){
+    const n = await _q48Nap(uid, obj, log), T = tuFile(obj); if(!T) return n;
+    const noi = m => { try{ log && log(m); }catch(e){} }; noi("• Nạp Sổ Góp…"); const k = await q48Ghi(uid, T); noi(`  ✓ ${k} mảnh Sổ Góp`); return n + k;
+  };
+  moNapFile = async function(uid, obj, tenF){
+    const kq = await _q48MoNap(uid, obj, tenF);
+    try{ const T = tuFile(obj);
+      if(T && T.length){ const t = TAM[TAM.length - 1], the = t && t.S && t.S.obj === obj ? t.than.querySelector(".the") : null;
+        if(the){ const el = document.createElement("div"); el.className = "kv"; el.innerHTML = `<span>Sổ Góp</span><span>${esc(`${q48Khoan(T)} khoản · ${T.length} mảnh`)}</span>`; the.appendChild(el); } } }catch(e){}
+    return kq;
+  };
+}catch(e){ console.warn("[5.6.74] móc chuyển Sổ Góp:", e); }
+
+/* ─────────── Dọn khách đã nghỉ, khôi phục, xoá tài khoản ─────────── */
+try{
+  Q35.gop = { ten:"Sổ Góp", lic:["gop"], users: [], goc: [["sogop","doc"],["sogop","den"]] };
+  if(!Q35_NHOM.includes("gop")) Q35_NHOM.push("gop");
+  const _q48Xoa = q35Xoa, _q48Nap35 = q35Nap;
+  q35Xoa = async function(uid, nhom, log){ if(nhom !== "gop") return _q48Xoa.apply(this, arguments); const lk = await q48XoaLink(uid), r = await _q48Xoa.apply(this, arguments); r.dem += await q48XoaHinh(uid, log); if(lk) log(`  · Đã xoá ${lk} bản ghi link khách góp`); return { dem: r.dem, lk: r.lk + lk }; };
+  q35Nap = async function(x, nhom, log){
+    if(nhom !== "gop") return _q48Nap35.apply(this, arguments);
+    const T = (x.kho && x.kho["sogop/doc"]) || [], dem = await q48Ghi(x.uid, T), bo = T.length - dem;
+    await setDoc(doc(fdb, "accounts", x.uid), { donApp: { gop: { napLai: new Date() } } }, { merge: true });
+    await ghiTK(x.uid, "nap_app_nghi", { ghi: `Sổ Góp · ${dem} bản ghi` }); await ghiChung("nap_app_nghi", { ghi: `${x.email || x.uid} · Sổ Góp · ${dem} bản ghi` }, x.uid);
+    log && log(`✓ Đã nạp lại ${dem} bản ghi${bo ? ` · bỏ ${bo} dòng lạ` : ""}`); return { dem, bo };
+  };
+}catch(e){ console.warn("[5.6.74] móc dọn khách nghỉ:", e); }
+
+/* ─────────── Trợ lý giám đốc ─────────── */
+function q48TraLoi(goc){
+  const L = LIC.filter(l => l.app === "gop"), cho = REQ.filter(r => r._app === "gop" && rCho(r)).length, gia = giaApp("gop");
+  return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"📗 Mở Sổ Góp", data:'data-ma="gop"' }, { act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }],
+    t: `Sổ Góp (bản 5.6.74): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
+    + "• App ở địa chỉ /so-gop/, dùng cho người cho vay trả góp và cửa hàng bán góp. Khách đăng nhập, dùng thử rồi mua gói như Sổ Nợ. Nội dung chuyển khoản là email + “gop”.\n"
+    + "• Đặt giá: Cài đặt → Bảng giá → ô Sổ Góp. Giá riêng từng khách đặt trong hồ sơ khách.\n"
+    + "• Duyệt đơn, cộng ngày, khoá, nhắn tin, chặn máy, giới hạn số máy, ghi màn hình, mã giảm giá, giới thiệu kiếm tiền, hộp thư: làm y như app khác.\n"
+    + "• Hồ sơ khách có tab “Sổ góp”: từng khoản còn bao nhiêu, trễ mấy ngày, chỗ ghi trùng, số link đang mở, đối sổ khớp hay lệch. Có nút tải sổ về và tắt hết link. Hình nằm ở kho ảnh, Quản Trị không xem được, dọn khách nghỉ hay xoá tài khoản thì xoá theo.\n"
+    + "• Có 7 cách trả: góp đều, gốc đều lời giảm dần, trả đều kiểu ngân hàng, trả lời trước gốc sau, trả một lần, tự hẹn từng kỳ, có nhiêu trả nhiêu. Trả thiếu, trả dư, khất, trả bớt gốc, trả hết sớm, vay thêm đều được.\n"
+    + "• Lời cộng phí cao hơn 20% một năm (Điều 468 Bộ luật Dân sự) thì app không cho ghi. Đừng bán cho người cho vay nặng lãi.\n"
+    + "• Gửi link cho người góp: xem còn nợ bao nhiêu, ký giấy vay hay giấy bán góp, ký xác nhận còn nợ, xin khất, báo đã chuyển tiền, tự điền căn cước và vị trí nhà, quét mã QR để trả. Người bảo đảm có link riêng. Link không hiện chỗ ở, vị trí nhà, hình; căn cước chỉ hiện 3 số cuối.\n"
+    + "• Chữ ký qua link là chứng cứ, chưa ngang chữ ký tay trên giấy. Khoản lớn nên ký giấy.\n"
+    + "• Vị trí nhà: sửa thông tin khách → Chọn vị trí trên Google Maps. Có rồi thì có nút chỉ đường lúc đi thu.\n"
+    + "• Cài app ra màn hình: bấm Cài app ở đầu trang Hôm nay, hoặc trong Thêm. Android mở bằng Chrome, iPhone mở bằng Safari.\n"
+    + "• Có người bơm rác: Cài đặt → tắt “Cho ghi Sổ Góp”. Bảo trì cả app: Công tắc các app → Sổ Góp.\n"
+    + "• Khách hết hạn vẫn xem được sổ, không ghi thêm được. Hết hạn quá 180 ngày thì có trong Dọn shop đã nghỉ.\n"
+    + "• Máy chủ phải dán bộ luật Firestore QT63 và luật kho ảnh bản 2 thì app mới chạy đủ." };
+}
+try{
+  const _q48Hoi = q8Hoi;
+  q8Hoi = function(cau){
+    try{ const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, "")) && /\b(5\.6\.74|so gop|app gop|app tra gop|cho vay tra gop|cho vay gop|ban gop|xac nhan con no|qt63)\b/.test(n) && !/hui|hai phan|so no/.test(n)) return q48TraLoi(goc); }
+    catch(e){ console.warn("[5.6.74] trợ lý:", e); }
+    return _q48Hoi.apply(this, arguments);
+  };
+}catch(e){ console.warn("[5.6.74] móc trợ lý:", e); }
+try{ Q8_MAU_HOI.push("Sổ Góp là app gì?"); }catch(e){}
+/* ══════════════════════════ HẾT [5.6.74] q48 Sổ Góp ══════════════════════════ */
 </script>
 <!-- ===== BỘ THU LỖI · tự chạy, không đụng code cũ · app=admin ===== -->
 <script type="module">
