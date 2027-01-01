@@ -478,7 +478,7 @@ const CFG = {
          /* [5.6.66] Sổ Hụi (kho so-hui): app khách CHỈ đọc priceHui (giá riêng trước), KHÔNG lùi giá chung ⇒ ô trống = CHƯA BÁN */
          hui:["priceHui","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.70"
+  ver:"5.6.71"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -17112,7 +17112,7 @@ async function q47XoaLink(uid, kinLuon){
 async function q47XoaHinh(uid, log){
   const { m, s } = await dnKho(); let ds = [];
   try{ const r = await m.listAll(m.ref(s, `u/${uid}/hui`)); ds = r.items.slice(); for(const p of r.prefixes) ds = ds.concat((await m.listAll(p)).items); }
-  catch(e){ if(e && e.code === "storage/unauthorized") return 0; throw e; }
+  catch(e){ if(e && e.code === "storage/unauthorized"){ if(log) log("  · Kho ảnh chưa cho xem hình Sổ Hụi của khách này, chưa xoá được hình"); return 0; } throw e; }
   let n = 0; for(const f of ds){ try{ await m.deleteObject(f); n++; }catch(e){ if(!(e && e.code === "storage/object-not-found")) throw e; } }
   if(n && log) log(`  · Đã xoá ${n} hình biên nhận Sổ Hụi`); return n;
 }
@@ -17133,7 +17133,7 @@ async function q47Ghi(uid, ds){
   for(const r of ds || []){
     if(!r || typeof r.id !== "string" || !Q47_ID.test(r.id) || !r.d || !r.d.f || typeof r.d.f !== "object" || Array.isArray(r.d.f)) continue;
     const f = {}; for(const k in r.d.f) if(typeof r.d.f[k] === "string" && !(k === "l" && r.id[0] === "n")) f[k] = r.d.f[k];
-    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.70" };
+    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.71" };
     await lo.set(doc(fdb, "sohui", uid, "doc", r.id), Object.assign({}, d, { t: serverTimestamp() }), null, d); n++;
   }
   await lo.day(); return n;
@@ -17190,11 +17190,12 @@ try{
 function q47TraLoi(goc){
   const L = LIC.filter(l => l.app === "hui"), cho = REQ.filter(r => r._app === "hui" && rCho(r)).length, gia = giaApp("hui");
   return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"📕 Mở Sổ Hụi", data:'data-ma="hui"' }, { act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }],
-    t: `Sổ Hụi (bản 5.6.70): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
+    t: `Sổ Hụi (bản 5.6.71): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
     + "• App ở địa chỉ /so-hui/. Chủ hụi đăng nhập, dùng thử rồi mua gói như Sổ Nợ. Nội dung chuyển khoản là email + “hui”.\n"
     + "• Đặt giá: Cài đặt → Bảng giá → ô Sổ Hụi. Giá riêng từng khách đặt trong hồ sơ khách.\n"
     + "• Duyệt đơn, cộng ngày, khoá, nhắn tin, chặn máy, giới hạn số máy, ghi màn hình, mã giảm giá, giới thiệu kiếm tiền, hộp thư: làm y như app khác.\n"
     + "• Hồ sơ khách có tab “Sổ hụi”: từng dây, từng kỳ, còn thu, còn giao, chỗ ghi trùng, số link đang mở. Có nút tải sổ về và tắt hết link. Hình biên nhận nằm ở kho ảnh, dọn khách nghỉ hay xoá tài khoản thì xoá theo.\n"
+    + "• Xoá là sạch hình (từ bản HUI11): khách bấm Bỏ hình, đóng bảng mà chưa ghi, gạch bỏ khoản tiền, xoá dây hay xoá khoản trả góp thì hình cũng xoá khỏi kho ngay. Mất mạng thì có mạng lại là xoá. Khoản gạch bỏ còn một dòng chữ gạch ngang để khỏi cãi, hình và chữ ký kèm theo thì mất hẳn, không lấy lại được. Mỗi tuần app soát lại cả kho một lần. Khách mở sổ từ file thì hình của sổ cũ chờ 2 ngày mới xoá.\n"
     + "• Hụi viên mở link xem phần của mình, đọc giấy thỏa thuận, tự điền căn cước, ngày sinh, chỗ ở (khóa lại, chỉ sổ của chủ hụi mở được), ký thỏa thuận, ký đóng tiền, ký nhận tiền. Link không hiện số điện thoại, căn cước, tiền thiếu của người khác.\n"
     + "• Giấy thỏa thuận (từ bản HUI4): mở dây → Giấy tờ → Giấy thỏa thuận dây hụi → Điền thông tin vào giấy, rồi Ký tên trên giấy. Từ bản HUI6 giấy tự ghi sẵn ngày, nơi làm giấy, câu người chưa hốt muốn rút (theo Điều 10 Nghị định 19/2019) và số bản, chủ hụi sửa được; còn chấm chấm chỉ là căn cước, ngày sinh, chỗ ở chưa ghi. Chủ hụi, người chơi, người làm chứng ký ngay trên máy chủ hụi, ai ở xa thì gửi link.\n"
     + "• Trả góp (từ bản HUI7): hàng dưới có mục Trả góp, dùng cho mượn tiền, bán hàng góp, người thiếu tiền hụi xin trả dần. Có 7 cách trả: góp đều, gốc đều lời giảm dần, trả đều kiểu ngân hàng, trả lời trước gốc sau, trả một lần, tự hẹn từng kỳ, có nhiêu trả nhiêu. Trả thiếu, dồn kỳ, trả bớt gốc, trả hết sớm, trừ vào tiền hốt đều được. Có giấy trả góp ký tại chỗ hoặc qua link. Lời cao hơn 20% một năm (Điều 468 Bộ luật Dân sự) thì app không cho người cho mượn ghi. Tab “Sổ hụi” trong hồ sơ khách có liệt kê từng khoản.\n"
@@ -17210,7 +17211,7 @@ try{
   const _q47Hoi = q8Hoi;
   q8Hoi = function(cau){
     try{ const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
-      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, "")) && /\b(5\.6\.(?:6[6-9]|70)|so hui|app hui|hui vien|chu hui|day hui|bo kin|giay thoa thuan|tra gop(?! hai)|khat ky|cho khat|qt62)\b/.test(n) && (/hui/.test(n) || !/sieu may tinh|smt|so no|trai|can ga/.test(n))) return q47TraLoi(goc); }
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, "")) && /\b(5\.6\.(?:6[6-9]|7[01])|so hui|app hui|hui vien|chu hui|day hui|bo kin|giay thoa thuan|tra gop(?! hai)|khat ky|cho khat|qt62)\b/.test(n) && (/hui/.test(n) || !/sieu may tinh|smt|so no|trai|can ga/.test(n))) return q47TraLoi(goc); }
     catch(e){ console.warn("[5.6.66] trợ lý:", e); }
     return _q47Hoi.apply(this, arguments);
   };
