@@ -480,7 +480,7 @@ const CFG = {
          /* [5.6.74] Sổ Góp (kho so-gop): như Sổ Hụi, ô trống = CHƯA BÁN */
          gop:["priceGop","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.74"
+  ver:"5.6.75"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -17284,7 +17284,7 @@ try{
 try{ Q8_MAU_HOI.push("Sổ Hụi là app gì?"); }catch(e){}
 /* ══════════════════════════ HẾT [5.6.66] q47 Sổ Hụi ══════════════════════════ */
 
-/* ══════════════════════════ [5.6.74] q48 · APP SỔ GÓP (mã 'gop' · kho so-gop · bản 2027-01-01-SG1 · Firestore Rules QT63) ══════════════════════════
+/* ══════════════════════════ [5.6.74] q48 · APP SỔ GÓP (mã 'gop' · kho so-gop · bản 2027-01-02-SG2 · Firestore Rules QT63) ══════════════════════════
    App bán riêng: sổ cho vay trả góp, bán hàng trả góp, đồng bộ nhiều máy, link cho khách xem, ký giấy, xác nhận còn nợ.
    Giấy phép accounts/{uid}/lic/gop · giá billing/info.priceGop (ô trống = CHƯA BÁN) · đơn renewalRequests/{uid}__gop · nội dung CK "email gop".
    Dữ liệu trên máy chủ:
@@ -17426,7 +17426,7 @@ const GOP = (() => {
   /* deu: góp đều, lời tính một lần. giam: gốc chia đều, lời trên số còn nợ. nien: kỳ nào cũng bằng nhau, lời trên số còn nợ.
      loi: mỗi kỳ trả lời, gốc trả kỳ chót. cuoi: trả một lần. tay: tự hẹn từng kỳ. tudo: có nhiêu trả nhiêu */
   const CACH = ['deu', 'giam', 'nien', 'loi', 'cuoi', 'tay', 'tudo'];
-  const DU = new Set(['giam', 'nien', 'loi']), TRAN = 0.2, TRAN_TRE_LOI = 10;   // luật: lời không quá 20% một năm; lời trên tiền lời trả trễ 10%
+  const DU = new Set(['giam', 'nien', 'loi']), TRAN = 0.2, NANG = 1, TRAN_TRE_LOI = 10;   // luật: lời không quá 20% một năm; lời trên tiền lời trả trễ 10%
 
   /* lời hẹn quy ra một năm. nam, thang: so là phần trăm nhân 100 (1,5% là 150). ngay: so là số đồng cho 1 triệu trong 1 ngày */
   const nam = l => ({ nam: l.loi.so / 1e4, thang: l.loi.so * 12 / 1e4, ngay: l.loi.so * 365 / 1e6 })[l.loi.kieu] || 0;
@@ -17516,7 +17516,9 @@ const GOP = (() => {
     if (DU.has(l.cach) || l.cach === 'tudo') { if (nam(l) > TRAN + 1e-9) return true; if (l.cach === 'tudo') return phi(l) > 0 && mucLoi(l) > TRAN + 1e-9; }
     return thuThem(l) > Fl(TRAN * namNo(l));
   }
-  /* mức cao nhất mà sổ còn nhận với cách trả này, dò cho đúng vì chia kỳ có làm tròn. Trả về loi: { kieu, so } */
+  /* từ 100% một năm, gấp 5 mức luật cho, là mức của tội cho vay lãi nặng (Điều 201 Bộ luật Hình sự): chỗ này sổ không ghi. Từ trên 20% tới dưới mức này thì chỉ cảnh báo */
+  function quaNang(l) { if ((DU.has(l.cach) || l.cach === 'tudo') && nam(l) >= NANG - 1e-9) return true; if (l.cach === 'tudo') return phi(l) > 0 && mucLoi(l) >= NANG - 1e-9; const t = thuThem(l); return t > 0 && t >= Math.max(1, Fl(NANG * namNo(l))); }
+  /* mức cao nhất luật cho với cách trả này, dò cho đúng vì chia kỳ có làm tròn. Trả về loi: { kieu, so } */
   function mucCaoNhat(l) {
     const do_ = (kieu, b) => { const thu = v => !quaMuc({ ...hen(l), loi: { kieu: v ? kieu : 'khong', so: v } }); let a = 0; if (!thu(0)) return -1; while (b - a > 1) { const m = F((a + b) / 2); if (thu(m)) a = m; else b = m; } return a; };
     if (l.cach === 'deu' || l.cach === 'cuoi') { let v = do_('tien', Math.max(2, F(l.goc * TRAN * Math.max(1, chuan(l) * l.n) * 1.2) + 10)); const c = F(v / 1000) * 1000; if (c > 0 && !quaMuc({ ...hen(l), loi: { kieu: 'tien', so: c } })) v = c; return { kieu: v > 0 ? 'tien' : 'khong', so: Math.max(0, v) }; }
@@ -17581,6 +17583,9 @@ const GOP = (() => {
     const v = Math.max(0, Math.min(x.con, x.goc + den - x.traL)); return { giay: x.con, nayThoi: v, bot: Math.max(0, x.con) - v };
   }
 
+  /* số tất toán hôm nay theo đúng điều đã hẹn. Sổ của người cho vay và link của khách cùng lấy ở đây nên luôn khớp nhau */
+  function tatToan(l, nay) { const t = traHet(l, nay), bot = l.som === 'du' ? 0 : t.bot; return { giay: t.giay, bot, tra: t.giay - bot }; }
+
   /* khất: kỳ đầu tiên còn thiếu. Trả về { so, cu, thieu, mot: [từ, tới] hay null, ca: số kỳ ít nhất phải lùi, 0 là không lùi được } */
   function duocKhat(l, nay) {
     if (l.cach === 'tudo') return null; const x = xet(l, nay), t = x.toi; if (x.xong || !t) return null; const s = t.so, sau = x.ky[s], mai = t.ngay >= nay ? H.cong(t.ngay, 1) : nay;
@@ -17589,7 +17594,7 @@ const GOP = (() => {
   }
   const ngayKhat = (l, so, kieu, v) => kieu === 'mot' ? v : ngayTra(l, so + hanKy(l)[so].lech + v);
   /* khất thì gốc nằm lại thêm bấy nhiêu ngày: lời theo mức đã hẹn, và mức cao nhất luật cho */
-  function loiKhat(l, nay, kieu, v) { const k = duocKhat(l, nay); if (!k) return { ngay: 0, hen: 0, max: 0 }; const n = Math.max(0, H.soNgay(ngayKhat(l, k.so, kieu, v)) - H.soNgay(k.cu)), g = Math.max(0, kieu === 'mot' ? k.gocKy : k.goc), muc = thuThem({ ...l, phi: 0 }) ? Math.min(TRAN, mucLoi({ ...l, phi: 0 })) : 0; return { ngay: n, hen: Fl(g * muc * n / 365), max: Fl(g * TRAN * n / 365) }; }
+  function loiKhat(l, nay, kieu, v) { const k = duocKhat(l, nay); if (!k) return { ngay: 0, hen: 0, max: 0, nang: 0, goc: 0 }; const n = Math.max(0, H.soNgay(ngayKhat(l, k.so, kieu, v)) - H.soNgay(k.cu)), g = Math.max(0, kieu === 'mot' ? k.gocKy : k.goc), muc = l.cach === 'tudo' || !thuThem({ ...l, phi: 0 }) ? 0 : mucLoi({ ...l, phi: 0 }), nang = Math.max(1, Fl(g * NANG * n / 365)); return { ngay: n, goc: g, hen: Math.min(nang - 1, Fl(g * muc * n / 365)), max: Fl(g * TRAN * n / 365), nang }; }
   /* gạch bỏ một lần khất: là lần khất mới nhất, và từ lúc khất tới giờ chưa trả lần nào */
   const duocGachKhat = (l, e) => !e.huy && conHL(l.khat).every(x => x.m <= e.m) && !conHL(l.tra).some(x => x.m > e.m);
   /* mượn thêm khi khoản có lịch cố định: khép khoản cũ, gốc còn nợ mang qua khoản mới, lời tới hôm nay trả riêng vì luật không cho lời đẻ lời */
@@ -17643,7 +17648,7 @@ const GOP = (() => {
   function hopLe(l, coKhach, iso) {
     const n = v => Number.isSafeInteger(v) && v >= 0 && v <= 1e13, chu = (v, m) => v == null || (typeof v === 'string' && v.length <= m), ma = v => typeof v === 'string' && /^[a-z0-9]{1,60}$/i.test(v);
     if (!l || !ma(l.id) || !coKhach(l.kh) || typeof l.ten !== 'string' || l.ten.length > 200 || !['tien', 'hang', 'cu'].includes(l.lyDo)) return false;
-    if (!n(l.goc) || !l.goc || !CACH.includes(l.cach) || !l.loi || !['khong', 'nam', 'thang', 'ngay', 'tien', 'moi'].includes(l.loi.kieu) || !n(l.loi.so) || !n(l.n) || l.n < 1 || l.n > 1000 || !n(l.tre) || l.tre > 20 || !n(l.phi || 0) || (l.phi || 0) >= l.goc) return false;
+    if (!n(l.goc) || !l.goc || !CACH.includes(l.cach) || !l.loi || !['khong', 'nam', 'thang', 'ngay', 'tien', 'moi'].includes(l.loi.kieu) || !n(l.loi.so) || !n(l.n) || l.n < 1 || l.n > 1000 || !n(l.tre) || l.tre >= 100 || !n(l.phi || 0) || (l.phi || 0) >= l.goc) return false;
     if ((DU.has(l.cach) || l.cach === 'tudo') && ['tien', 'moi'].includes(l.loi.kieu)) return false; if (l.loi.kieu === 'moi' && (l.cach !== 'deu' || l.loi.so * l.n < l.goc)) return false;
     if (!l.lich || !['ngay', 'thang', 'nua'].includes(l.lich.kieu) || (l.lich.kieu !== 'nua' && !(n(l.lich.moi) && l.lich.moi && l.lich.moi <= 400))) return false;
     if (!iso(l.ngay) || (l.cach === 'tudo' ? l.ngayDau && !iso(l.ngayDau) : !iso(l.ngayDau) || l.ngayDau < l.ngay)) return false;
@@ -17655,7 +17660,7 @@ const GOP = (() => {
     if ((l.khat || []).some(e => !n(e.so) || !e.so || e.so > l.n || !(e.kieu === 'mot' ? iso(e.den) : e.kieu === 'ca' && n(e.k) && e.k > 0 && e.k <= 2000)) || ((l.them || []).length && l.cach !== 'tudo') || ((l.khat || []).length && l.cach === 'tudo')) return false;
     return !(l.nhatKy || []).some(x => !x || !chu(x.t, 60) || !chu(x.chu, 2000));
   }
-  return { CACH, DU, TRAN, LOAIQUY, tong, conHL, nam, soThang, chuan, chia, loiPhang, lichTra, mucLoi, loiToiDa, mucCaoNhat, quaMuc, thuThem, tuDo, daTra, daTre, daBot, xet, tachTra, loiTre, traHet, duocBot, dungHen, hopLe, hen, hanKy, duocKhat, ngayKhat, loiKhat, duocGachKhat, gopMoi, dongTien, doiSo, laiLo };
+  return { CACH, DU, TRAN, LOAIQUY, tong, conHL, nam, soThang, chuan, chia, loiPhang, lichTra, mucLoi, loiToiDa, mucCaoNhat, quaMuc, quaNang, thuThem, tuDo, daTra, daTre, daBot, xet, tachTra, loiTre, traHet, tatToan, duocBot, dungHen, hopLe, hen, hanKy, duocKhat, ngayKhat, loiKhat, duocGachKhat, gopMoi, dongTien, doiSo, laiLo };
 })();
 if (typeof module !== 'undefined') module.exports = GOP;
 
@@ -17806,7 +17811,7 @@ async function q48Ghi(uid, ds){
   for(const r of ds || []){
     if(!r || typeof r.id !== "string" || !Q48_ID.test(r.id) || !r.d || !r.d.f || typeof r.d.f !== "object" || Array.isArray(r.d.f)) continue;
     const f = {}; for(const k in r.d.f) if(typeof r.d.f[k] === "string" && !(k === "l" && r.id[0] === "k") && !(k === "lb" && r.id[0] === "v")) f[k] = r.d.f[k];
-    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.74" };
+    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.75" };
     await lo.set(doc(fdb, "sogop", uid, "doc", r.id), Object.assign({}, d, { t: serverTimestamp() }), null, d); n++;
   }
   await lo.day(); return n;
@@ -17864,14 +17869,14 @@ try{
 function q48TraLoi(goc){
   const L = LIC.filter(l => l.app === "gop"), cho = REQ.filter(r => r._app === "gop" && rCho(r)).length, gia = giaApp("gop");
   return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"📗 Mở Sổ Góp", data:'data-ma="gop"' }, { act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }],
-    t: `Sổ Góp (bản 5.6.74): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
+    t: `Sổ Góp (bản 5.6.75): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
     + "• App ở địa chỉ /so-gop/, dùng cho người cho vay trả góp và cửa hàng bán góp. Khách đăng nhập, dùng thử rồi mua gói như Sổ Nợ. Nội dung chuyển khoản là email + “gop”.\n"
     + "• Đặt giá: Cài đặt → Bảng giá → ô Sổ Góp. Giá riêng từng khách đặt trong hồ sơ khách.\n"
     + "• Duyệt đơn, cộng ngày, khoá, nhắn tin, chặn máy, giới hạn số máy, ghi màn hình, mã giảm giá, giới thiệu kiếm tiền, hộp thư: làm y như app khác.\n"
     + "• Hồ sơ khách có tab “Sổ góp”: từng khoản còn bao nhiêu, trễ mấy ngày, chỗ ghi trùng, số link đang mở, đối sổ khớp hay lệch. Có nút tải sổ về và tắt hết link. Hình nằm ở kho ảnh, Quản Trị không xem được, dọn khách nghỉ hay xoá tài khoản thì xoá theo.\n"
-    + "• Có 7 cách trả: góp đều, gốc đều lời giảm dần, trả đều kiểu ngân hàng, trả lời trước gốc sau, trả một lần, tự hẹn từng kỳ, có nhiêu trả nhiêu. Trả thiếu, trả dư, khất, trả bớt gốc, trả hết sớm, vay thêm đều được.\n"
-    + "• Lời cộng phí cao hơn 20% một năm (Điều 468 Bộ luật Dân sự) thì app không cho ghi. Đừng bán cho người cho vay nặng lãi.\n"
-    + "• Gửi link cho người góp: xem còn nợ bao nhiêu, ký giấy vay hay giấy bán góp, ký xác nhận còn nợ, xin khất, báo đã chuyển tiền, tự điền căn cước và vị trí nhà, quét mã QR để trả. Người bảo đảm có link riêng. Link không hiện chỗ ở, vị trí nhà, hình; căn cước chỉ hiện 3 số cuối.\n"
+    + "• Có 7 cách trả: góp đều, gốc đều lời giảm dần, trả đều kiểu ngân hàng, trả lời trước gốc sau, trả một lần, tự hẹn từng kỳ, có nhiêu trả nhiêu. Trả thiếu, trả dư, khất, trả bớt gốc, tất toán sớm, vay thêm đều được.\n"
+    + "• Lời cộng phí cao hơn 20% một năm (Điều 468 Bộ luật Dân sự) thì app hiện cảnh báo mà vẫn cho ghi, giấy và link của khách ghi đúng mức lời thật. Từ 100% một năm (Điều 201 Bộ luật Hình sự) thì app không cho ghi. Đừng bán cho người cho vay nặng lãi.\n"
+    + "• Gửi link cho người góp: xem còn nợ bao nhiêu, ký giấy vay hay giấy bán góp, ký xác nhận còn nợ, xem số tất toán hôm nay, xin tất toán, xin khất, báo đã chuyển tiền, tự điền căn cước và vị trí nhà, quét mã QR để trả. Người bảo đảm có link riêng. Link không hiện chỗ ở, vị trí nhà, hình; căn cước chỉ hiện 3 số cuối.\n"
     + "• Chữ ký qua link là chứng cứ, chưa ngang chữ ký tay trên giấy. Khoản lớn nên ký giấy.\n"
     + "• Vị trí nhà: sửa thông tin khách → Chọn vị trí trên Google Maps. Có rồi thì có nút chỉ đường lúc đi thu.\n"
     + "• Cài app ra màn hình: bấm Cài app ở đầu trang Hôm nay, hoặc trong Thêm. Android mở bằng Chrome, iPhone mở bằng Safari.\n"
