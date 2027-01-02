@@ -480,7 +480,7 @@ const CFG = {
          /* [5.6.74] Sổ Góp (kho so-gop): như Sổ Hụi, ô trống = CHƯA BÁN */
          gop:["priceGop","",0] },
   thang:[1,3,6,12],
-  ver:"5.6.75"
+  ver:"5.6.76"
 };
 const NHOM_APP = [
   { ten:"Sổ Nợ & Bán hàng", apps:["sono","sono_pos"] },
@@ -16922,6 +16922,8 @@ const GOP = (() => {
   /* tiền lời nhiều nhất luật cho với cách góp này */
   const loiToiDa = l => l.cach === 'tudo' ? 0 : F(TRAN * namNo(l) + 1e-6);
   const quaMuc = l => { if (l.cach === 'tudo' || DU.has(l.cach)) { if (nam(l) > TRAN + 1e-9) return true; if (l.cach === 'tudo') return false; } const t = tong(lichTra(hen(l)), x => x.loi); return t > loiToiDa(l) + (DU.has(l.cach) ? l.n * 1000 : 0); };
+  /* gấp 5 lần mức luật trở lên, tức 100% một năm: cho mượn mức này có thể bị xử lý hình sự */
+  const quaNang = l => { if ((l.cach === 'tudo' || DU.has(l.cach)) && nam(l) > 1 - 1e-9) return true; if (l.cach === 'tudo') return false; const t = tong(lichTra(hen(l)), x => x.loi); return t > 0 && t > namNo(l) - 1e-6 + (DU.has(l.cach) ? l.n * 1000 : 0); };
 
   /* số lời cả thảy cao nhất mà sổ còn nhận, dò cho đúng từng đồng vì chia kỳ có làm tròn */
   function loiCaoNhat(l) {
@@ -16977,8 +16979,8 @@ const GOP = (() => {
     return { so: s, cu: t.ngay, thieu: t.thieu, gocKy: Math.min(t.goc, t.thieu), goc: x.goc, mot, ca };
   }
   const ngayKhat = (l, so, kieu, v) => kieu === 'mot' ? v : ngayTra(l, so + hanKy(l)[so].lech + v);
-  /* khất thì gốc nằm lại thêm bấy nhiêu ngày: lời theo mức đã hẹn, và mức cao nhất luật cho */
-  function loiKhat(l, nay, kieu, v) { const k = duocKhat(l, nay); if (!k) return { ngay: 0, hen: 0, max: 0 }; const n = Math.max(0, H.soNgay(ngayKhat(l, k.so, kieu, v)) - H.soNgay(k.cu)), g = Math.max(0, kieu === 'mot' ? k.gocKy : k.goc); return { ngay: n, hen: R(g * Math.min(TRAN, mucLoi(l)) * n / 365), max: F(g * TRAN * n / 365 + 1e-6) }; }
+  /* khất thì gốc nằm lại thêm bấy nhiêu ngày: lời theo mức đã hẹn, mức cao nhất luật cho, và mức gấp 5 lần */
+  function loiKhat(l, nay, kieu, v) { const k = duocKhat(l, nay); if (!k) return { ngay: 0, goc: 0, hen: 0, max: 0, nang: 0 }; const n = Math.max(0, H.soNgay(ngayKhat(l, k.so, kieu, v)) - H.soNgay(k.cu)), g = Math.max(0, kieu === 'mot' ? k.gocKy : k.goc); const nang = Math.ceil(g * n / 365 - 1e-6); return { ngay: n, goc: g, nang, hen: Math.max(0, Math.min(nang - 1, R(g * Math.min(1, mucLoi(l)) * n / 365))), max: F(g * TRAN * n / 365 + 1e-6) }; }
   /* gạch bỏ một lần khất: là lần khất mới nhất, và từ lúc khất tới giờ chưa trả lần nào */
   const duocGachKhat = (l, e) => { return !e.huy && conHL(l.khat).every(x => x.m <= e.m) && !conHL(l.tra).some(x => x.m > e.m); };
   /* mượn thêm khi khoản có lịch cố định: khép khoản cũ, gốc còn nợ mang qua khoản mới, lời tới hôm nay trả riêng vì luật không cho lời đẻ lời */
@@ -17002,7 +17004,7 @@ const GOP = (() => {
     if ((l.khat || []).some(e => !n(e.so) || !e.so || e.so > l.n || e.tien > 1e12 || !(e.kieu === 'mot' ? iso(e.den) : e.kieu === 'ca' && n(e.k) && e.k > 0 && e.k <= 2000)) || (l.them || []).some(e => !e.tien || e.tien > 1e12 || e.ngay < l.ngay) || ((l.them || []).length && l.cach !== 'tudo') || ((l.khat || []).length && l.cach === 'tudo')) return false;
     phieu(l.tra); return l.tra.every(x => (x.bot === undefined || n(x.bot)) && (x.tre === undefined || n(x.tre)));
   }
-  return { CACH, DU, TRAN, nam, soThang, chuan, ngayTra, chia, loiPhang, lichTra, mucLoi, loiToiDa, loiCaoNhat, quaMuc, tuDo, daTra, daTre, daBot, xet, loiTre, traHet, duocBot, hopLe, conHL, hen, hanKy, duocKhat, ngayKhat, loiKhat, duocGachKhat, gopMoi };
+  return { CACH, DU, TRAN, nam, soThang, chuan, ngayTra, chia, loiPhang, lichTra, mucLoi, loiToiDa, loiCaoNhat, quaMuc, quaNang, tuDo, daTra, daTre, daBot, xet, loiTre, traHet, duocBot, hopLe, conHL, hen, hanKy, duocKhat, ngayKhat, loiKhat, duocGachKhat, gopMoi };
 })();
 if (typeof module !== 'undefined') module.exports = GOP;
 return { H: HUI, DB, GOP }; })();
@@ -17061,7 +17063,7 @@ function q47Dung(ds){
   }
   day.sort((a, b) => a.id < b.id ? -1 : 1);
   gop.sort((a, b) => a.id < b.id ? -1 : 1);
-  return { tinh: Q47_TT.dung((c.nguoi.toi || {}).tinh), day, gop, nguoi: Object.values(c.nguoi), ky: Object.keys(c.chuKy).length, hong, manh: (ds || []).length, song: q47Song(ds).length };
+  return { tinh: Q47_TT.dung((c.nguoi.toi || {}).tinh), day, gop, nguoi: Object.values(c.nguoi), ky: Object.values(c.chuKy).filter(x => !/^\{"loai":"(?:xin|tin)"/.test(x)).length, hong, manh: (ds || []).length, song: q47Song(ds).length };
 }
 async function q47Nap(t){
   const S = t.S, q = S.q47 || (S.q47 = {}), uid = S.uid; q.dang = true; q.loi = ""; q47Ve(t);
@@ -17148,7 +17150,7 @@ async function q47Ghi(uid, ds){
   for(const r of ds || []){
     if(!r || typeof r.id !== "string" || !Q47_ID.test(r.id) || !r.d || !r.d.f || typeof r.d.f !== "object" || Array.isArray(r.d.f)) continue;
     const f = {}; for(const k in r.d.f) if(typeof r.d.f[k] === "string" && !(k === "l" && r.id[0] === "n")) f[k] = r.d.f[k];
-    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.73" };
+    const d = { v: 1, f, xoa: r.d.xoa === true, may: "quantri", ban: "QT5.6.76" };
     await lo.set(doc(fdb, "sohui", uid, "doc", r.id), Object.assign({}, d, { t: serverTimestamp() }), null, d); n++;
   }
   await lo.day(); return n;
@@ -17252,7 +17254,7 @@ try{
 function q47TraLoi(goc){
   const L = LIC.filter(l => l.app === "hui"), cho = REQ.filter(r => r._app === "hui" && rCho(r)).length, gia = giaApp("hui");
   return { q: goc, ds: [], nut: [{ act:"q32-app", chu:"📕 Mở Sổ Hụi", data:'data-ma="hui"' }, { act:"q47-tinh", chu:"📍 Khách ở tỉnh nào" }, { act:"mo-bang-gia", chu:"💰 Mở Bảng giá" }],
-    t: `Sổ Hụi (bản 5.6.73): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
+    t: `Sổ Hụi (bản 5.6.76): ${L.length} khách có giấy phép, ${cho} đơn chờ duyệt. Giá ${gia > 0 ? tienD(gia) + " một tháng" : "CHƯA ĐẶT, khách bấm mua sẽ thấy chữ gọi hotline"}.\n`
     + "• App ở địa chỉ /so-hui/. Chủ hụi đăng nhập, dùng thử rồi mua gói như Sổ Nợ. Nội dung chuyển khoản là email + “hui”.\n"
     + "• Đặt giá: Cài đặt → Bảng giá → ô Sổ Hụi. Giá riêng từng khách đặt trong hồ sơ khách.\n"
     + "• Duyệt đơn, cộng ngày, khoá, nhắn tin, chặn máy, giới hạn số máy, ghi màn hình, mã giảm giá, giới thiệu kiếm tiền, hộp thư: làm y như app khác.\n"
@@ -17260,7 +17262,8 @@ function q47TraLoi(goc){
     + "• Xoá là sạch hình (từ bản HUI11): khách bấm Bỏ hình, đóng bảng mà chưa ghi, gạch bỏ khoản tiền, xoá dây hay xoá khoản trả góp thì hình cũng xoá khỏi kho ngay. Mất mạng thì có mạng lại là xoá. Khoản gạch bỏ còn một dòng chữ gạch ngang để khỏi cãi, hình và chữ ký kèm theo thì mất hẳn, không lấy lại được. Mỗi tuần app soát lại cả kho một lần. Khách mở sổ từ file thì hình của sổ cũ chờ 2 ngày mới xoá.\n"
     + "• Hụi viên mở link xem phần của mình, đọc giấy thỏa thuận, tự điền căn cước, ngày sinh, chỗ ở (khóa lại, chỉ sổ của chủ hụi mở được), ký thỏa thuận, ký đóng tiền, ký nhận tiền. Link không hiện số điện thoại, căn cước, tiền thiếu của người khác.\n"
     + "• Giấy thỏa thuận (từ bản HUI4): mở dây → Giấy tờ → Giấy thỏa thuận dây hụi → Điền thông tin vào giấy, rồi Ký tên trên giấy. Từ bản HUI6 giấy tự ghi sẵn ngày, nơi làm giấy, câu người chưa hốt muốn rút (theo Điều 10 Nghị định 19/2019) và số bản, chủ hụi sửa được; còn chấm chấm chỉ là căn cước, ngày sinh, chỗ ở chưa ghi. Chủ hụi, người chơi, người làm chứng ký ngay trên máy chủ hụi, ai ở xa thì gửi link.\n"
-    + "• Trả góp (từ bản HUI7): hàng dưới có mục Trả góp, dùng cho mượn tiền, bán hàng góp, người thiếu tiền hụi xin trả dần. Có 7 cách trả: góp đều, gốc đều lời giảm dần, trả đều kiểu ngân hàng, trả lời trước gốc sau, trả một lần, tự hẹn từng kỳ, có nhiêu trả nhiêu. Trả thiếu, dồn kỳ, trả bớt gốc, trả hết sớm, trừ vào tiền hốt đều được. Có giấy trả góp ký tại chỗ hoặc qua link. Lời cao hơn 20% một năm (Điều 468 Bộ luật Dân sự) thì app không cho người cho mượn ghi. Tab “Sổ hụi” trong hồ sơ khách có liệt kê từng khoản.\n"
+    + "• Trả góp (từ bản HUI7): hàng dưới có mục Trả góp, dùng cho mượn tiền, bán hàng góp, người thiếu tiền hụi xin trả dần. Có 7 cách trả: góp đều, gốc đều lời giảm dần, trả đều kiểu ngân hàng, trả lời trước gốc sau, trả một lần, tự hẹn từng kỳ, có nhiêu trả nhiêu. Trả thiếu, dồn kỳ, trả bớt gốc, tất toán sớm, trừ vào tiền hốt đều được. Có giấy trả góp ký tại chỗ hoặc qua link. Lời cao hơn 20% một năm (Điều 468 Bộ luật Dân sự) thì từ bản HUI18 app vẫn cho ghi, chỉ hiện cảnh báo là phần vượt không được luật công nhận, và có nút lấy mức cao nhất luật cho. Khoản khách cho mượn mà lời từ 100% một năm trở lên thì app không cho ghi, vì có thể bị xử lý hình sự (Điều 201 Bộ luật Hình sự). Tab “Sổ hụi” trong hồ sơ khách có liệt kê từng khoản.\n"
+    + "• Tất toán sớm (từ bản HUI18, trước đó nút tên là Trả hết sớm): là trả hết một lần trước ngày hẹn. Mở khoản trả góp, bấm Tất toán sớm, app tính lời tới hôm nay rồi cho biết còn trả bao nhiêu, muốn bớt thêm thì bấm Tự ghi bớt. Cách trả nào cũng có. Người góp mở link của họ cũng thấy số tiền tất toán hôm nay, đúng bằng số trong sổ, và bấm Xin tất toán được. Trang Hôm nay của chủ hụi hiện lên, mở ra thì ghi tất toán hoặc bấm Chưa đồng ý. Chủ hụi chưa ghi thì khoản đó vẫn còn nguyên. Khoản chủ hụi đi mượn thì link không có nút xin.\n"
     + "• Khất kỳ, mượn thêm (từ bản HUI9): mở khoản trả góp, bấm Cho khất để hẹn lại ngày cho một kỳ hoặc lùi hết các kỳ còn lại, có thể ghi thêm tiền lời trong mức luật cho. Bấm Cho mượn thêm: khoản có nhiêu trả nhiêu thì cộng vào gốc; khoản có lịch sẵn thì khép khoản cũ, mở khoản mới gồm gốc còn nợ và tiền mượn thêm, lời tới hôm đó trả riêng.\n"
     + "• Khách ở tỉnh nào (từ bản HUI15): lần đầu vào sổ app hỏi khách ở tỉnh nào, chọn tên cũ hay tên mới đều được, không chọn cũng được, đổi lại ở Giúp đỡ chỗ Tài khoản. Xem ở đây: mở Sổ Hụi, bấm Khách ở tỉnh nào, có đếm từng tỉnh, bấm vào tỉnh ra từng người. Hồ sơ từng khách, tab Sổ hụi, cũng có. App không lấy định vị của máy khách, vì luật buộc phải xin phép rõ ràng từng người.\n"
     + "• Vị trí nhà người chơi (từ bản HUI15): khách mở tên người đó, bấm Sửa thông tin, chỗ Vị trí nhà bấm Chọn vị trí trên Google Maps. Có ba cách: lấy chỗ đang đứng, tìm trên Google Maps rồi dán link, tự ghim trên bản đồ. Ghi rồi thì có nút Chỉ đường ở trang người đó, khoản trả góp và bảng nhắc người chưa đóng. Chỉ sổ của khách thấy, link hụi viên không có, xóa người là mất theo. Không tốn tiền Google.\n"
@@ -17276,7 +17279,7 @@ try{
   const _q47Hoi = q8Hoi;
   q8Hoi = function(cau){
     try{ const goc = String(cau || "").trim().slice(0, 300), n = q8Bo(goc);
-      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, "")) && /\b(5\.6\.(?:6[6-9]|7[0-3])|so hui|app hui|hui vien|chu hui|day hui|bo kin|giay thoa thuan|tra gop(?! hai)|khat ky|cho khat|qt62)\b/.test(n) && (/hui/.test(n) || !/sieu may tinh|smt|so no|trai|can ga/.test(n))) return q47TraLoi(goc); }
+      if(goc && !/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i.test(goc) && !/(?:\+?84|0)\d{8,10}/.test(goc.replace(/[\s.\-]/g, "")) && /\b(5\.6\.(?:6[6-9]|7[0-36])|so hui|app hui|hui vien|chu hui|day hui|bo kin|giay thoa thuan|tra gop(?! hai)|khat ky|cho khat|qt62)\b/.test(n) && (/hui/.test(n) || !/sieu may tinh|smt|so no|trai|can ga/.test(n))) return q47TraLoi(goc); }
     catch(e){ console.warn("[5.6.66] trợ lý:", e); }
     return _q47Hoi.apply(this, arguments);
   };
